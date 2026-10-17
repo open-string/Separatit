@@ -14,8 +14,10 @@
 #include "scnet_common.h"
 #include "gguf_min.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -2925,17 +2927,11 @@ int64_t ScnetNet::algorithmic_latency_samples() const {
 
 const std::vector<float>& ScnetNet::run_pass(int64_t s0, const float* win2) {
     Impl& im = *impl_;
-#if defined(SCNET_PORTABLE_MATH) && defined(SCNET_X86)
-    UsePool use(im.workers);
-#endif
     Job& j = im.j;
     constexpr int ch = 2, nsrc = 4;
-    const int Fr = kNfft / 2 + 1;
+    const size_t window_samples = (size_t)ch * im.C;
     j.s0 = s0;
-    j.spec.shape = {ch * 2, Fr, im.T};
-    j.spec.v.assign((size_t)ch * 2 * Fr * im.T, 0.f);
-    j.stems.assign((size_t)nsrc * ch * (size_t)im.C, 0.f);
-    im.seg.assign(win2, win2 + (size_t)ch * im.C);
+    j.stems.assign((size_t)nsrc * window_samples, 0.f);
 
     // Plain models normalize the mixture (official normalize=true).  Stats
     // span the window's real part [rs, C) only — with the adapter's prefill
@@ -2951,12 +2947,13 @@ const std::vector<float>& ScnetNet::run_pass(int64_t s0, const float* win2) {
         const int64_t nst = im.C - rs;
         double mean = 0, sd = 0;
         if (nst > 0) {
+            const float* right = win2 + im.C;
             double sum = 0;
-            for (int64_t i = rs; i < im.C; i++) sum += 0.5 * (im.seg[i] + im.seg[(size_t)im.C + i]);
+            for (int64_t i = rs; i < im.C; i++) sum += 0.5 * (win2[i] + right[i]);
             mean = sum / nst;
             double var = 0;
             for (int64_t i = rs; i < im.C; i++) {
-                double d = 0.5 * (im.seg[i] + im.seg[(size_t)im.C + i]) - mean;
+                double d = 0.5 * (win2[i] + right[i]) - mean;
                 var += d * d;
             }
             sd = sqrt(var / nst);
@@ -2976,9 +2973,25 @@ const std::vector<float>& ScnetNet::run_pass(int64_t s0, const float* win2) {
             j.mean = (float)im.ema_mean;
             j.sd = (float)(im.ema_sd > 1e-4 ? im.ema_sd : 1e-4);
             j.do_norm = true;
-            const float m = j.mean, sv = j.sd;
-            for (auto& v : im.seg) v = (v - m) / sv;
         }
+    }
+
+    // Keep the first pass for warmup and Windows' playback-delay calibration.
+    // Inspect both channels so out-of-phase stereo still takes the inference path.
+    // The normalization EMA above still advances through silence before playback resumes.
+    const auto is_silent_sample = [](float sample) { return std::fabs(sample) < 1e-9f; };
+    if (s0 != 0 && std::all_of(win2, win2 + window_samples, is_silent_sample)) return j.stems;
+
+#if defined(SCNET_PORTABLE_MATH) && defined(SCNET_X86)
+    UsePool use(im.workers);
+#endif
+    const int Fr = kNfft / 2 + 1;
+    j.spec.shape = {ch * 2, Fr, im.T};
+    j.spec.v.assign((size_t)ch * 2 * Fr * im.T, 0.f);
+    im.seg.assign(win2, win2 + window_samples);
+    if (j.do_norm) {
+        const float m = j.mean, sv = j.sd;
+        for (auto& v : im.seg) v = (v - m) / sv;
     }
 
     if (std::getenv("SCNET_DEBUG_NORM")) {
