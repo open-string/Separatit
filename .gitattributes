@@ -1,0 +1,2 @@
+engine/** -text -whitespace linguist-vendored
+models/*.gguf filter=lfs diff=lfs merge=lfs -text

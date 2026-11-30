@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>app.sonicanvas.stemmixer</string>
+    <key>CFBundleName</key>
+    <string>Stem Mixer</string>
+    <key>CFBundleDisplayName</key>
+    <string>Stem Mixer</string>
+    <key>CFBundleExecutable</key>
+    <string>StemMixer</string>
+    <key>CFBundleIconFile</key>
+    <string>StemMixer</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>zh_CN</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>15.0</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Stem Mixer 需要读取所选音源，在本机分离人声、贝斯、鼓和其他乐器，再将混音送回系统输出。</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.music</string>
+</dict>
+</plist>
