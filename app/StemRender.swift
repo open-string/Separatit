@@ -50,6 +50,36 @@ private struct StereoRateConverter {
     }
 }
 
+/// Stereo, second-order Butterworth low-pass with independent delay state per channel.
+private struct StereoLowPass {
+    private let b0: Float
+    private let b1: Float
+    private let a1: Float
+    private let a2: Float
+    private var z1 = SIMD2<Float>.zero
+    private var z2 = SIMD2<Float>.zero
+
+    init(cutoff: Double, sampleRate: Int) {
+        // Audio EQ Cookbook low-pass with Q = 1 / sqrt(2).
+        let omega = 2 * Double.pi * cutoff / Double(sampleRate)
+        let alpha = sin(omega) / sqrt(2.0)
+        let cosine = cos(omega)
+        let a0 = 1 + alpha
+        b0 = Float((1 - cosine) / (2 * a0))
+        b1 = 2 * b0
+        a1 = Float(-2 * cosine / a0)
+        a2 = Float((1 - alpha) / a0)
+    }
+
+    mutating func process(_ sample: SIMD2<Float>) -> SIMD2<Float> {
+        let input = SIMD2(sample.x.isFinite ? sample.x : 0, sample.y.isFinite ? sample.y : 0)
+        let output = input * b0 + z1
+        z1 = input * b1 + z2 - output * a1
+        z2 = input * b0 - output * a2
+        return output
+    }
+}
+
 /// All scratch storage is allocated before HAL starts. The model runs on its own streaming worker.
 final class StemRender {
     private static let modelRate = 48_000
@@ -66,6 +96,7 @@ final class StemRender {
     private var readIndex = 0
     private var toModel: StereoRateConverter
     private var fromModel: StereoRateConverter
+    private var bassLowPass = StereoLowPass(cutoff: 700, sampleRate: modelRate)
     private var currentGain: SIMD4<Float>
     private let ramp: Float
 
@@ -143,7 +174,10 @@ final class StemRender {
                     var sample = SIMD2<Float>.zero
                     for stem in 0..<4 {
                         let plane = stem * 2 * modelFrames + frame
-                        sample += SIMD2(stems[plane], stems[plane + modelFrames]) * currentGain[stem]
+                        let stereo = SIMD2(stems[plane], stems[plane + modelFrames])
+                        // Run before gain so muting does not leave a filter tail in the mix.
+                        let track = stem == Stem.bass.rawValue ? bassLowPass.process(stereo) : stereo
+                        sample += track * currentGain[stem]
                     }
                     fromModel.push(sample) {
                         fifo[nextWrite] = $0
