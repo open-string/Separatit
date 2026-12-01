@@ -101,7 +101,7 @@ struct MixerView: View {
                 }
             }
         } label: {
-            RouteLabel(name: model.sourceName ?? strings.systemAudio)
+            RouteLabel(name: model.sourceName ?? strings.systemAudio, direction: .input)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -268,7 +268,7 @@ struct MixerView: View {
                 .disabled(model.virtualStatus == .creating)
             }
         } label: {
-            RouteLabel(name: output)
+            RouteLabel(name: output, direction: .output)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -509,21 +509,23 @@ struct MixerView: View {
     private func channelSymbol(_ index: Int) -> String { index < 50 ? "\(index + 1).circle" : "number.circle" }
 }
 
-/// The mixer's input at the top and its output at the bottom, in the same type.
+/// Give the input title and the compact output selector their own text hierarchy.
 private struct RouteLabel: View {
     let name: String
+    let direction: Direction
 
     var body: some View {
-        HStack(spacing: 6) {
+        let compact = direction == .output
+        HStack(spacing: compact ? 5 : 6) {
             Text(name)
-                .font(.system(size: 18, weight: .semibold))
+                .font(compact ? .system(size: 11) : .system(size: 18, weight: .semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)
             Image(systemName: "chevron.down")
-                .font(.system(size: 10, weight: .semibold))
+                .font(compact ? .system(size: 8) : .system(size: 10, weight: .semibold))
                 .foregroundStyle(Color(Palette.secondary))
         }
-        .foregroundStyle(Color(Palette.ink))
+        .foregroundStyle(Color(compact ? Palette.secondary : Palette.ink))
         .contentShape(.rect)
     }
 }

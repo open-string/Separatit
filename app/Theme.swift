@@ -21,10 +21,10 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     }
 }
 
-/// Black on white, or white on the standard macOS dark grey. Blue only marks a running mix, and red only marks recording.
+/// Semantic label contrast in light mode, with the mixer's light ink on macOS dark grey.
 enum Palette {
     static let ground = NSColor(light: .white, dark: .windowBackgroundColor)
-    static let ink = NSColor(light: NSColor(hex: 0x111111), dark: NSColor(hex: 0xF5F5F5))
+    static let ink = NSColor(light: .labelColor, dark: NSColor(hex: 0xF5F5F5))
     static let secondary = NSColor(light: NSColor(hex: 0x6B6B6B), dark: NSColor(hex: 0xA3A3A3))
     // Translucent in dark mode, because the system's grey differs between macOS versions.
     static let track = NSColor(light: NSColor(hex: 0xD8D8D8), dark: NSColor(white: 1, alpha: 0.2))
