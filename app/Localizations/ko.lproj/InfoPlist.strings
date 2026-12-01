@@ -1,2 +1,2 @@
-"NSAudioCaptureUsageDescription" = "Stem Mixer는 선택한 음원을 읽어 이 Mac에서 보컬, 베이스, 드럼 및 그 외 악기로 분리한 다음, 믹스를 시스템 출력으로 보냅니다.";
-"NSMicrophoneUsageDescription" = "Stem Mixer는 연습 모드에서 선택한 오디오 입력을 모니터링합니다.";
+"NSAudioCaptureUsageDescription" = "Seperatit는 선택한 음원을 읽어 이 Mac에서 보컬, 베이스, 드럼 및 그 외 악기로 분리한 다음, 믹스를 시스템 출력으로 보냅니다.";
+"NSMicrophoneUsageDescription" = "Seperatit는 연습 모드에서 선택한 오디오 입력을 모니터링합니다.";

@@ -1,16 +1,16 @@
 #!/bin/bash
-# Assemble a self-contained, locally signed Stem Mixer.app.
+# Assemble a self-contained, locally signed Seperatit.app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ $(uname -m) != arm64 ]]; then
-    echo "Stem Mixer requires an Apple Silicon Mac." >&2
+    echo "Seperatit requires an Apple Silicon Mac." >&2
     exit 1
 fi
 
 model=models/sprime_k13000ema_f16.gguf
 if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
-    echo "Downloading the Stem Mixer model from Git LFS…"
+    echo "Downloading the Seperatit model from Git LFS…"
     git lfs pull --include="$model" --exclude=""
 fi
 if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
@@ -28,7 +28,7 @@ cmake --build "$engine" --target srf_stream --parallel "$(sysctl -n hw.ncpu)"
 
 staging=$(mktemp -d "$cache/staging.XXXXXX")
 trap 'rm -rf "$staging"' EXIT
-bundle="$staging/Stem Mixer.app/Contents"
+bundle="$staging/Seperatit.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources/models"
 cp "$sources/Info.plist" "$bundle/Info.plist"
 cp "$model" "$bundle/Resources/models/"
@@ -59,7 +59,7 @@ codesign --force --sign "${STEM_MIXER_SIGN_IDENTITY:--}" "$driver"
 codesign --verify --strict "$driver"
 pkgbuild --root "$driverRoot" --scripts "$staging/driver-scripts" --install-location / \
     --identifier app.sonicanvas.stemmixer.virtual-output --version 1.0 \
-    "$bundle/Resources/Stem Mixer Virtual Audio.pkg"
+    "$bundle/Resources/Seperatit Virtual Audio.pkg"
 
 
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
@@ -69,17 +69,17 @@ swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
     "$engine/ggml/src/ggml-blas/libggml-blas.a" "$engine/ggml/src/libggml-cpu.a" \
     "$engine/ggml/src/ggml-metal/libggml-metal.a" \
-    -framework Metal -framework CoreGraphics -framework Accelerate -framework CoreAudioKit -lc++ -o "$bundle/MacOS/StemMixer"
+    -framework Metal -framework CoreGraphics -framework Accelerate -framework CoreAudioKit -lc++ -o "$bundle/MacOS/Seperatit"
 
-iconset="$staging/StemMixer.iconset"
+iconset="$staging/Seperatit.iconset"
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
     "$sources/MakeIcon.swift" "$sources/SplitMark.swift" "$sources/Theme.swift" -o "$staging/make-icon"
 "$staging/make-icon" "$iconset"
-iconutil -c icns "$iconset" -o "$bundle/Resources/StemMixer.icns"
+iconutil -c icns "$iconset" -o "$bundle/Resources/Seperatit.icns"
 
-app="$staging/Stem Mixer.app"
+app="$staging/Seperatit.app"
 codesign --force --sign "${STEM_MIXER_SIGN_IDENTITY:--}" --entitlements "$sources/StemMixer.entitlements" "$app"
 codesign --verify --strict "$app"
-rm -rf "dist/Stem Mixer.app"
+rm -rf "dist/Seperatit.app"
 mv "$app" dist/
-echo "Built: $(pwd)/dist/Stem Mixer.app"
+echo "Built: $(pwd)/dist/Seperatit.app"

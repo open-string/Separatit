@@ -5,17 +5,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Stem Mixer</string>
+	<string>Seperatit</string>
 	<key>CFBundleExecutable</key>
-	<string>StemMixer</string>
+	<string>Seperatit</string>
 	<key>CFBundleIconFile</key>
-	<string>StemMixer</string>
+	<string>Seperatit</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.sonicanvas.stemmixer</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Stem Mixer</string>
+	<string>Seperatit</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -27,9 +27,9 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Stem Mixer monitors your selected audio input while Practice is enabled.</string>
+	<string>Seperatit monitors your selected audio input while Practice is enabled.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Stem Mixer listens to the source you choose, separates vocals, bass, drums and other instruments on this Mac, and sends the mix to your system output.</string>
+	<string>Seperatit listens to the source you choose, separates vocals, bass, drums and other instruments on this Mac, and sends the mix to your system output.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

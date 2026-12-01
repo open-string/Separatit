@@ -13,7 +13,7 @@ import SwiftUI
         try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
         for (name, pixels) in sizes {
             guard let png = render(pixels: pixels) else {
-                fatalError("Unable to render the Stem Mixer icon at \(pixels) px")
+                fatalError("Unable to render the Seperatit icon at \(pixels) px")
             }
             try png.write(to: iconset.appendingPathComponent("icon_\(name).png"))
         }

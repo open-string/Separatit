@@ -39,7 +39,7 @@ import SwiftUI
     init() { AppLanguage.saved.applyToSystemMenus() }
 
     var body: some Scene {
-        Window("Stem Mixer", id: "mixer") {
+        Window("Seperatit", id: "mixer") {
             MixerView(model: delegate.mixer)
                 .background(WindowReader { delegate.menuBar.attach($0) })
         }

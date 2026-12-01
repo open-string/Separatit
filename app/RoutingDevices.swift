@@ -81,7 +81,7 @@ enum PracticeInput: Equatable {
 
 enum VirtualOutput {
     static let uid = "SonicanvasVA_StemMixerMono_UID"
-    static let name = "Stem Mixer Mono"
+    static let name = "Seperatit Mono"
     private static let bundleID = "audio.sonicanvas.virtualaudio"
     private static let configuration: AudioObjectPropertySelector = 0x77766367 // wvcg
 
@@ -112,7 +112,7 @@ enum VirtualOutput {
             AudioObjectSetPropertyData(driverID, &address, 0, nil, UInt32(MemoryLayout<CFDictionary>.size), $0)
         }
         guard status == noErr else {
-            NSLog("Stem Mixer virtual output: %d", status)
+            NSLog("Seperatit virtual output: %d", status)
             throw RouteError.virtualOutput
         }
     }

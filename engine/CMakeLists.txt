@@ -2,7 +2,7 @@
 # research/ggml_subroformer (dsp.cpp + net.cpp + the C ABI wrapper srf_stream.cpp, on a patched
 # ggml copy whose Metal backend carries the SRF custom ops).
 #
-# Builds the srf_stream static library that scripts/build.sh links into Stem Mixer.
+# Builds the srf_stream static library that scripts/build.sh links into Seperatit.
 # The app build bundles the S' model from models/.
 cmake_minimum_required(VERSION 3.21)
 project(sonicanvas_sprime LANGUAGES C CXX)

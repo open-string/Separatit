@@ -1,2 +1,2 @@
-"NSAudioCaptureUsageDescription" = "Stem Mixer liest die gewählte Quelle, trennt Gesang, Bass, Schlagzeug und andere Instrumente auf diesem Mac und sendet den Mix an die Systemausgabe.";
-"NSMicrophoneUsageDescription" = "Stem Mixer gibt beim Üben den gewählten Audioeingang zur Kontrolle wieder.";
+"NSAudioCaptureUsageDescription" = "Seperatit liest die gewählte Quelle, trennt Gesang, Bass, Schlagzeug und andere Instrumente auf diesem Mac und sendet den Mix an die Systemausgabe.";
+"NSMicrophoneUsageDescription" = "Seperatit gibt beim Üben den gewählten Audioeingang zur Kontrolle wieder.";

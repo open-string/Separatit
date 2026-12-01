@@ -53,8 +53,8 @@ import SwiftUI
         } else if item == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
             item.button?.image = Self.icon
-            item.button?.toolTip = "Stem Mixer"
-            item.button?.setAccessibilityLabel("Stem Mixer")
+            item.button?.toolTip = "Seperatit"
+            item.button?.setAccessibilityLabel("Seperatit")
             item.button?.target = self
             item.button?.action = #selector(clicked)
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])

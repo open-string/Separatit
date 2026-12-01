@@ -262,7 +262,7 @@ struct Host : IHostApplication, IComponentHandler, IPlugFrame {
     uint32 PLUGIN_API addRef() override { return 1; }
     uint32 PLUGIN_API release() override { return 1; }
     tresult PLUGIN_API getName(String128 name) override {
-        constexpr char16_t text[] = u"Stem Mixer";
+        constexpr char16_t text[] = u"Seperatit";
         std::copy(std::begin(text), std::end(text), name);
         return kResultOk;
     }
@@ -700,7 +700,7 @@ struct VST2 : SMVST {
         case Vendor:
         case Product:
             if (!ptr) return 0;
-            std::strcpy(static_cast<char*>(ptr), "Stem Mixer");
+            std::strcpy(static_cast<char*>(ptr), "Seperatit");
             return 1;
         case Capability:
             if (!ptr) return 0;
