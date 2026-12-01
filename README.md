@@ -39,6 +39,18 @@ open "dist/Seperatit.app"
 
 脚本只下载这个 App 使用的 S′ 模型，并打包到 `.app` 内。构建默认使用本地临时签名，可通过 `STEM_MIXER_SIGN_IDENTITY` 提供其他签名身份。
 
+## macOS 公证
+
+发布需要本机钥匙串中可用的 Developer ID Application、Developer ID Installer 签名身份，以及 `notarytool` 公证凭据。首次配置时，在终端运行 `xcrun notarytool store-credentials Seperatit`。密码由终端交互读取。然后运行：
+
+```sh
+STEM_MIXER_SIGN_IDENTITY='Developer ID Application: …' \
+SEPERATIT_INSTALLER_IDENTITY='Developer ID Installer: …' \
+scripts/notarize.sh
+```
+
+脚本先签名并公证虚拟声卡安装包，再将其封入启用了 Hardened Runtime 的 App。最后签名并公证 DMG，将带票据的文件写入 `dist/`。公证记录保存在 `build/notarization/`。钥匙串 profile 名称可以用 `SEPERATIT_NOTARY_PROFILE` 指定。 [Apple 公证流程](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow/)
+
 应用入口在 `app/`。分离引擎和 S′ 模型源自 Sonicanvas，代码与权重随仓库提供。构建好的 App 包含权重，运行时可离线使用。[Sonicanvas](https://github.com/open-string/Sonicanvas)
 
 ## Windows

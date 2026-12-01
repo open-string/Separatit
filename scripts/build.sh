@@ -21,6 +21,25 @@ fi
 sources=app
 cache=build
 engine="$cache/engine"
+sign_identity=${STEM_MIXER_SIGN_IDENTITY:--}
+installer_identity=${SEPERATIT_INSTALLER_IDENTITY:-}
+notary_profile=${SEPERATIT_NOTARY_PROFILE:-}
+sign_flags=(--force --sign "$sign_identity")
+executable_sign_flags=("${sign_flags[@]}")
+package_sign_flags=()
+if [[ -n "$notary_profile" && -z "$installer_identity" ]]; then
+    echo 'Set SEPERATIT_INSTALLER_IDENTITY to a Developer ID Installer identity before notarizing.' >&2
+    exit 1
+fi
+if [[ -n "$installer_identity" ]]; then
+    if [[ "$sign_identity" == - ]]; then
+        echo 'Set STEM_MIXER_SIGN_IDENTITY to a Developer ID Application identity for distribution.' >&2
+        exit 1
+    fi
+    sign_flags+=(--timestamp)
+    executable_sign_flags=("${sign_flags[@]}" --options runtime)
+    package_sign_flags=(--sign "$installer_identity" --timestamp)
+fi
 mkdir -p "$cache" dist
 cmake -S engine -B "$engine" -DCMAKE_OSX_ARCHITECTURES=arm64 \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DGGML_NATIVE=OFF
@@ -44,7 +63,7 @@ plugin_flags=(-std=c++17 -arch arm64 -mmacosx-version-min=15.0 -O2 -fobjc-arc -I
 clang++ "${plugin_flags[@]}" -I engine/plugins/vendor/vst3 -c engine/plugins/host.mm -o "$staging/plugin-host.o"
 clang++ "${plugin_flags[@]}" engine/plugins/probe.mm "$staging/plugin-host.o" -framework AppKit -framework AudioToolbox \
     -o "$bundle/Helpers/StemMixerPluginProbe"
-codesign --force --sign "${STEM_MIXER_SIGN_IDENTITY:--}" --entitlements "$sources/PluginProbe.entitlements" \
+codesign "${executable_sign_flags[@]}" --entitlements "$sources/PluginProbe.entitlements" \
     "$bundle/Helpers/StemMixerPluginProbe"
 
 driverRoot="$staging/driver-root"
@@ -55,11 +74,15 @@ clang -arch arm64 -mmacosx-version-min=15.0 -O2 -fvisibility=hidden -dynamiclib 
     -o "$driver/Contents/MacOS/SonicanvasVirtualAudio"
 cp engine/virtual-audio/Info.plist "$driver/Contents/"
 cp engine/virtual-audio/postinstall "$staging/driver-scripts/"
-codesign --force --sign "${STEM_MIXER_SIGN_IDENTITY:--}" "$driver"
+codesign "${sign_flags[@]}" "$driver"
 codesign --verify --strict "$driver"
+driver_package="$bundle/Resources/Seperatit Virtual Audio.pkg"
 pkgbuild --root "$driverRoot" --scripts "$staging/driver-scripts" --install-location / \
     --identifier app.sonicanvas.stemmixer.virtual-output --version 1.0 \
-    "$bundle/Resources/Seperatit Virtual Audio.pkg"
+    ${package_sign_flags[@]+"${package_sign_flags[@]}"} "$driver_package"
+if [[ -n "$notary_profile" ]]; then
+    scripts/notary-ticket.sh "$driver_package" "$notary_profile"
+fi
 
 
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
@@ -78,7 +101,7 @@ swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
 iconutil -c icns "$iconset" -o "$bundle/Resources/Seperatit.icns"
 
 app="$staging/Seperatit.app"
-codesign --force --sign "${STEM_MIXER_SIGN_IDENTITY:--}" --entitlements "$sources/StemMixer.entitlements" "$app"
+codesign "${executable_sign_flags[@]}" --entitlements "$sources/StemMixer.entitlements" "$app"
 codesign --verify --strict "$app"
 rm -rf "dist/Seperatit.app"
 mv "$app" dist/
