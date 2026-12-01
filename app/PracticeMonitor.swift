@@ -128,6 +128,12 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
         case .audioUnit(let type, let subtype, let manufacturer):
             let description = AudioComponentDescription(componentType: type, componentSubType: subtype,
                                                         componentManufacturer: manufacturer, componentFlags: 0, componentFlagsMask: 0)
+            // Krotos Studio AU 2.7.1 can dereference a null pointer while restoring its
+            // startup preset on the main thread. Let the route fall back to the piano.
+            if hasKnownStartupCrash(description) {
+                NSLog("Stem Mixer: Krotos Studio AU 2.7.1 skipped after a reproducible startup crash.")
+                throw RouteError.midiInput
+            }
             let box = Mutex<AVAudioUnit?>(nil)
             let finished = DispatchSemaphore(value: 0)
             // This waits on the route worker, allowing AU instantiation to use the main run loop.
@@ -160,6 +166,19 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
             MusicDeviceMIDIEvent(instance, 0xC0, 0, 0, 0)
             return .audioUnit(instance, channels: channels, owner: nil)
         }
+    }
+
+    private static func hasKnownStartupCrash(_ description: AudioComponentDescription) -> Bool {
+        let krotosStudioSubtype: UInt32 = 0x4B73_7475 // Kstu
+        let krotosManufacturer: UInt32 = 0x4D61_6E75 // Manu
+        guard description.componentType == kAudioUnitType_MusicDevice,
+              description.componentSubType == krotosStudioSubtype,
+              description.componentManufacturer == krotosManufacturer else { return false }
+        var filter = description
+        var version: UInt32 = 0
+        guard let component = AudioComponentFindNext(nil, &filter),
+              AudioComponentGetVersion(component, &version) == noErr else { return false }
+        return version == 0x0002_0701
     }
 
     private static func prepare(_ unit: AudioUnit, rate: Double) throws -> UInt32 {

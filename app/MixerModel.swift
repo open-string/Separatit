@@ -270,11 +270,11 @@ private final class RouteWorker: @unchecked Sendable {
 
     func setPractice(_ on: Bool) {
         guard practiceEnabled != on else { return }
-        practiceEnabled = on
         if on && (practiceSelection == .keyboard || (practiceSelection == nil && MIDIEndpoint.available().isEmpty)) {
             openMusicalTyping()
             return
         }
+        practiceEnabled = on
         if !on { musicalTyping.close() }
         scanForMIDIInput()
         if on && practiceSelection != nil {
@@ -294,10 +294,13 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     func openMusicalTyping() {
-        practiceEnabled = true
-        practiceSelection = .keyboard
-        scanForMIDIInput()
-        start()
+        guard !shuttingDown else { return }
+        if !practiceEnabled || practiceSelection != .keyboard || !enabled {
+            if !practiceEnabled { practiceEnabled = true }
+            if practiceSelection != .keyboard { practiceSelection = .keyboard }
+            scanForMIDIInput()
+            start()
+        }
         musicalTyping.show()
     }
 
