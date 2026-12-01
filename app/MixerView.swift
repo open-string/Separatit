@@ -39,7 +39,7 @@ struct MixerView: View {
         .containerBackground(Color(Palette.ground), for: .window)
     }
 
-    // Record and play sit above the volume and mute columns.
+    // Record and Separate sit above the volume and mute columns.
     private var header: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
@@ -59,16 +59,12 @@ struct MixerView: View {
             recordButton
                 .frame(width: Column.volume)
             Button(action: model.toggle) {
-                if model.enabled {
-                    Image(systemName: "stop.fill")
-                } else {
-                    SplitMark(lineWidth: 1.5)
-                        .frame(width: 20, height: 16.5)
-                }
+                SplitMark(lineWidth: 1.5)
+                    .frame(width: 20, height: 16.5)
             }
             .buttonStyle(RoundButtonStyle(
-                foreground: model.enabled ? .white : Color(Palette.ground),
-                background: Color(model.enabled ? Palette.accent : Palette.ink)
+                foreground: Color(model.enabled ? Palette.separationMark : Palette.ground),
+                background: Color(Palette.ink)
             ))
             .help("\(model.enabled ? strings.stopHelp : strings.startHelp) (⌘↩)")
             .accessibilityLabel(model.enabled ? strings.stop : strings.start)

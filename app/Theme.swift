@@ -31,6 +31,7 @@ enum Palette {
     static let meter = NSColor(light: NSColor(hex: 0xECECEC), dark: NSColor(white: 1, alpha: 0.09))
     static let accent = NSColor(light: NSColor(hex: 0x2A5CE8), dark: NSColor(hex: 0x4F82FF))
     static let record = NSColor(light: NSColor(hex: 0xD92D20), dark: NSColor(hex: 0xFF5A4F))
+    static let separationMark = NSColor(light: .systemGreen, dark: NSColor(hex: 0x087740))
 }
 
 extension NSColor {
