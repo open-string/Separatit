@@ -34,6 +34,7 @@
 "keepRecording" = "保留錄音";
 "computerKeyboard" = "電腦鍵盤";
 "musicalTyping" = "音樂鍵盤";
+"allowBackgroundKeyboard" = "允許切到其他 App 後彈奏…";
 "typingOctave" = "八度 %d";
 "typingVelocity" = "力度 %d";
 "typingSustain" = "延音";

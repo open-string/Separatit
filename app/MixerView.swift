@@ -44,7 +44,7 @@ struct MixerView: View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 9) {
-                    sourceMenu.marginArrow()
+                    sourceMenu
                     separationIndicator
                 }
                 sourceDetails
@@ -160,8 +160,7 @@ struct MixerView: View {
         default: status
         }
         return Circle()
-            .fill(active ? Color(nsColor: .systemGreen) : .clear)
-            .overlay { Circle().strokeBorder(active ? .clear : Color(Palette.secondary), lineWidth: 1) }
+            .fill(Color(active ? .systemGreen : Palette.track))
             .frame(width: 7, height: 7)
             .help(help)
             .accessibilityElement(children: .ignore)
@@ -229,7 +228,7 @@ struct MixerView: View {
 
     private var footer: some View {
         HStack(spacing: 0) {
-            outputMenu.marginArrow()
+            outputMenu
             Spacer(minLength: 16)
             Toggle(language.practiceText("practice"), isOn: Binding(
                 get: { model.practiceEnabled }, set: model.setPractice
@@ -304,7 +303,7 @@ struct MixerView: View {
     private var practiceControls: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 2) {
-                inputMenu.marginArrow()
+                inputMenu
                 if model.practiceSelection == .keyboard {
                     Button(action: model.openMusicalTyping) { Image(systemName: "keyboard.badge.eye") }
                         .buttonStyle(IconButtonStyle())
@@ -315,6 +314,9 @@ struct MixerView: View {
                     midiInstrumentControls
                         .padding(.leading, 12)
                 }
+            }
+            if model.practiceSelection == .keyboard {
+                BackgroundKeyboardPermission(keyboard: model.musicalTyping)
             }
             if let issue = model.practiceIssue {
                 if issue == .inputPermission {
@@ -553,20 +555,6 @@ private struct RouteLabel: View {
 
 private enum Direction {
     case input, output
-}
-
-private extension View {
-    /// Keep the routing markers in the margin so the names stay aligned with the stems.
-    func marginArrow() -> some View {
-        overlay(alignment: .leading) {
-            Image(systemName: "arrow.right")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color(Palette.secondary))
-                .frame(width: 16)
-                .offset(x: -26)
-                .accessibilityHidden(true)
-        }
-    }
 }
 
 /// Jam's input and instrument pickers: an icon for what is chosen, its name and a chevron.

@@ -230,7 +230,7 @@ private final class RouteWorker: @unchecked Sendable {
     private let controls = MixControls()
     private let meters = MixMeters()
     private let instrumentEditor = InstrumentEditor()
-    private let musicalTyping = MusicalTyping()
+    let musicalTyping = MusicalTyping()
     private lazy var worker = RouteWorker(controls: controls, meters: meters, keyboardNotes: musicalTyping.notes)
     private var shuttingDown = false
     private var activeRequest: RouteRequest?
@@ -297,7 +297,7 @@ private final class RouteWorker: @unchecked Sendable {
             return
         }
         practiceEnabled = on
-        if !on { musicalTyping.close() }
+        if !on { musicalTyping.disable() }
         scanForMIDIInput()
         if on { failedRequest = nil }
         refresh()
@@ -306,7 +306,7 @@ private final class RouteWorker: @unchecked Sendable {
     func selectPracticeInput(_ selection: PracticeSelection?) {
         if selection == .keyboard { openMusicalTyping(); return }
         guard practiceSelection != selection else { return }
-        musicalTyping.close()
+        musicalTyping.disable()
         practiceSelection = selection
         scanForMIDIInput()
         failedRequest = nil
@@ -323,6 +323,7 @@ private final class RouteWorker: @unchecked Sendable {
             refresh()
         }
         musicalTyping.show()
+        musicalTyping.enable()
     }
 
     func selectMIDIInstrument(_ instrument: MIDIInstrument) {
@@ -504,6 +505,7 @@ private final class RouteWorker: @unchecked Sendable {
 
     func refresh() {
         guard !shuttingDown else { return }
+        musicalTyping.refreshBackgroundAccess()
         let devices = AudioEndpoint.available()
         if endpoints != devices { endpoints = devices }
         let defaultOutput = AudioEndpoint.defaultOutputID
@@ -582,7 +584,8 @@ private final class RouteWorker: @unchecked Sendable {
 
     private func finishShutdown(_ completion: @escaping @MainActor (Bool) -> Void) {
         shuttingDown = true
-        closeAuxiliaryWindows()
+        instrumentEditor.close()
+        musicalTyping.disable()
         worker.shutdown { completion(true) }
     }
 

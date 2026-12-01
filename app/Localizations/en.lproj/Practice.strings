@@ -34,6 +34,7 @@
 "keepRecording" = "Keep Recording";
 "computerKeyboard" = "Computer Keyboard";
 "musicalTyping" = "Musical Typing";
+"allowBackgroundKeyboard" = "Allow playing in other apps…";
 "typingOctave" = "Octave %d";
 "typingVelocity" = "Velocity %d";
 "typingSustain" = "Sustain";

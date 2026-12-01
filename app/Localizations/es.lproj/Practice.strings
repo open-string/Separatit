@@ -34,6 +34,7 @@
 "keepRecording" = "Conservar grabación";
 "computerKeyboard" = "Teclado del ordenador";
 "musicalTyping" = "Escritura musical";
+"allowBackgroundKeyboard" = "Permitir tocar desde otras apps…";
 "typingOctave" = "Octava %d";
 "typingVelocity" = "Velocidad %d";
 "typingSustain" = "Sostenido";
