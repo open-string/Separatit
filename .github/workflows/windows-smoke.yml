@@ -3,15 +3,27 @@ name: Windows smoke test
 on:
   push:
     branches: [codex/windows-ci]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  windows-x64:
-    runs-on: windows-2025
+  windows:
+    name: Windows ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    env:
+      ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,7 +33,7 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Build the Windows application and native audio library
         shell: pwsh
-        run: ./windows/publish.ps1 -Architecture x64
+        run: ./windows/publish.ps1 -Architecture $env:ARCH
       - name: Start Windows Audio services for endpoint discovery
         shell: pwsh
         run: |
@@ -40,10 +52,10 @@ jobs:
       - name: Build and run the smoke harness
         shell: pwsh
         run: |
-          $native = Join-Path $PWD 'build/windows-x64/Release/seperatit_native.dll'
-          dotnet publish windows/tests/Seperatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o build/windows-smoke "-p:SeperatitNativeDll=$native"
+          $native = Join-Path $PWD "build/windows-$env:ARCH/Release/seperatit_native.dll"
+          dotnet publish windows/tests/Seperatit.WindowsSmoke.csproj -c Release -r "win-$env:ARCH" --self-contained true -o build/windows-smoke "-p:SeperatitNativeDll=$native"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $cable = './dist/Seperatit-Windows-x64/drivers/VB-CABLE.zip'
+          $cable = "./dist/Seperatit-Windows-$env:ARCH/drivers/VB-CABLE.zip"
           Expand-Archive -LiteralPath $cable -DestinationPath build/vbcable-signature -Force
           $setup = Get-AuthenticodeSignature build/vbcable-signature/VBCABLE_Setup_x64.exe
           $catalog = Get-AuthenticodeSignature build/vbcable-signature/vbaudio_cable64_win10.cat
@@ -64,15 +76,37 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-smoke-x64
+          name: windows-smoke-${{ matrix.arch }}
           path: build/windows-evidence/
           if-no-files-found: warn
           retention-days: 14
       - name: Attach the tested Windows package
         uses: actions/upload-artifact@v4
         with:
-          name: Seperatit-Windows-x64
-          path: dist/Seperatit-Windows-x64.zip
+          name: Seperatit-Windows-${{ matrix.arch }}
+          path: dist/Seperatit-Windows-${{ matrix.arch }}.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+  upload-release-assets:
+    if: github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Seperatit-Windows-*
+          merge-multiple: true
+      - name: Upload the verified Windows ZIPs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          for arch in x64 arm64; do
+            mv "Seperatit-Windows-$arch.zip" "Seperatit-${TAG#v}-Windows-$arch.zip"
+          done
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "Seperatit-${TAG#v}-Windows-x64.zip" "Seperatit-${TAG#v}-Windows-arm64.zip"

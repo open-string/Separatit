@@ -10,7 +10,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Seperatit</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.1.4</Version>
+    <Version>0.1.5</Version>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Seperatit.WindowsSmoke" />
