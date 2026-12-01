@@ -1,9 +1,9 @@
-# SubRoFormer streaming engine — the SubRoFormer S' streaming music-source-separation runtime, vendored from
+# SubRoFormer streaming engine — the SubRoFormer streaming music-source-separation runtime, vendored from
 # research/ggml_subroformer (dsp.cpp + net.cpp + the C ABI wrapper srf_stream.cpp, on a patched
 # ggml copy whose Metal backend carries the SRF custom ops).
 #
 # Builds the srf_stream static library that scripts/build.sh links into Stem Mixer.
-# The app build bundles the S' model from models/.
+# The app build bundles the SubRoFormer B model from models/.
 cmake_minimum_required(VERSION 3.21)
 project(sonicanvas_sprime LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)

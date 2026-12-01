@@ -50,36 +50,6 @@ private struct StereoRateConverter {
     }
 }
 
-/// Stereo, second-order Butterworth low-pass with independent delay state per channel.
-private struct StereoLowPass {
-    private let b0: Float
-    private let b1: Float
-    private let a1: Float
-    private let a2: Float
-    private var z1 = SIMD2<Float>.zero
-    private var z2 = SIMD2<Float>.zero
-
-    init(cutoff: Double, sampleRate: Int) {
-        // Audio EQ Cookbook low-pass with Q = 1 / sqrt(2).
-        let omega = 2 * Double.pi * cutoff / Double(sampleRate)
-        let alpha = sin(omega) / sqrt(2.0)
-        let cosine = cos(omega)
-        let a0 = 1 + alpha
-        b0 = Float((1 - cosine) / (2 * a0))
-        b1 = 2 * b0
-        a1 = Float(-2 * cosine / a0)
-        a2 = Float((1 - alpha) / a0)
-    }
-
-    mutating func process(_ sample: SIMD2<Float>) -> SIMD2<Float> {
-        let input = SIMD2(sample.x.isFinite ? sample.x : 0, sample.y.isFinite ? sample.y : 0)
-        let output = input * b0 + z1
-        z1 = input * b1 + z2 - output * a1
-        z2 = input * b0 - output * a2
-        return output
-    }
-}
-
 /// All scratch storage is allocated before HAL starts. The model runs on its own streaming worker.
 final class StemRender {
     private static let modelRate = 48_000
@@ -96,7 +66,6 @@ final class StemRender {
     private var readIndex = 0
     private var toModel: StereoRateConverter
     private var fromModel: StereoRateConverter
-    private var bassLowPass = StereoLowPass(cutoff: 700, sampleRate: modelRate)
     private var currentGain: SIMD4<Float>
     private let ramp: Float
 
@@ -104,12 +73,12 @@ final class StemRender {
     let latencyMilliseconds: Int
 
     init(rate: Int, controls: MixControls) throws {
-        guard let weights = Bundle.main.url(forResource: "sprime_k13000ema_f16", withExtension: "gguf", subdirectory: "models") else {
+        guard let weights = Bundle.main.url(forResource: "subroformer-perceptual-q8_0", withExtension: "gguf", subdirectory: "models") else {
             throw RouteError("找不到分离模型，请重新安装 Stem Mixer。")
         }
         var error = [CChar](repeating: 0, count: 256)
-        // Same S' balanced stream configuration as the Sonicanvas separator node.
-        guard let engine = srf_stream_open(weights.path, 2, 1, 7, 50, 12, 62, 16, "metal", 0, &error, error.count) else {
+        // B Max Quality (b-hiq) from the Sonicanvas separator node.
+        guard let engine = srf_stream_open(weights.path, 6, 2, 8, 50, 12, 93, 16, "metal", 0, &error, error.count) else {
             NSLog("Stem Mixer model: %@", String(cString: error))
             throw RouteError("无法载入分离模型，请重新打开 Stem Mixer。")
         }
@@ -174,10 +143,7 @@ final class StemRender {
                     var sample = SIMD2<Float>.zero
                     for stem in 0..<4 {
                         let plane = stem * 2 * modelFrames + frame
-                        let stereo = SIMD2(stems[plane], stems[plane + modelFrames])
-                        // Run before gain so muting does not leave a filter tail in the mix.
-                        let track = stem == Stem.bass.rawValue ? bassLowPass.process(stereo) : stereo
-                        sample += track * currentGain[stem]
+                        sample += SIMD2(stems[plane], stems[plane + modelFrames]) * currentGain[stem]
                     }
                     fromModel.push(sample) {
                         fifo[nextWrite] = $0

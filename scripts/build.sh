@@ -8,7 +8,7 @@ if [[ $(uname -m) != arm64 ]]; then
     exit 1
 fi
 
-model=models/sprime_k13000ema_f16.gguf
+model=models/subroformer-perceptual-q8_0.gguf
 if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
     echo "Downloading the Stem Mixer model from Git LFS…"
     git lfs pull --include="$model" --exclude=""
