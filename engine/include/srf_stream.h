@@ -26,7 +26,7 @@ typedef struct srf_stream srf_stream;
 srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, int W,
                             double analysis_half_ms, double synth_half_ms, const char* backend,
                             int delay_ms, char* err, size_t err_len);
-// S' Balanced on Apple Silicon, with the same model and delay as the generic Balanced configuration.
+// S' Balanced. Uses the optimized Metal path when available and the same configuration on CPU otherwise.
 srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, size_t err_len);
 void srf_stream_close(srf_stream*);
 

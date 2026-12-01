@@ -40,3 +40,7 @@ open "dist/Seperatit.app"
 脚本只下载这个 App 使用的 S′ 模型，并打包到 `.app` 内。构建默认使用本地临时签名，可通过 `STEM_MIXER_SIGN_IDENTITY` 提供其他签名身份。
 
 应用入口在 `app/`。分离引擎和 S′ 模型源自 Sonicanvas，代码与权重随仓库提供。构建好的 App 包含权重，运行时可离线使用。[Sonicanvas](https://github.com/open-string/Sonicanvas)
+
+## Windows
+
+Windows 版的构建、音频路由和运行方法见 [Windows 文档](windows/README.md)。

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Assets/Seperatit.ico</ApplicationIcon>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Seperatit</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.1.4</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Resource Include="Assets/Seperatit.ico" />
+    <EmbeddedResource Include="Assets/Strings.json" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <Content Include="../../models/sprime_k13000ema_f16.gguf" CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest" Link="models/sprime_k13000ema_f16.gguf" />
+    <Content Include="../../LICENSE" CopyToPublishDirectory="PreserveNewest" Link="licenses/Seperatit.txt" />
+    <Content Include="../../engine/ggml_custom/LICENSE" CopyToPublishDirectory="PreserveNewest" Link="licenses/ggml.txt" />
+    <Content Include="../../engine/plugins/vendor/vst3/LICENSE.txt" CopyToPublishDirectory="PreserveNewest" Link="licenses/VST3.txt" />
+    <Content Include="$(SeperatitNativeDll)" Condition="'$(SeperatitNativeDll)' != ''"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="seperatit_native.dll" />
+  </ItemGroup>
+</Project>

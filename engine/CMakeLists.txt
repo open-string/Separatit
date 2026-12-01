@@ -14,9 +14,10 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 set(GGML_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ggml_custom" CACHE PATH "ggml sources" FORCE)
-set(GGML_METAL ON CACHE BOOL "" FORCE)
-set(GGML_METAL_EMBED_LIBRARY ON CACHE BOOL "" FORCE)   # compile the Metal shaders into the library
-set(GGML_ACCELERATE ON CACHE BOOL "" FORCE)
+option(SRF_USE_METAL "Build the Apple Metal backend" ${APPLE})
+set(GGML_METAL ${SRF_USE_METAL} CACHE BOOL "" FORCE)
+set(GGML_METAL_EMBED_LIBRARY ${SRF_USE_METAL} CACHE BOOL "" FORCE)
+set(GGML_ACCELERATE ${APPLE} CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)               # no libomp dependency in the app bundle
 set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
@@ -31,6 +32,9 @@ target_include_directories(srf_dsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_library(srf_net STATIC src/net.cpp)
 target_include_directories(srf_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(srf_net PUBLIC ggml)
+if(SRF_USE_METAL)
+  target_compile_definitions(srf_net PUBLIC SRF_HAVE_METAL)
+endif()
 
 add_library(srf_stream STATIC src/srf_stream.cpp)
 target_include_directories(srf_stream PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include)

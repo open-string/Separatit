@@ -25,7 +25,9 @@
 #include "ggml-alloc.h"
 #include "ggml-backend.h"
 #include "ggml-cpu.h"
+#if defined(SRF_HAVE_METAL)
 #include "ggml-metal.h"
+#endif
 #include "gguf.h"
 
 #include <algorithm>
@@ -40,6 +42,9 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#if defined(_WIN32)
+#include <thread>
+#endif
 #include <utility>
 #include <vector>
 
@@ -357,7 +362,11 @@ void SubRoFormerNet::Impl::init(const std::string& gguf, const StreamConfig& c, 
 
 void SubRoFormerNet::Impl::init_backend(const std::string& name) {
     if (name == "metal") {
+#if defined(SRF_HAVE_METAL)
         backend = ggml_backend_metal_init();
+#else
+        throw std::runtime_error("net: this build does not include Metal");
+#endif
     } else if (name == "cpu") {
         backend = ggml_backend_cpu_init();
     } else if (name == "auto") {
@@ -367,7 +376,12 @@ void SubRoFormerNet::Impl::init_backend(const std::string& name) {
         throw std::runtime_error("net: unknown backend '" + name + "' (cpu | metal | auto)");
     }
     if (!backend) throw std::runtime_error("net: cannot create backend " + name);
-    const int nth = env_int("SRF_NET_THREADS", 0);
+#if defined(_WIN32)
+    const int recommended = std::clamp(static_cast<int>(std::thread::hardware_concurrency() / 2), 2, 12);
+#else
+    const int recommended = 0;
+#endif
+    const int nth = env_int("SRF_NET_THREADS", recommended);
     if (nth > 0 && ggml_backend_dev_type(ggml_backend_get_device(backend)) == GGML_BACKEND_DEVICE_TYPE_CPU) {
         ggml_backend_cpu_set_n_threads(backend, nth);
     }

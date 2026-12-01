@@ -1,0 +1,182 @@
+#include <windows.h>
+#include <audioclient.h>
+#include <mmdeviceapi.h>
+#include <objidl.h>
+#include <propidl.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <memory>
+#include <new>
+
+#include "srf_stream.h"
+
+#define API extern "C" __declspec(dllexport)
+
+namespace {
+
+template<class T> struct ComRelease {
+    void operator()(T* value) const { if (value) value->Release(); }
+};
+template<class T> using Com = std::unique_ptr<T, ComRelease<T>>;
+
+struct Activation final : IActivateAudioInterfaceCompletionHandler {
+    std::atomic<ULONG> refs{1};
+    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HRESULT status = E_FAIL;
+    Com<IAudioClient> client;
+
+    ~Activation() { if (ready) CloseHandle(ready); }
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** output) override {
+        if (!output) return E_POINTER;
+        *output = nullptr;
+        if (id != __uuidof(IUnknown) && id != __uuidof(IAgileObject) &&
+            id != __uuidof(IActivateAudioInterfaceCompletionHandler)) return E_NOINTERFACE;
+        *output = static_cast<IActivateAudioInterfaceCompletionHandler*>(this);
+        AddRef();
+        return S_OK;
+    }
+
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        ULONG count = --refs;
+        if (!count) delete this;
+        return count;
+    }
+
+    HRESULT STDMETHODCALLTYPE ActivateCompleted(IActivateAudioInterfaceAsyncOperation* operation) override {
+        IUnknown* raw = nullptr;
+        HRESULT activation = E_FAIL;
+        status = operation->GetActivateResult(&activation, &raw);
+        Com<IUnknown> object(raw);
+        if (SUCCEEDED(status)) status = activation;
+        if (SUCCEEDED(status)) {
+            IAudioClient* audio = nullptr;
+            status = object->QueryInterface(IID_PPV_ARGS(&audio));
+            client.reset(audio);
+        }
+        SetEvent(ready);
+        return S_OK;
+    }
+};
+
+struct Capture {
+    Com<IAudioClient> client;
+    Com<IAudioCaptureClient> input;
+    BYTE* packet = nullptr;
+    UINT32 frames = 0;
+    UINT32 offset = 0;
+    bool silent = false;
+    bool started = false;
+
+    ~Capture() {
+        if (frames) input->ReleaseBuffer(frames);
+        if (started) client->Stop();
+    }
+};
+
+void report(char* text, int length, const char* stage, HRESULT code) {
+    if (text && length > 0) std::snprintf(text, length, "%s (0x%08lx)", stage, static_cast<unsigned long>(code));
+}
+
+} // namespace
+
+API srf_stream* sep_split_open(const char* path, char* error, int length) {
+    return srf_stream_open_sprime_balanced(path, error, length > 0 ? static_cast<size_t>(length) : 0);
+}
+
+API void sep_split_close(srf_stream* stream) { srf_stream_close(stream); }
+
+API int sep_split_delay(srf_stream* stream) { return srf_stream_delay_samples(stream); }
+
+API long long sep_split_starved(srf_stream* stream) { return srf_stream_starved(stream); }
+
+API int sep_split_process(srf_stream* stream, const float* left, const float* right, int frames, float* out) {
+    return srf_stream_process(stream, left, right, frames, out);
+}
+
+// Uses the public AUDIOCLIENT_ACTIVATION_PARAMS wire layout. This also builds
+// with Windows SDKs whose headers predate the process-loopback definitions.
+API Capture* sep_capture_open(DWORD pid, int include, char* error, int length) {
+    struct ProcessActivation { DWORD type, target, mode; };
+    ProcessActivation request{1, pid, include ? 0u : 1u};
+    PROPVARIANT parameters{};
+    parameters.vt = VT_BLOB;
+    parameters.blob = {sizeof(request), reinterpret_cast<BYTE*>(&request)};
+    Com<Activation> completion(new (std::nothrow) Activation());
+    if (!completion || !completion->ready) {
+        report(error, length, "Could not create the audio activation event", E_OUTOFMEMORY);
+        return nullptr;
+    }
+
+    IActivateAudioInterfaceAsyncOperation* raw = nullptr;
+    HRESULT hr = ActivateAudioInterfaceAsync(L"VAD\\Process_Loopback", __uuidof(IAudioClient),
+                                             &parameters, completion.get(), &raw);
+    Com<IActivateAudioInterfaceAsyncOperation> operation(raw);
+    if (SUCCEEDED(hr)) {
+        if (WaitForSingleObject(completion->ready, 5000) != WAIT_OBJECT_0) hr = HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+        else hr = completion->status;
+    }
+    if (FAILED(hr)) {
+        report(error, length, "Windows process loopback unavailable", hr);
+        return nullptr;
+    }
+
+    auto capture = std::unique_ptr<Capture>(new (std::nothrow) Capture());
+    if (!capture) {
+        report(error, length, "Could not allocate audio capture", E_OUTOFMEMORY);
+        return nullptr;
+    }
+    capture->client = std::move(completion->client);
+    WAVEFORMATEX format{WAVE_FORMAT_PCM, 2, 44100, 176400, 4, 16, 0};
+    hr = capture->client->Initialize(AUDCLNT_SHAREMODE_SHARED,
+        AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, 0, 0, &format, nullptr);
+    if (SUCCEEDED(hr)) {
+        IAudioCaptureClient* service = nullptr;
+        hr = capture->client->GetService(IID_PPV_ARGS(&service));
+        capture->input.reset(service);
+    }
+    if (SUCCEEDED(hr)) hr = capture->client->Start();
+    if (FAILED(hr)) {
+        report(error, length, "Could not start Windows loopback capture", hr);
+        return nullptr;
+    }
+    capture->started = true;
+    return capture.release();
+}
+
+API int sep_capture_read(Capture* capture, float* destination, int capacity) {
+    if (!capture || !destination || capacity <= 0) return -1;
+    int written = 0;
+    while (written < capacity) {
+        if (capture->frames == 0) {
+            UINT32 waiting = 0;
+            if (FAILED(capture->input->GetNextPacketSize(&waiting))) return -1;
+            if (waiting == 0) break;
+            DWORD flags = 0;
+            if (FAILED(capture->input->GetBuffer(&capture->packet, &capture->frames, &flags, nullptr, nullptr))) return -1;
+            if (!capture->frames) break;
+            capture->silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
+        }
+        const UINT32 frames = std::min<UINT32>(capture->frames - capture->offset, capacity - written);
+        float* dst = destination + written * 2;
+        if (capture->silent) {
+            std::fill_n(dst, frames * 2, 0.f);
+        } else {
+            const auto* samples = reinterpret_cast<const short*>(capture->packet) + capture->offset * 2;
+            for (UINT32 i = 0; i < frames * 2; ++i) dst[i] = samples[i] * (1.f / 32768.f);
+        }
+        capture->offset += frames;
+        written += frames;
+        if (capture->offset == capture->frames) {
+            HRESULT hr = capture->input->ReleaseBuffer(capture->frames);
+            capture->frames = capture->offset = 0;
+            if (FAILED(hr)) return -1;
+        }
+    }
+    return written;
+}
+
+API void sep_capture_close(Capture* capture) { delete capture; }

@@ -1,8 +1,16 @@
 // VST hosting for the Jam instrument input. The plug-in's control and editor
 // lifecycle stays on AppKit's thread. The HAL callback only delivers MIDI and audio.
+#if defined(_WIN32)
+#include <windows.h>
+#include <filesystem>
+#include <fstream>
+#include <cwctype>
+#include <map>
+#else
 #import <AppKit/AppKit.h>
 #import <AudioToolbox/AUCocoaUIView.h>
 #import <AudioToolbox/AudioUnitProperties.h>
+#endif
 #include "stem_plugins.h"
 
 #include <pluginterfaces/base/ibstream.h>
@@ -21,7 +29,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#if !defined(_WIN32)
 #include <dlfcn.h>
+#endif
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -29,7 +39,7 @@
 struct SMVST {
     virtual ~SMVST() = default;
     virtual void process(const uint32_t*, int, float*, float*, int) = 0;
-    virtual NSView* editorView() = 0;
+    virtual void* editorView(void* parent) = 0;
     virtual void removeEditor() = 0;
 };
 
@@ -86,6 +96,60 @@ Ref<Interface> instantiate(IPluginFactory* factory, const char* cid, const TUID 
     uint32 PLUGIN_API addRef() override { return 1; } \
     uint32 PLUGIN_API release() override { return 1; }
 
+#if defined(_WIN32)
+namespace fs = std::filesystem;
+using ModulePath = fs::path;
+
+HMODULE loadModule(const ModulePath& path) {
+    auto binary = path;
+    if (fs::is_directory(path)) {
+#if defined(_M_ARM64) || defined(__aarch64__)
+        binary /= L"Contents/arm64-win";
+#else
+        binary /= L"Contents/x86_64-win";
+#endif
+        binary /= path.filename();
+    }
+    auto module = LoadLibraryExW(binary.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    if (!module) throw InstrumentError{"The plug-in could not load on this Windows architecture."};
+    return module;
+}
+
+IPluginFactory* loadFactory(const ModulePath& path) {
+    static std::map<ModulePath, IPluginFactory*> factories;
+    auto found = factories.find(path);
+    if (found != factories.end()) return found->second;
+    auto module = loadModule(path);
+    const auto init = reinterpret_cast<bool (*)()>(GetProcAddress(module, "InitDll"));
+    const auto make = reinterpret_cast<IPluginFactory* (PLUGIN_API*)()>(GetProcAddress(module, "GetPluginFactory"));
+    auto* result = make && (!init || init()) ? make() : nullptr;
+    if (!result) {
+        FreeLibrary(module);
+        throw InstrumentError{"VST3 module initialization failed."};
+    }
+    factories.emplace(path, result);
+    return result;
+}
+
+void resizeEditor(HWND child, int width, int height) {
+    auto parent = GetParent(child);
+    RECT bounds{0, 0, width, height};
+    AdjustWindowRectEx(&bounds, static_cast<DWORD>(GetWindowLongPtrW(parent, GWL_STYLE)),
+                      FALSE, static_cast<DWORD>(GetWindowLongPtrW(parent, GWL_EXSTYLE)));
+    SetWindowPos(parent, nullptr, 0, 0, bounds.right - bounds.left, bounds.bottom - bounds.top,
+                 SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
+    SetWindowPos(child, nullptr, 0, 0, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+HWND createEditor(void* parent, int width, int height) {
+    auto child = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, width, height,
+                                static_cast<HWND>(parent), nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (child) resizeEditor(child, width, height);
+    return child;
+}
+#else
+using ModulePath = NSString*;
+
 // The modules can register Objective-C classes, so keep loaded code available
 // until process exit even when its last instrument instance is disposed.
 struct BundleModule {
@@ -123,6 +187,8 @@ IPluginFactory* loadFactory(NSString* path) {
     return result;
 }
 
+
+#endif
 std::string classID(const TUID cid) {
     char value[33]{};
     for (int i = 0; i < 16; ++i) std::snprintf(value + i * 2, 3, "%02X", uint8_t(cid[i]));
@@ -330,7 +396,11 @@ struct VST3 : SMVST {
     bool active = false;
     bool processing = false;
     Ref<IPlugView> view;
+#if defined(_WIN32)
+    HWND container = nullptr;
+#else
     NSView* container = nil;
+#endif
     AudioBusses inputs, outputs;
     std::array<std::array<ParamID, 130>, 16> midiMap;
     std::array<std::bitset<128>, 16> held{};
@@ -497,18 +567,46 @@ struct VST3 : SMVST {
         std::copy_n(bus.channelBuffers32[bus.numChannels > 1 ? 1 : 0], frames, right);
     }
 
-    NSView* editorView() override {
+#if defined(_WIN32)
+    void* editorView(void* parent) override {
         if (container) return container;
-        if (!controller) return nil;
+        if (!controller || !parent) return nullptr;
+        view.reset(controller->createView(ViewType::kEditor));
+        ViewRect rect{};
+        if (!view || view->isPlatformTypeSupported(kPlatformTypeHWND) != kResultOk ||
+            view->getSize(&rect) != kResultOk || rect.getWidth() < 1 || rect.getHeight() < 1) {
+            view.reset(); return nullptr;
+        }
+        container = createEditor(parent, rect.getWidth(), rect.getHeight());
+        if (!container) { view.reset(); return nullptr; }
+        view->setFrame(&host);
+        if (view->attached(container, kPlatformTypeHWND) != kResultOk) {
+            view->setFrame(nullptr);
+            view.reset();
+            DestroyWindow(container);
+            container = nullptr;
+        }
+        return container;
+    }
+
+    void removeEditor() override {
+        if (view) { view->removed(); view->setFrame(nullptr); view.reset(); }
+        if (container) DestroyWindow(container);
+        container = nullptr;
+    }
+#else
+    void* editorView(void*) override {
+        if (container) return (__bridge void*)container;
+        if (!controller) return nullptr;
         view.reset(controller->createView(ViewType::kEditor));
         if (!view || view->isPlatformTypeSupported(kPlatformTypeNSView) != kResultOk) {
             view.reset();
-            return nil;
+            return nullptr;
         }
         ViewRect rect{};
         if (view->getSize(&rect) != kResultOk || rect.getWidth() < 1 || rect.getHeight() < 1) {
             view.reset();
-            return nil;
+            return nullptr;
         }
         container = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, rect.getWidth(), rect.getHeight())];
         view->setFrame(&host);
@@ -517,7 +615,7 @@ struct VST3 : SMVST {
             view.reset();
             container = nil;
         }
-        return container;
+        return (__bridge void*)container;
     }
 
     void removeEditor() override {
@@ -528,6 +626,8 @@ struct VST3 : SMVST {
         }
         container = nil;
     }
+#endif
+
 };
 
 tresult Host::performEdit(ParamID id, ParamValue value) {
@@ -538,11 +638,19 @@ tresult Host::performEdit(ParamID id, ParamValue value) {
 }
 
 tresult Host::resizeView(IPlugView* plugView, ViewRect* rect) {
+#if defined(_WIN32)
+    if (!rect || !owner->container || plugView != owner->view.get() ||
+        GetCurrentThreadId() != GetWindowThreadProcessId(owner->container, nullptr) ||
+        rect->getWidth() <= 0 || rect->getHeight() <= 0) return kInvalidArgument;
+    resizeEditor(owner->container, rect->getWidth(), rect->getHeight());
+#else
     if (![NSThread isMainThread] || !rect || !owner->container || plugView != owner->view.get() ||
         rect->getWidth() <= 0 || rect->getHeight() <= 0) return kInvalidArgument;
     NSSize size = NSMakeSize(rect->getWidth(), rect->getHeight());
     if (owner->container.window) [owner->container.window setContentSize:size];
     [owner->container setFrameSize:size];
+
+#endif
     return plugView->onSize(rect);
 }
 
@@ -628,15 +736,35 @@ struct VST2 : SMVST {
     std::vector<float*> inputs, outputs;
     std::array<Note, maxNotes> notes;
     NoteList noteList;
+#if defined(_WIN32)
+    HWND container = nullptr;
+#else
     NSView* container = nil;
+#endif
+#if !defined(_WIN32)
     NSTimer* editorTimer = nil;
+#endif
 
     explicit VST2(double sampleRate) : rate(sampleRate) {
         for (int i = 0; i < maxNotes; ++i) noteList.events[i] = &notes[i];
     }
 
-    void open(NSString* path) {
+    void open(const ModulePath& path) {
         using Main = Effect* (*)(Dispatch);
+#if defined(_WIN32)
+        static std::map<ModulePath, Main> entries;
+        auto entry = entries[path];
+        if (!entry) {
+            const auto module = loadModule(path);
+            entry = reinterpret_cast<Main>(GetProcAddress(module, "VSTPluginMain"));
+            if (!entry) entry = reinterpret_cast<Main>(GetProcAddress(module, "main"));
+            if (!entry) {
+                FreeLibrary(module);
+                throw InstrumentError{"Legacy VST entry point is missing."};
+            }
+            entries[path] = entry;
+        }
+#else
         static NSMutableDictionary<NSString*, NSValue*>* entries = [NSMutableDictionary new];
         auto entry = reinterpret_cast<Main>(entries[path].pointerValue);
         if (!entry) {
@@ -650,6 +778,8 @@ struct VST2 : SMVST {
             entries[path] = [NSValue valueWithPointer:reinterpret_cast<void*>(entry)];
         }
 
+
+#endif
         auto* candidate = entry(hostCallback);
         if (!candidate || candidate->magic != 0x56737450 || !candidate->dispatch)
             throw InstrumentError{"Invalid legacy VST instrument."};
@@ -696,7 +826,11 @@ struct VST2 : SMVST {
         case GetRate: return intptr_t(host ? host->rate : 48000);
         case GetBlockSize: return maxFrames;
         case VendorVersion: return 1;
+#if defined(_WIN32)
+        case ProcessLevel: return 2;
+#else
         case ProcessLevel: return [NSThread isMainThread] ? 1 : 2;
+#endif
         case Vendor:
         case Product:
             if (!ptr) return 0;
@@ -716,9 +850,16 @@ struct VST2 : SMVST {
             return reinterpret_cast<intptr_t>(&time);
         }
         case SizeWindow:
+#if defined(_WIN32)
+            if (!host || !host->container || GetCurrentThreadId() != GetWindowThreadProcessId(host->container, nullptr) ||
+                index <= 0 || value <= 0) return 0;
+            resizeEditor(host->container, index, static_cast<int>(value));
+#else
             if (!host || !host->container || ![NSThread isMainThread] || index <= 0 || value <= 0) return 0;
             [host->container.window setContentSize:NSMakeSize(index, value)];
             [host->container setFrameSize:NSMakeSize(index, value)];
+
+#endif
             return 1;
         default: return 0;
         }
@@ -739,9 +880,39 @@ struct VST2 : SMVST {
         std::copy_n(outputs[outputs.size() > 1 ? 1 : 0], frames, right);
     }
 
-    NSView* editorView() override {
+#if defined(_WIN32)
+    void* editorView(void* parent) override {
         if (container) return container;
-        if (!(effect->flags & 1)) return nil;
+        if (!(effect->flags & 1) || !parent) return nullptr;
+        Rect* bounds = nullptr;
+        call(EditorRect, 0, 0, &bounds);
+        const int width = bounds ? std::max(1, bounds->right - bounds->left) : 640;
+        const int height = bounds ? std::max(1, bounds->bottom - bounds->top) : 400;
+        container = createEditor(parent, width, height);
+        if (!container) return nullptr;
+        call(EditorOpen, 0, 0, container);
+        call(EditorRect, 0, 0, &bounds);
+        if (bounds && bounds->right > bounds->left && bounds->bottom > bounds->top)
+            resizeEditor(container, bounds->right - bounds->left, bounds->bottom - bounds->top);
+        SetPropW(container, L"SeperatitVst2Host", this);
+        SetTimer(container, 1, 33, [](HWND handle, UINT, UINT_PTR, DWORD) {
+            if (auto* instance = static_cast<VST2*>(GetPropW(handle, L"SeperatitVst2Host"))) instance->call(EditorIdle);
+        });
+        return container;
+    }
+
+    void removeEditor() override {
+        if (!container) return;
+        KillTimer(container, 1);
+        RemovePropW(container, L"SeperatitVst2Host");
+        call(EditorClose);
+        DestroyWindow(container);
+        container = nullptr;
+    }
+#else
+    void* editorView(void*) override {
+        if (container) return (__bridge void*)container;
+        if (!(effect->flags & 1)) return nullptr;
         Rect* rect = nullptr;
         call(EditorRect, 0, 0, &rect);
         const int width = rect ? std::max(1, rect->right - rect->left) : 640;
@@ -754,13 +925,13 @@ struct VST2 : SMVST {
             [container setFrameSize:NSMakeSize(rect->right - rect->left, rect->bottom - rect->top)];
         if (!container.subviews.count && !rect) {
             removeEditor();
-            return nil;
+            return nullptr;
         }
         auto* plugin = this;
         editorTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 30 repeats:YES block:^(NSTimer*) {
             plugin->call(EditorIdle);
         }];
-        return container;
+        return (__bridge void*)container;
     }
 
     void removeEditor() override {
@@ -770,14 +941,22 @@ struct VST2 : SMVST {
         call(EditorClose);
         container = nil;
     }
+#endif
+
 };
 } // namespace Legacy
 } // namespace
 
 SMVST* sm_vst_open(const char* path, const char* id, double rate, char* error, int errorSize) {
     try {
+#if defined(_WIN32)
+        const auto bundlePath = fs::u8path(path);
+        if (id && std::strcmp(id, "legacy") == 0) {
+#else
         NSString* bundlePath = [NSString stringWithUTF8String:path];
         if ([bundlePath.pathExtension.lowercaseString isEqualToString:@"vst"]) {
+
+#endif
             auto plugin = std::make_unique<Legacy::VST2>(rate);
             plugin->open(bundlePath);
             plugin->activate();
@@ -805,8 +984,69 @@ void sm_vst_process(SMVST* plugin, const uint32_t* midi, int count, float* left,
     plugin->process(midi, std::clamp(count, 0, maxNotes), left, right, frames);
 }
 
-void* sm_vst_editor_view(SMVST* plugin) { return (__bridge void*)plugin->editorView(); }
 void sm_vst_remove_editor(SMVST* plugin) { if (plugin) plugin->removeEditor(); }
+
+#if defined(_WIN32)
+void* sm_vst_editor_window(SMVST* plugin, void* parent) {
+    return plugin ? plugin->editorView(parent) : nullptr;
+}
+
+static void writeText(std::ostream& stream, const std::string& text) {
+    stream << '"';
+    for (unsigned char byte : text) {
+        if (byte == '"' || byte == '\\') stream << '\\' << byte;
+        else if (byte < 32) {
+            char escape[7];
+            std::snprintf(escape, sizeof(escape), "\\u%04x", unsigned(byte));
+            stream << escape;
+        } else stream << byte;
+    }
+    stream << '"';
+}
+
+int sm_vst_probe(const char* path, const char* resultPath) {
+    try {
+        const auto bundle = fs::u8path(path);
+        auto extension = bundle.extension().wstring();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+            [](wchar_t value) { return static_cast<wchar_t>(std::towlower(value)); });
+        std::vector<std::pair<std::string, std::string>> instruments;
+        if (extension == L".dll") {
+            Legacy::VST2 plugin(48000);
+            plugin.open(bundle);
+            char name[256]{};
+            plugin.call(Legacy::Name, 0, 0, name);
+            name[sizeof(name) - 1] = 0;
+            instruments.emplace_back("legacy", name[0] ? std::string(name) : bundle.stem().u8string());
+        } else {
+            auto* factory = loadFactory(bundle);
+            auto count = std::clamp(factory->countClasses(), 0, 4096);
+            for (int32 index = 0; index < count; ++index) {
+                PClassInfo info{};
+                if (factory->getClassInfo(index, &info) != kResultOk || !isVST3Instrument(factory, info, index)) continue;
+                info.name[sizeof(info.name) - 1] = 0;
+                instruments.emplace_back(classID(info.cid), info.name);
+            }
+        }
+        std::ofstream output(fs::u8path(resultPath), std::ios::binary);
+        if (!output) return 4;
+        output << '[';
+        bool first = true;
+        for (const auto& [identity, name] : instruments) {
+            if (!first) output << ',';
+            first = false;
+            output << "{\"id\":";
+            writeText(output, identity);
+            output << ",\"name\":";
+            writeText(output, name);
+            output << '}';
+        }
+        output << ']';
+        return output ? 0 : 4;
+    } catch (...) { return 3; }
+}
+#else
+void* sm_vst_editor_view(SMVST* plugin) { return plugin->editorView(nullptr); }
 
 void* sm_au_editor_view(void* audioUnit) {
     auto unit = static_cast<AudioUnit>(audioUnit);
@@ -867,3 +1107,5 @@ int sm_vst_probe(const char* path, const char* resultPath) {
         return 5;
     }
 }
+
+#endif

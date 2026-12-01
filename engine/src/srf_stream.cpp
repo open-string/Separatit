@@ -12,7 +12,9 @@
 #include <cstring>
 #include <mutex>
 #include <new>
+#if defined(__APPLE__)
 #include <pthread.h>
+#endif
 #include <string>
 #include <thread>
 #include <vector>
@@ -220,7 +222,11 @@ srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, i
 }
 
 srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, size_t err_len) {
+#if defined(SRF_HAVE_METAL)
     return open_stream(gguf_path, {2, 1, 7, 50, 12, true}, 62, 16, "metal", 0, err, err_len);
+#else
+    return open_stream(gguf_path, {2, 1, 7, 50, 12}, 62, 16, "cpu", 0, err, err_len);
+#endif
 }
 
 void srf_stream_close(srf_stream* e) {
