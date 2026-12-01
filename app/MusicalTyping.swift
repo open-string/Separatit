@@ -216,11 +216,11 @@ private struct MusicalTypingView: View {
     private func note(_ key: MusicalTyping.Key, width: Double, height: Double, accidental: Bool) -> some View {
         let active = keyboard.pressed[key.code] != nil
         return RoundedRectangle(cornerRadius: 4)
-            .fill(active ? Color.accentColor : accidental ? Color.black.opacity(0.83) : Color(white: 0.92))
+            .fill(active ? Color(Palette.accent) : Color(white: accidental ? 0.15 : 0.92))
             .overlay(alignment: .bottom) {
                 Text(key.label)
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(active || accidental ? .white : .black)
+                    .foregroundStyle(accidental && !active ? .white : .black)
                     .padding(.bottom, 8)
             }
             .frame(width: width, height: height)

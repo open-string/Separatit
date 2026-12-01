@@ -18,9 +18,9 @@ struct MixerView: View {
                 }
                 if model.practiceEnabled { jamRow }
             }
-            .padding(.top, 20)
+            .padding(.top, 16)
             footer
-                .padding(.top, 14)
+                .padding(.top, 16)
             if model.practiceEnabled {
                 practiceControls
                     .padding(.top, 4)
@@ -32,7 +32,7 @@ struct MixerView: View {
                     .padding(.top, 5)
             }
         }
-        .padding(EdgeInsets(top: 12, leading: 36, bottom: 16, trailing: 24))
+        .padding(EdgeInsets(top: 12, leading: 36, bottom: 18, trailing: 24))
         .frame(width: 488)
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(Color(Palette.ink))
@@ -63,7 +63,7 @@ struct MixerView: View {
                     .frame(width: 20, height: 16.5)
             }
             .buttonStyle(RoundButtonStyle(
-                foreground: Color(model.enabled ? Palette.separationMark : Palette.ground),
+                foreground: Color(model.enabled ? Palette.active : Palette.ground),
                 background: Color(Palette.ink)
             ))
             .help("\(model.enabled ? strings.stopHelp : strings.startHelp) (⌘↩)")
@@ -196,7 +196,7 @@ struct MixerView: View {
                 .lineLimit(1)
                 .font(.system(size: 13))
                 .foregroundStyle(Color(level.muted ? Palette.secondary : Palette.ink))
-                .frame(width: 80, alignment: .leading)
+                .frame(width: Column.name, alignment: .leading)
                 .accessibilityHidden(true)
             StemSlider(label: strings.volume(name), level: level, setVolume: setVolume)
             .frame(height: 24)
@@ -210,6 +210,8 @@ struct MixerView: View {
             Text("\(level.volume)%")
                 .font(.system(size: 12).monospacedDigit())
                 .foregroundStyle(Color(Palette.secondary))
+                // Lines up the percent signs, and keeps 100% centered under the record button.
+                .frame(width: 34, alignment: .trailing)
                 .frame(width: Column.volume)
                 .accessibilityHidden(true)
             Button(action: toggleMute) {
@@ -234,7 +236,7 @@ struct MixerView: View {
                 get: { model.practiceEnabled }, set: model.setPractice
             ))
             .toggleStyle(.button)
-            .controlSize(.small)
+            .buttonStyle(PillButtonStyle(active: model.practiceEnabled))
             .frame(width: Column.volume)
             SettingsLink { Image(systemName: "gearshape") }
                 .buttonStyle(IconButtonStyle())
@@ -335,7 +337,7 @@ struct MixerView: View {
                 Label(language.practiceText(issue.rawValue), systemImage: "exclamationmark.triangle")
             }
         }
-        .font(.system(size: 11))
+        .font(.system(size: 12))
         .foregroundStyle(Color(Palette.secondary))
     }
 
@@ -538,11 +540,11 @@ private struct RouteLabel: View {
         let compact = direction == .output
         HStack(spacing: compact ? 5 : 6) {
             Text(name)
-                .font(compact ? .system(size: 11) : .system(size: 18, weight: .semibold))
+                .font(compact ? .system(size: 12) : .system(size: 18, weight: .semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)
             Image(systemName: "chevron.down")
-                .font(compact ? .system(size: 8) : .system(size: 10, weight: .semibold))
+                .font(.system(size: compact ? 8 : 10, weight: .semibold))
                 .foregroundStyle(Color(Palette.secondary))
         }
         .foregroundStyle(Color(compact ? Palette.secondary : Palette.ink))
@@ -571,7 +573,7 @@ private struct PickerLabel: View {
             Image(systemName: "chevron.down")
                 .font(.system(size: 8, weight: .semibold))
         }
-        .font(.system(size: 11))
+        .font(.system(size: 12))
         .foregroundStyle(Color(Palette.secondary))
         .frame(height: 28)
         .contentShape(.rect)
@@ -579,6 +581,8 @@ private struct PickerLabel: View {
 }
 
 private enum Column {
+    // Fits the longest name, and leaves the slider a width that its meter's segments fill exactly.
+    static let name: CGFloat = 86
     static let volume: CGFloat = 56
     static let mute: CGFloat = 40
 }
@@ -624,5 +628,32 @@ private struct RoundButtonStyle: ButtonStyle {
             .background(background, in: .circle)
             .contentShape([.interaction, .focusEffect], .circle)
             .opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+/// The Jam button. Like the start button, it turns to ink with a green label while it is on.
+private struct PillButtonStyle: ButtonStyle {
+    let active: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Pill(configuration: configuration, active: active)
+    }
+
+    private struct Pill: View {
+        let configuration: Configuration
+        let active: Bool
+
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color(active ? Palette.active : Palette.ink))
+                .frame(width: 46, height: 24)
+                .background(Color(Palette.ink).opacity(active ? 1 : hovering ? 0.12 : 0.07), in: .capsule)
+                .contentShape([.interaction, .focusEffect], .capsule)
+                .opacity(configuration.isPressed ? 0.75 : 1)
+                .onHover { hovering = $0 }
+        }
     }
 }

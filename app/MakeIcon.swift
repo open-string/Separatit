@@ -34,7 +34,7 @@ import SwiftUI
     }
 }
 
-/// One line opens into four. Three are black, and one stem is picked out in blue.
+/// One line opens into four. Three are black, and one stem is picked out in green.
 private struct StemIcon: View {
     static let canvas: CGFloat = 1024
     private static let lineWidth: CGFloat = 48
@@ -46,9 +46,9 @@ private struct StemIcon: View {
                 .shadow(color: .black.opacity(0.26), radius: 14, y: 10)
                 .frame(width: 824, height: 824)
             ZStack {
-                // The blue stem starts at the split, so no blue shows along the edges of the black line.
+                // The green stem starts at the split, so no green shows along the edges of the black line.
                 SplitMark(lineWidth: Self.lineWidth, stems: 0..<1, showsSource: false)
-                    .fill(Color(NSColor(hex: 0x2A5CE8)))
+                    .fill(Color(Palette.accent))
                 SplitMark(lineWidth: Self.lineWidth, stems: 1..<4)
                     .fill(Color(NSColor(hex: 0x111111)))
             }
