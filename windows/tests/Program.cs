@@ -82,15 +82,18 @@ internal static class Program
 
     private static object VerifyBalanced(string path)
     {
+        var left = new float[Step];
+        var right = new float[Step];
+        var output = new float[Step * 8];
+        var energy = new double[4];
+        int latencyFrames;
+        double pacedP95;
+        long pacedStarved;
         IntPtr engine = NativeAudio.OpenSeparator(path);
         try
         {
-            var left = new float[Step];
-            var right = new float[Step];
-            var output = new float[Step * 8];
-            int latencyFrames = NativeAudio.sep_split_delay(engine);
+            latencyFrames = NativeAudio.sep_split_delay(engine);
             Check(latencyFrames is > 14000 and < 20000, "The expected Balanced latency is outside tolerance.");
-            var energy = new double[4];
             for (int block = 0; block < 20; ++block)
             {
                 FillTone(left, right, block * Step);
@@ -104,19 +107,23 @@ internal static class Program
                 }
             }
             Check(energy.Sum() > .01, "The engine did not produce any separated audio.");
-            double pacedP95 = sep_split_p95_ms(engine);
-            long pacedStarved = NativeAudio.sep_split_starved(engine);
-            Check(sep_split_reset(engine) == 0, "Could not reset engine before the real-time trial.");
+            pacedP95 = sep_split_p95_ms(engine);
+            pacedStarved = NativeAudio.sep_split_starved(engine);
+        }
+        finally { NativeAudio.sep_split_close(engine); }
+
+        engine = NativeAudio.OpenSeparator(path);
+        try
+        {
             var clock = Stopwatch.StartNew();
-            long realTimeStarved = 0;
             for (int block = 0; block < 60; ++block)
             {
                 FillTone(left, right, block * Step);
                 Check(NativeAudio.sep_split_process(engine, left, right, Step, output) == 0, "Inference failed during the real-time trial.");
                 var deadline = TimeSpan.FromSeconds((block + 1) * (double)Step / Rate);
                 if (deadline > clock.Elapsed) Thread.Sleep(deadline - clock.Elapsed);
-                realTimeStarved = NativeAudio.sep_split_starved(engine);
             }
+            long realTimeStarved = NativeAudio.sep_split_starved(engine);
             long expectedFrames = 60 * Step - latencyFrames;
             return new
             {
@@ -124,6 +131,7 @@ internal static class Program
                 perStemSignal = energy, realTimeStarvedFrames = realTimeStarved,
                 realTimeStarvedFraction = Math.Round((double)realTimeStarved / expectedFrames, 4),
                 realTimeP95Ms = Math.Round(sep_split_p95_ms(engine), 2),
+                realTimeStepsCompleted = sep_split_steps(engine),
                 stepBudgetMs = 1000d * Step / Rate
             };
         }
@@ -213,5 +221,4 @@ internal static class Program
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern long sep_split_steps(IntPtr stream);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern double sep_split_p95_ms(IntPtr stream);
-    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern int sep_split_reset(IntPtr stream);
 }

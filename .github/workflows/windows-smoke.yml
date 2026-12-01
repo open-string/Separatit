@@ -22,6 +22,21 @@ jobs:
       - name: Build the Windows application and native audio library
         shell: pwsh
         run: ./windows/publish.ps1 -Architecture x64
+      - name: Start Windows Audio services for endpoint discovery
+        shell: pwsh
+        run: |
+          foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') {
+            try {
+              $service = Get-Service -Name $name -ErrorAction Stop
+              if ($service.StartType -eq 'Disabled') {
+                Set-Service -Name $name -StartupType Manual -ErrorAction Stop
+              }
+              Start-Service -Name $name -ErrorAction Stop
+            } catch {
+              Write-Warning "Could not start $name on this runner. $_"
+            }
+          }
+          Get-Service -Name AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType
       - name: Build and run the smoke harness
         shell: pwsh
         run: |
