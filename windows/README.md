@@ -30,7 +30,7 @@ Use Windows 11 with the Visual Studio C++ desktop workload, CMake, .NET 8 SDK an
 .\windows\publish.ps1 -Architecture x64
 ```
 
-For a native ARM package, install the Visual Studio ARM64 C++ tools and Clang compiler. Set `$env:CMAKE_GENERATOR_TOOLSET = 'ClangCL'` before running the script with `-Architecture arm64` in a clean build directory. The native library, application and self-contained ZIP are built from the same checkout. Bundled VST interface headers are licensed under the MIT license in `engine/plugins/vendor/vst3/LICENSE.txt`.
+For a native ARM package, install the Visual Studio ARM64 C++ tools and Clang compiler. Before running the script with `-Architecture arm64` in a clean build directory, set `$env:CMAKE_GENERATOR` to your installed Visual Studio generator name and `$env:CMAKE_GENERATOR_TOOLSET = 'ClangCL'`. The native library, application and self-contained ZIP are built from the same checkout. Bundled VST interface headers are licensed under the MIT license in `engine/plugins/vendor/vst3/LICENSE.txt`.
 
 ## Verification
 

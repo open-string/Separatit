@@ -27,6 +27,7 @@ jobs:
             runner: windows-2025
           - arch: arm64
             runner: windows-11-arm
+            generator: Visual Studio 18 2026
             toolset: ClangCL
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -43,6 +44,7 @@ jobs:
       - name: Build the Windows application and native audio library
         shell: pwsh
         env:
+          CMAKE_GENERATOR: ${{ matrix.generator }}
           CMAKE_GENERATOR_TOOLSET: ${{ matrix.toolset }}
         run: ./windows/publish.ps1 -Architecture $env:ARCH
       - name: Start Windows Audio services for endpoint discovery
