@@ -21,7 +21,7 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     }
 }
 
-/// Black on white, or white on the standard macOS dark grey. Blue only marks a running mix.
+/// Black on white, or white on the standard macOS dark grey. Blue only marks a running mix, and red only marks recording.
 enum Palette {
     static let ground = NSColor(light: .white, dark: .windowBackgroundColor)
     static let ink = NSColor(light: NSColor(hex: 0x111111), dark: NSColor(hex: 0xF5F5F5))
@@ -30,6 +30,7 @@ enum Palette {
     static let track = NSColor(light: NSColor(hex: 0xD8D8D8), dark: NSColor(white: 1, alpha: 0.2))
     static let meter = NSColor(light: NSColor(hex: 0xECECEC), dark: NSColor(white: 1, alpha: 0.09))
     static let accent = NSColor(light: NSColor(hex: 0x2A5CE8), dark: NSColor(hex: 0x4F82FF))
+    static let record = NSColor(light: NSColor(hex: 0xD92D20), dark: NSColor(hex: 0xFF5A4F))
 }
 
 extension NSColor {
