@@ -208,13 +208,12 @@ struct MixerView: View {
             outputMenu
                 .marginArrow(.output)
             Spacer(minLength: 16)
-            Button { model.setPractice(!model.practiceEnabled) } label: { Image(systemName: "amplifier") }
-                .buttonStyle(IconButtonStyle(selected: model.practiceEnabled))
-                .help(language.practiceText("practice"))
-                .accessibilityRepresentation {
-                    Toggle(language.practiceText("practice"), isOn: Binding(get: { model.practiceEnabled }, set: model.setPractice))
-                }
-                .frame(width: Column.volume)
+            Toggle(language.practiceText("practice"), isOn: Binding(
+                get: { model.practiceEnabled }, set: model.setPractice
+            ))
+            .toggleStyle(.button)
+            .controlSize(.small)
+            .frame(width: Column.volume)
             SettingsLink { Image(systemName: "gearshape") }
                 .buttonStyle(IconButtonStyle())
                 .help("\(strings.settings) (⌘,)")
@@ -540,7 +539,7 @@ private extension View {
     func marginArrow(_ direction: Direction) -> some View {
         overlay(alignment: .leading) {
             Image(systemName: direction.rawValue)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Color(Palette.secondary))
                 .frame(width: 16)
                 .offset(x: -26)
@@ -580,17 +579,14 @@ private enum Column {
 
 private struct IconButtonStyle: ButtonStyle {
     var emphasized = false
-    /// Filled in, for a button that switches something on.
-    var selected = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Icon(configuration: configuration, emphasized: emphasized, selected: selected)
+        Icon(configuration: configuration, emphasized: emphasized)
     }
 
     private struct Icon: View {
         let configuration: Configuration
         let emphasized: Bool
-        let selected: Bool
 
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
@@ -599,9 +595,9 @@ private struct IconButtonStyle: ButtonStyle {
             let highlighted = hovering && isEnabled
             configuration.label
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color(selected ? Palette.ground : emphasized || highlighted ? Palette.ink : Palette.secondary))
+                .foregroundStyle(Color(emphasized || highlighted ? Palette.ink : Palette.secondary))
                 .frame(width: 28, height: 28)
-                .background(Color(Palette.ink).opacity(selected ? 1 : highlighted ? 0.08 : 0), in: .circle)
+                .background(Color(Palette.ink).opacity(highlighted ? 0.08 : 0), in: .circle)
                 .contentShape([.interaction, .focusEffect], .circle)
                 .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.6 : 1)
                 .onHover { hovering = $0 }
