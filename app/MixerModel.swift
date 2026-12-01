@@ -94,6 +94,9 @@ private final class RouteWorker: @unchecked Sendable {
     private let meters: MixMeters
     private let keyboardNotes: MIDINotes
     private var route: AudioRoute?
+    private var settledRevision: UInt64 = 0
+    private var recording: OutputRecording?
+    private var pendingRecording: (started: @MainActor (Bool) -> Void, finished: @MainActor (RecordingTake?) -> Void)?
     private var onRecordingFinished: (@MainActor (RecordingTake?) -> Void)?
 
     init(controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes) {
@@ -106,14 +109,22 @@ private final class RouteWorker: @unchecked Sendable {
         let revision = generation.wrappingAdd(1, ordering: .relaxed).newValue
         queue.async {
             guard self.generation.load(ordering: .relaxed) == revision else { return }
-            self.finishRecording()
+            self.route?.detachRecording()
             self.route = nil
-            guard let request else { return }
-            let result = Result {
-                let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters, keyboardNotes: self.keyboardNotes)
-                if self.generation.load(ordering: .relaxed) == revision { self.route = route }
-                return RouteStart(latency: route.latency, instrumentLoadFailed: route.instrumentLoadFailed)
+            let result = request.map { request in
+                Result {
+                    let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters, keyboardNotes: self.keyboardNotes)
+                    if self.generation.load(ordering: .relaxed) == revision { self.route = route }
+                    return RouteStart(latency: route.latency, instrumentLoadFailed: route.instrumentLoadFailed)
+                }
             }
+            guard self.generation.load(ordering: .relaxed) == revision else { return }
+            self.settledRevision = revision
+            if let recording = self.recording, self.route?.attachRecording(recording) != true {
+                self.finishRecording()
+            }
+            self.startPendingRecording()
+            guard let result else { return }
             DispatchQueue.main.async {
                 guard self.generation.load(ordering: .relaxed) == revision else { return }
                 completion(result)
@@ -122,28 +133,38 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     func startRecording(started: @escaping @MainActor (Bool) -> Void, finished: @escaping @MainActor (RecordingTake?) -> Void) {
-        let revision = generation.load(ordering: .relaxed)
         queue.async {
-            do {
-                guard self.generation.load(ordering: .relaxed) == revision, let route = self.route else {
-                    throw OutputRecording.Failure.unavailable
-                }
-                try route.startRecording()
-                self.onRecordingFinished = finished
-                DispatchQueue.main.async { started(true) }
-            } catch {
-                NSLog("Stem Mixer recording: %@", String(describing: error))
-                DispatchQueue.main.async { started(false) }
-            }
+            self.pendingRecording = (started, finished)
+            self.startPendingRecording()
+        }
+    }
+
+    private func startPendingRecording() {
+        guard settledRevision == generation.load(ordering: .relaxed), let pending = pendingRecording else { return }
+        pendingRecording = nil
+        do {
+            guard let route else { throw OutputRecording.Failure.unavailable }
+            recording = try route.startRecording()
+            onRecordingFinished = pending.finished
+            DispatchQueue.main.async { pending.started(true) }
+        } catch {
+            NSLog("Stem Mixer recording: %@", String(describing: error))
+            DispatchQueue.main.async { pending.started(false) }
         }
     }
 
     func stopRecording() { queue.async { self.finishRecording() } }
 
     private func finishRecording() {
+        if let pending = pendingRecording {
+            pendingRecording = nil
+            DispatchQueue.main.async { pending.started(false) }
+        }
         guard let finished = onRecordingFinished else { return }
         onRecordingFinished = nil
-        let take = route?.stopRecording()
+        route?.detachRecording()
+        let take = recording?.finish()
+        recording = nil
         DispatchQueue.main.async { finished(take) }
     }
 
@@ -201,6 +222,7 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var instrumentReady = false
     @Published private(set) var virtualStatus: VirtualStatus = .idle
     @Published private(set) var levels = Array(repeating: StemLevel(), count: Stem.allCases.count)
+    @Published private(set) var jamLevel = StemLevel()
     @Published private(set) var enabled = false
     @Published private(set) var recordingState: RecordingState = .idle
     @Published private(set) var recordingIssue: RecordingIssue?
@@ -212,6 +234,7 @@ private final class RouteWorker: @unchecked Sendable {
     private lazy var worker = RouteWorker(controls: controls, meters: meters, keyboardNotes: musicalTyping.notes)
     private var shuttingDown = false
     private var activeRequest: RouteRequest?
+    private var failedRequest: RouteRequest?
     private var lastCallbacks: UInt64 = 0
     private var lastHeartbeat = ContinuousClock.now
     private var requestingInputPermission = false
@@ -219,7 +242,11 @@ private final class RouteWorker: @unchecked Sendable {
     private var recordingTake: RecordingTake?
     private var quitAfterRecording: (@MainActor (Bool) -> Void)?
 
-    enum RecordingState: Equatable { case idle, starting, recording, stopping, unsaved, saving }
+    enum RecordingState: Equatable {
+        case idle, starting, recording, stopping, unsaved, saving
+
+        var capturesAudio: Bool { self == .starting || self == .recording || self == .stopping }
+    }
 
     enum RecordingIssue: String { case recordFailed, recordingInterrupted, saveFailed }
 
@@ -235,20 +262,15 @@ private final class RouteWorker: @unchecked Sendable {
         case idle, installing, creating, failed
     }
 
-    var canReset: Bool { levels.contains { $0 != StemLevel() } }
+    var canReset: Bool { jamLevel != StemLevel() || levels.contains { $0 != StemLevel() } }
     var outputs: [AudioEndpoint] { endpoints.filter { $0.outputs > 0 } }
     var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 } }
-    var monitoringInstrument: Bool { enabled && activeRequest?.practice != nil }
+    var monitoringInstrument: Bool { activeRequest?.practice != nil }
     var midiInstrument: MIDIInstrument { midiInstruments.first(where: { $0.id == midiInstrumentID }) ?? .piano }
 
     var canToggleRecording: Bool {
         switch recordingState {
-        case .idle:
-            switch phase {
-            case .waiting, .mixing: true
-            default: false
-            }
-        case .recording, .unsaved: true
+        case .idle, .recording, .unsaved: true
         default: false
         }
     }
@@ -277,11 +299,8 @@ private final class RouteWorker: @unchecked Sendable {
         practiceEnabled = on
         if !on { musicalTyping.close() }
         scanForMIDIInput()
-        if on && practiceSelection != nil {
-            start()
-        } else {
-            refresh()
-        }
+        if on { failedRequest = nil }
+        refresh()
     }
 
     func selectPracticeInput(_ selection: PracticeSelection?) {
@@ -290,16 +309,18 @@ private final class RouteWorker: @unchecked Sendable {
         musicalTyping.close()
         practiceSelection = selection
         scanForMIDIInput()
-        if practiceEnabled && selection != nil { start() } else { refresh() }
+        failedRequest = nil
+        refresh()
     }
 
     func openMusicalTyping() {
         guard !shuttingDown else { return }
-        if !practiceEnabled || practiceSelection != .keyboard || !enabled {
+        if !practiceEnabled || practiceSelection != .keyboard || !monitoringInstrument {
             if !practiceEnabled { practiceEnabled = true }
             if practiceSelection != .keyboard { practiceSelection = .keyboard }
             scanForMIDIInput()
-            start()
+            failedRequest = nil
+            refresh()
         }
         musicalTyping.show()
     }
@@ -308,7 +329,7 @@ private final class RouteWorker: @unchecked Sendable {
         guard midiInstrumentID != instrument.id else { return }
         midiInstrumentID = instrument.id
         UserDefaults.standard.set(instrument.id, forKey: "jamMIDIInstrument")
-        if practiceEnabled { start() }
+        if practiceEnabled { refresh() }
     }
 
     func scanInstruments() {
@@ -372,7 +393,7 @@ private final class RouteWorker: @unchecked Sendable {
         guard sourceID != app?.id else { return }
         sourceID = app?.id
         sourceName = app?.name
-        start()
+        refresh()
     }
 
     func toggle() { enabled ? stop() : start() }
@@ -383,6 +404,8 @@ private final class RouteWorker: @unchecked Sendable {
         case .idle:
             recordingIssue = nil
             recordingState = .starting
+            failedRequest = nil
+            refresh()
             worker.startRecording { [weak self] started in
                 guard let self else { return }
                 if started {
@@ -390,6 +413,7 @@ private final class RouteWorker: @unchecked Sendable {
                 } else {
                     self.recordingState = .idle
                     self.recordingIssue = .recordFailed
+                    self.refresh()
                     self.resolveRecordingQuit(saved: false)
                 }
             } finished: { [weak self] take in
@@ -397,6 +421,7 @@ private final class RouteWorker: @unchecked Sendable {
                 guard let take else {
                     self.recordingState = .idle
                     self.recordingIssue = .recordFailed
+                    self.refresh()
                     self.resolveRecordingQuit(saved: false)
                     return
                 }
@@ -418,6 +443,7 @@ private final class RouteWorker: @unchecked Sendable {
     private func saveRecording() {
         guard let take = recordingTake else { return }
         recordingState = .saving
+        refresh()
         let panel = NSSavePanel()
         panel.title = AppLanguage.saved.practiceText("saveRecording")
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
@@ -496,7 +522,13 @@ private final class RouteWorker: @unchecked Sendable {
         }) { apps = availableApps }
 
         let practice = resolvePracticeInput()
-        guard enabled else { return }
+        guard enabled || recordingState.capturesAudio || practice != nil else {
+            if activeRequest != nil { closeRoute() }
+            if case .failed = phase { return }
+            if case .idle = phase { return }
+            phase = .idle
+            return
+        }
         reconcile(practice: practice)
         switch phase {
         case .waiting(let latency), .mixing(let latency):
@@ -518,9 +550,23 @@ private final class RouteWorker: @unchecked Sendable {
 
     func takePeak(_ stem: Stem) -> Float { meters.takePeak(stem) }
 
+    func setJamVolume(_ value: Double) {
+        jamLevel.volume = Int(value.rounded())
+        publishJamGain()
+    }
+
+    func toggleJamMute() {
+        jamLevel.muted.toggle()
+        publishJamGain()
+    }
+
+    func takeJamPeak() -> Float { meters.takeJamPeak() }
+
     func resetMix() {
         levels = Array(repeating: StemLevel(), count: Stem.allCases.count)
+        jamLevel = StemLevel()
         publishGains()
+        publishJamGain()
     }
 
     func shutdown(_ completion: @escaping @MainActor (Bool) -> Void) {
@@ -544,19 +590,21 @@ private final class RouteWorker: @unchecked Sendable {
         controls.set(levels.map { $0.muted ? 0 : $0.volume })
     }
 
+    private func publishJamGain() { controls.setJam(jamLevel.muted ? 0 : jamLevel.volume) }
+
     private func start() {
         guard !shuttingDown else { return }
+        failedRequest = nil
         enabled = true
         refresh()
     }
 
     private func stop() {
-        closeRoute()
-        phase = .idle
+        enabled = false
+        refresh()
     }
 
     private func closeRoute() {
-        enabled = false
         resetInstrumentEditor()
         activeRequest = nil
         worker.change(to: nil) { _ in }
@@ -570,6 +618,8 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     private func fail(_ error: RouteError) {
+        enabled = false
+        failedRequest = activeRequest
         closeRoute()
         phase = .failed(error)
     }
@@ -591,7 +641,7 @@ private final class RouteWorker: @unchecked Sendable {
                 return nil
             }
             let authorization = AVCaptureDevice.authorizationStatus(for: .audio)
-            if authorization == .notDetermined && enabled && !requestingInputPermission {
+            if authorization == .notDetermined && !requestingInputPermission {
                 requestingInputPermission = true
                 AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
                     DispatchQueue.main.async {
@@ -623,11 +673,13 @@ private final class RouteWorker: @unchecked Sendable {
         }
 
         let source: CaptureSource
-        if let sourceID {
+        if !enabled && !recordingState.capturesAudio {
+            source = .monitorOnly
+        } else if let sourceID {
             let app = apps.first(where: { $0.id == sourceID })
             if let app, !app.processes.isEmpty {
                 source = .application(app.processes)
-            } else if practice != nil {
+            } else if practice != nil || recordingState.capturesAudio {
                 source = .monitorOnly
             } else if app == nil {
                 fail(.sourceLost)
@@ -646,8 +698,9 @@ private final class RouteWorker: @unchecked Sendable {
             source = .system
         }
 
-        let request = RouteRequest(source: source, output: output, practice: practice)
-        guard request != activeRequest else { return }
+        let request = RouteRequest(source: source, output: output, practice: practice,
+                                   separate: enabled && source != .monitorOnly)
+        guard request != activeRequest, request != failedRequest else { return }
         resetInstrumentEditor()
         activeRequest = request
         phase = .starting

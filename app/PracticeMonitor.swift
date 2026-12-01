@@ -244,25 +244,31 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
         if case .vst(let plugin) = backend { sm_vst_remove_editor(plugin) }
     }
 
-    func mix(into left: AudioChannel, right: AudioChannel?) {
+    func mix(into left: AudioChannel, right: AudioChannel?, gain: inout JamGain) -> Float {
         let frames = min(left.frames, right?.frames ?? left.frames)
+        var peak: Float = 0
         var offset = 0
         while offset < frames {
             let count = min(Self.capacity, frames - offset)
             if render(count, includeMIDI: offset == 0) {
                 for frame in 0..<count {
-                    let l = samples[frame]
-                    let r = samples[Self.capacity + frame]
+                    let sampleGain = gain.next()
+                    let l = samples[frame] * sampleGain
+                    let r = samples[Self.capacity + frame] * sampleGain
                     if let right {
                         left[offset + frame] = monitorSum(left[offset + frame], l)
                         right[offset + frame] = monitorSum(right[offset + frame], r)
+                        peak = max(peak, max(abs(l), abs(r)))
                     } else {
-                        left[offset + frame] = monitorSum(left[offset + frame], (l + r) * 0.5)
+                        let mono = (l + r) * 0.5
+                        left[offset + frame] = monitorSum(left[offset + frame], mono)
+                        peak = max(peak, abs(mono))
                     }
                 }
             }
             offset += count
         }
+        return peak
     }
 
     private func render(_ count: Int, includeMIDI: Bool) -> Bool {

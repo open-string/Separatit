@@ -39,3 +39,5 @@
 "typingVelocity" = "ベロシティ %d";
 "typingSustain" = "サスティン";
 "typingControls" = "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション";
+"jamTrack" = "Jam トラック";
+"recordingStatus" = "録音中";

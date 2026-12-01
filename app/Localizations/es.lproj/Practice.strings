@@ -39,3 +39,5 @@
 "typingVelocity" = "Velocidad %d";
 "typingSustain" = "Sostenido";
 "typingControls" = "Z/X Octava · C/V Vel. · 1/2 Bend · 3–8 Mod.";
+"jamTrack" = "Pista Jam";
+"recordingStatus" = "Grabando";

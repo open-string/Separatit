@@ -39,3 +39,5 @@
 "typingVelocity" = "벨로시티 %d";
 "typingSustain" = "서스테인";
 "typingControls" = "Z/X 옥타브 · C/V 벨로시티 · 1/2 벤드 · 3–8 모듈레이션";
+"jamTrack" = "Jam 트랙";
+"recordingStatus" = "녹음 중";

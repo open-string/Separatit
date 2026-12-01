@@ -75,6 +75,11 @@ private struct MixerCommands: Commands {
                 Button(muted ? strings.unmute(name) : strings.mute(name)) { model.toggleMute(stem) }
                     .keyboardShortcut(KeyEquivalent(stem.shortcut), modifiers: [.command])
             }
+            if model.practiceEnabled {
+                let name = language.practiceText("jamTrack")
+                Button(model.jamLevel.muted ? strings.unmute(name) : strings.mute(name), action: model.toggleJamMute)
+                    .keyboardShortcut("5", modifiers: [.command])
+            }
             Divider()
             Button(strings.reset, action: model.resetMix)
                 .disabled(!model.canReset)

@@ -20,7 +20,11 @@ import SwiftUI
         self.mixer = mixer
         super.init()
         // Without a visible window, App Nap could slow the mix down.
-        mixer.$enabled.removeDuplicates().sink { [weak self] in self?.keepAwake($0) }.store(in: &subscriptions)
+        mixer.$enabled.combineLatest(mixer.$practiceEnabled, mixer.$recordingState)
+            .map { separates, jams, recording in separates || jams || recording.capturesAudio }
+            .removeDuplicates()
+            .sink { [weak self] in self?.keepAwake($0) }
+            .store(in: &subscriptions)
         NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification).sink { [weak self] in
             // Double-clicking the title bar can minimize without using the button.
             guard let self, let window, $0.object as? NSWindow === window, item != nil else { return }
@@ -112,7 +116,7 @@ import SwiftUI
     private func keepAwake(_ enabled: Bool) {
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = enabled
-            ? ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Separating audio")
+            ? ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Playing or recording audio")
             : nil
     }
 

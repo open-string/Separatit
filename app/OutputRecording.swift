@@ -27,20 +27,22 @@ final class OutputRecording: @unchecked Sendable {
 
     private static let capacity = 4096
     private let url: URL
+    private let rate: Double
     private let channels: Int
-    private let hasBacking: Bool
     private let started: Date
     private let samples: UnsafeMutablePointer<Float>
     private var file: ExtAudioFileRef?
     private var framesWritten: Int64 = 0
     private var muted: UInt8 = 0b1111
+    private var hasBacking = false
+    private var hasJam = false
     private var handedOff = false
     private(set) var failed = false
 
-    init(rate: Double, stereo: Bool, hasBacking: Bool, started: Date = .now) throws {
+    init(rate: Double, stereo: Bool, started: Date = .now) throws {
         url = FileManager.default.temporaryDirectory.appendingPathComponent("StemMixer-\(UUID().uuidString).wav")
+        self.rate = rate
         channels = stereo ? 2 : 1
-        self.hasBacking = hasBacking
         self.started = started
         samples = .allocate(capacity: Self.capacity * channels)
         samples.initialize(repeating: 0, count: Self.capacity * channels)
@@ -59,12 +61,16 @@ final class OutputRecording: @unchecked Sendable {
 
     deinit { dispose() }
 
-    func append(_ left: AudioChannel, _ right: AudioChannel?, mutedStems: UInt8) {
+    func matches(rate: Double, stereo: Bool) -> Bool { self.rate == rate && channels == (stereo ? 2 : 1) }
+
+    func append(_ left: AudioChannel, _ right: AudioChannel?, mutedStems: UInt8?,
+                original: (AudioChannel, AudioChannel)? = nil, hasJam: Bool = false) {
         guard let file, !failed else { return }
         let frames = min(left.frames, right?.frames ?? left.frames)
         var offset = 0
         while offset < frames {
             let count = min(Self.capacity, frames - offset)
+            var originalFrames = 0
             if let right {
                 for frame in 0..<count {
                     samples[frame * 2] = left[offset + frame]
@@ -73,6 +79,19 @@ final class OutputRecording: @unchecked Sendable {
             } else {
                 for frame in 0..<count { samples[frame] = left[offset + frame] }
             }
+            if let (inputL, inputR) = original {
+                originalFrames = max(0, min(count, min(inputL.frames, inputR.frames) - offset))
+                if right != nil {
+                    for frame in 0..<originalFrames {
+                        samples[frame * 2] = monitorSum(samples[frame * 2], inputL[offset + frame])
+                        samples[frame * 2 + 1] = monitorSum(samples[frame * 2 + 1], inputR[offset + frame])
+                    }
+                } else {
+                    for frame in 0..<originalFrames {
+                        samples[frame] = monitorSum(samples[frame], (inputL[offset + frame] + inputR[offset + frame]) * 0.5)
+                    }
+                }
+            }
             let buffer = AudioBuffer(mNumberChannels: UInt32(channels), mDataByteSize: UInt32(count * channels * 4), mData: samples)
             var list = AudioBufferList(mNumberBuffers: 1, mBuffers: buffer)
             guard ExtAudioFileWriteAsync(file, UInt32(count), &list) == noErr else {
@@ -80,7 +99,15 @@ final class OutputRecording: @unchecked Sendable {
                 return
             }
             framesWritten += Int64(count)
-            muted &= mutedStems
+            if originalFrames > 0 {
+                // An unseparated portion can contain every stem.
+                hasBacking = true
+                muted = 0
+            } else if let mutedStems {
+                hasBacking = true
+                muted &= mutedStems
+            }
+            self.hasJam = self.hasJam || hasJam
             offset += count
         }
     }
@@ -91,7 +118,8 @@ final class OutputRecording: @unchecked Sendable {
         let status = ExtAudioFileDispose(file)
         guard framesWritten > 0, status == noErr else { return nil }
         handedOff = true
-        return RecordingTake(url: url, name: Self.filename(started: started, muted: muted, hasBacking: hasBacking),
+        return RecordingTake(url: url, name: Self.filename(started: started, muted: hasBacking ? muted : 0,
+                                                          hasBacking: hasBacking || !hasJam),
                              interrupted: failed)
     }
 

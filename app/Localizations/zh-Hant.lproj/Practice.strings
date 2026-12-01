@@ -39,3 +39,5 @@
 "typingVelocity" = "力度 %d";
 "typingSustain" = "延音";
 "typingControls" = "Z/X 八度 · C/V 力度 · 1/2 彎音 · 3–8 調變";
+"jamTrack" = "Jam 軌道";
+"recordingStatus" = "正在錄音";

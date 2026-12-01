@@ -6,6 +6,7 @@ import Synchronization
 /// Gains are published together so the audio callback never locks or sees a partial mix update.
 final class MixControls: Sendable {
     private let gains = Atomic<UInt32>(0x64646464)
+    private let jam = Atomic<Int>(100)
 
     func set(_ values: [Int]) {
         var packed: UInt32 = 0
@@ -29,6 +30,10 @@ final class MixControls: Sendable {
         for stem in 0..<4 where (packed >> (stem * 8)) & 255 == 0 { mask |= 1 << stem }
         return mask
     }
+
+    func setJam(_ volume: Int) { jam.store(volume, ordering: .relaxed) }
+
+    var jamTarget: Float { Float(jam.load(ordering: .relaxed)) * 0.01 }
 }
 
 /// Each stem's highest level since its meter last looked, after volume and mute.
@@ -38,6 +43,7 @@ final class MixMeters: Sendable {
     private let bass = Atomic<UInt32>(0)
     private let drums = Atomic<UInt32>(0)
     private let other = Atomic<UInt32>(0)
+    private let jam = Atomic<UInt32>(0)
 
     func record(_ peaks: SIMD4<Float>) {
         vocals.max(Self.bits(peaks[Stem.vocals.rawValue]), ordering: .relaxed)
@@ -56,8 +62,30 @@ final class MixMeters: Sendable {
         return Float(bitPattern: bits)
     }
 
+    func recordJam(_ peak: Float) { jam.max(Self.bits(peak), ordering: .relaxed) }
+
+    func takeJamPeak() -> Float { Float(bitPattern: jam.exchange(0, ordering: .relaxed)) }
+
     /// Finite, non-negative floats sort in the same order as their bit patterns.
     private static func bits(_ peak: Float) -> UInt32 { peak.isFinite ? peak.bitPattern : 0 }
+}
+
+/// Smooth live track changes on the device clock, without adding latency.
+struct JamGain {
+    var target: Float
+    private var current: Float
+    private let step: Float
+
+    init(level: Float, rate: Double) {
+        current = level
+        target = level
+        step = 1 / (0.004 * Float(rate))
+    }
+
+    mutating func next() -> Float {
+        current += min(step, max(-step, target - current))
+        return current
+    }
 }
 
 private struct StereoRateConverter {

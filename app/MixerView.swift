@@ -16,6 +16,7 @@ struct MixerView: View {
                 ForEach(Stem.allCases) { stem in
                     stemRow(stem)
                 }
+                if model.practiceEnabled { jamRow }
             }
             .padding(.top, 20)
             footer
@@ -148,7 +149,10 @@ struct MixerView: View {
     }
 
     private var statusText: String {
-        switch model.phase {
+        if !model.enabled && model.recordingState == .recording {
+            return language.practiceText("recordingStatus")
+        }
+        return switch model.phase {
         case .idle: strings.stopped
         case .starting: strings.connecting
         case .waitingForApplication, .waiting:
@@ -164,22 +168,31 @@ struct MixerView: View {
     }
 
     private func stemRow(_ stem: Stem) -> some View {
-        let level = model.levels[stem.rawValue]
-        let name = strings.name(stem)
-        return HStack(spacing: 0) {
+        trackRow(strings.name(stem), level: model.levels[stem.rawValue], shortcut: stem.shortcut, running: model.enabled,
+                 setVolume: { model.setVolume($0, for: stem) }, toggleMute: { model.toggleMute(stem) },
+                 takePeak: { model.takePeak(stem) })
+    }
+
+    private var jamRow: some View {
+        trackRow(language.practiceText("jamTrack"), level: model.jamLevel, shortcut: "5", running: model.monitoringInstrument,
+                 setVolume: model.setJamVolume, toggleMute: model.toggleJamMute, takePeak: model.takeJamPeak)
+    }
+
+    private func trackRow(_ name: String, level: StemLevel, shortcut: Character, running: Bool,
+                          setVolume: @escaping (Double) -> Void, toggleMute: @escaping () -> Void,
+                          takePeak: @escaping () -> Float) -> some View {
+        HStack(spacing: 0) {
             Text(name)
                 .lineLimit(1)
                 .font(.system(size: 13))
                 .foregroundStyle(Color(level.muted ? Palette.secondary : Palette.ink))
                 .frame(width: 80, alignment: .leading)
                 .accessibilityHidden(true)
-            StemSlider(label: strings.volume(name), level: level) {
-                model.setVolume($0, for: stem)
-            }
+            StemSlider(label: strings.volume(name), level: level, setVolume: setVolume)
             .frame(height: 24)
             .help(strings.sliderHelp)
             .overlay(alignment: .bottom) {
-                LevelMeter(running: model.enabled) { model.takePeak(stem) }
+                LevelMeter(running: running, takePeak: takePeak)
                     .frame(height: 4)
                     .offset(y: 5)
                     .accessibilityHidden(true)
@@ -189,14 +202,14 @@ struct MixerView: View {
                 .foregroundStyle(Color(Palette.secondary))
                 .frame(width: Column.volume)
                 .accessibilityHidden(true)
-            Button { model.toggleMute(stem) } label: {
+            Button(action: toggleMute) {
                 Image(systemName: level.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(IconButtonStyle(emphasized: level.muted))
-            .help("\(level.muted ? strings.unmute(name) : strings.mute(name)) (⌘\(String(stem.shortcut)))")
+            .help("\(level.muted ? strings.unmute(name) : strings.mute(name)) (⌘\(String(shortcut)))")
             .accessibilityRepresentation {
-                Toggle(strings.mute(name), isOn: Binding(get: { level.muted }, set: { _ in model.toggleMute(stem) }))
+                Toggle(strings.mute(name), isOn: Binding(get: { level.muted }, set: { _ in toggleMute() }))
             }
             .frame(width: Column.mute)
         }

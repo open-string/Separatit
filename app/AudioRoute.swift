@@ -124,6 +124,14 @@ struct RouteRequest: Equatable {
     let source: CaptureSource
     let output: AudioEndpoint
     let practice: PracticeInput?
+    let separate: Bool
+
+    init(source: CaptureSource, output: AudioEndpoint, practice: PracticeInput?, separate: Bool = true) {
+        self.source = source
+        self.output = output
+        self.practice = practice
+        self.separate = separate
+    }
 }
 
 final class AudioRoute {
@@ -139,6 +147,8 @@ final class AudioRoute {
     private var leftChannel = 0
     private var rightChannel: Int?
     private let controls: MixControls
+    private let meters: MixMeters
+    private var jamGain: JamGain
     private var outputRate: Double = 0
     private let recordingArmed = Atomic<Bool>(false)
     private let recordingError = Atomic<Bool>(false)
@@ -146,6 +156,8 @@ final class AudioRoute {
 
     init(request: RouteRequest, controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes = MIDINotes()) throws {
         self.controls = controls
+        self.meters = meters
+        jamGain = JamGain(level: controls.jamTarget, rate: request.output.rate)
         let output = request.output
         let description: CATapDescription?
         switch request.source {
@@ -198,7 +210,7 @@ final class AudioRoute {
             if let description {
                 description.name = "Stem Mixer"
                 description.isPrivate = true
-                description.muteBehavior = .mutedWhenTapped
+                description.muteBehavior = request.separate ? .mutedWhenTapped : .unmuted
                 try check(AudioHardwareCreateProcessTap(description, &tap), .createCapture, permission: true)
                 let uid = HAL.string(tap, kAudioTapPropertyUID) ?? description.uuid.uuidString
                 try check(HAL.setList([uid], on: aggregate, kAudioAggregateDevicePropertyTapList), .connectCapture, permission: true)
@@ -225,6 +237,7 @@ final class AudioRoute {
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
             outputRate = rate
+            jamGain = JamGain(level: controls.jamTarget, rate: rate)
             if let instrument = request.practice?.midiInstrument {
                 let endpoint: MIDIEndpointRef?
                 let notes: MIDINotes
@@ -242,7 +255,7 @@ final class AudioRoute {
                     instrumentLoadFailed = true
                 }
             }
-            if description != nil {
+            if request.separate, description != nil {
                 renderer = try StemRender(rate: Int(rate.rounded()), controls: controls, meters: meters)
             }
 
@@ -268,23 +281,31 @@ final class AudioRoute {
 
     var recordingFailed: Bool { recordingError.load(ordering: .relaxed) }
 
-    func startRecording() throws {
-        guard proc != nil, !recordingArmed.load(ordering: .relaxed) else { throw OutputRecording.Failure.unavailable }
-        let take = try OutputRecording(rate: outputRate, stereo: rightChannel != nil, hasBacking: renderer != nil)
+    @discardableResult func startRecording() throws -> OutputRecording {
+        let take = try OutputRecording(rate: outputRate, stereo: rightChannel != nil)
+        guard attachRecording(take) else { throw OutputRecording.Failure.unavailable }
+        return take
+    }
+
+    func attachRecording(_ take: OutputRecording) -> Bool {
+        guard proc != nil, !recordingArmed.load(ordering: .relaxed),
+              take.matches(rate: outputRate, stereo: rightChannel != nil), !take.failed else { return false }
         recording.withLock { $0 = take }
         recordingError.store(false, ordering: .relaxed)
         recordingArmed.store(true, ordering: .relaxed)
+        return true
     }
 
-    func stopRecording() -> RecordingTake? {
+    @discardableResult func detachRecording() -> OutputRecording? {
         recordingArmed.store(false, ordering: .relaxed)
-        let take = recording.withLock { active in
+        return recording.withLock { active in
             let take = active
             active = nil
             return take
         }
-        return take?.finish()
     }
+
+    func stopRecording() -> RecordingTake? { detachRecording()?.finish() }
 
     func stop() {
         if let proc {
@@ -327,25 +348,37 @@ final class AudioRoute {
         let outputR = rightChannel.flatMap { AudioChannel.find($0, in: outputs) }
         if rightChannel != nil && outputR == nil { return }
 
-        if let renderer, let tapChannel,
+        var original: (AudioChannel, AudioChannel)?
+        if let tapChannel,
            let inputL = AudioChannel.find(tapChannel, in: inputs),
            let inputR = AudioChannel.find(tapChannel + 1, in: inputs) {
-            renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
+            if let renderer {
+                renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
+            } else {
+                original = (inputL, inputR)
+            }
         }
 
         // Practice audio is mixed at the device rate after the model's delay line.
+        jamGain.target = controls.jamTarget
+        var jamPeak: Float = 0
         if let instrumentChannel, let live = AudioChannel.find(instrumentChannel, in: inputs) {
             let frames = min(live.frames, outputL.frames, outputR?.frames ?? outputL.frames)
             for frame in 0..<frames {
-                let sample = live[frame]
+                let sample = live[frame] * jamGain.next()
                 outputL[frame] = monitorSum(outputL[frame], sample)
                 if let outputR { outputR[frame] = monitorSum(outputR[frame], sample) }
+                jamPeak = max(jamPeak, abs(sample))
             }
+        } else if let midiMonitor {
+            jamPeak = midiMonitor.mix(into: outputL, right: outputR, gain: &jamGain)
         }
-        midiMonitor?.mix(into: outputL, right: outputR)
+        meters.recordJam(jamPeak)
         if recordingArmed.load(ordering: .relaxed) {
             _ = recording.withLockIfAvailable { take in
-                take?.append(outputL, outputR, mutedStems: controls.mutedStems)
+                // An unmuted tap is already playing through macOS. Add it only to the WAV.
+                take?.append(outputL, outputR, mutedStems: renderer == nil ? nil : controls.mutedStems,
+                             original: original, hasJam: instrumentChannel != nil || midiMonitor != nil)
                 if take?.failed == true { recordingError.store(true, ordering: .relaxed) }
             }
         }

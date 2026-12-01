@@ -39,3 +39,5 @@
 "typingVelocity" = "Anschlag %d";
 "typingSustain" = "Haltepedal";
 "typingControls" = "Z/X Oktave · C/V Anschlag · 1/2 Bend · 3–8 Mod.";
+"jamTrack" = "Jam-Spur";
+"recordingStatus" = "Aufnahme läuft";
