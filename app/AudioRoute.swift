@@ -17,6 +17,8 @@ enum RouteError: Error {
     case unsupportedRate
     case unsupportedFormat
     case missingModel
+    case midiInput
+    case virtualOutput
     case modelFailed
     case coreAudio(Step, suggestsPermission: Bool)
 
@@ -111,30 +113,16 @@ enum HAL {
     }
 }
 
-struct SystemOutput: Equatable {
-    let id: AudioDeviceID
-    let uid: String
-    let name: String?
-    let rate: Int
-
-    static func current() -> SystemOutput? {
-        guard let id = HAL.read(HAL.system, kAudioHardwarePropertyDefaultOutputDevice, initial: AudioDeviceID(0)),
-              id != kAudioObjectUnknown,
-              let uid = HAL.string(id, kAudioDevicePropertyDeviceUID),
-              let rate = HAL.read(id, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)),
-              (8_000...384_000).contains(rate) else { return nil }
-        return SystemOutput(id: id, uid: uid, name: HAL.string(id, kAudioObjectPropertyName), rate: Int(rate.rounded()))
-    }
-}
-
 enum CaptureSource: Equatable {
     case system
     case application([AudioObjectID])
+    case monitorOnly
 }
 
 struct RouteRequest: Equatable {
     let source: CaptureSource
-    let output: SystemOutput
+    let output: AudioEndpoint
+    let practice: PracticeInput?
 }
 
 final class AudioRoute {
@@ -143,67 +131,97 @@ final class AudioRoute {
     private var proc: AudioDeviceIOProcID?
     private var renderer: StemRender?
     private let callbacks = Atomic<UInt64>(0)
-    private var tapChannel = 0
+    private var tapChannel: Int?
+    private var instrumentChannel: Int?
+    private var midiMonitor: MIDIPracticeMonitor?
     private var leftChannel = 0
     private var rightChannel: Int?
 
     init(request: RouteRequest, controls: MixControls, meters: MixMeters) throws {
         let output = request.output
-        let description: CATapDescription
+        let description: CATapDescription?
         switch request.source {
         case .system:
-            // Render in the same process excluded here, so system capture cannot feed back.
-            guard let ownProcess = HAL.processID(for: getpid()) else {
-                throw RouteError.noFeedbackGuard
-            }
+            // The rendered mix is excluded from its own system audio tap.
+            guard let ownProcess = HAL.processID(for: getpid()) else { throw RouteError.noFeedbackGuard }
             description = CATapDescription(stereoGlobalTapButExcludeProcesses: [ownProcess])
         case .application(let processes):
             description = CATapDescription(stereoMixdownOfProcesses: processes)
+        case .monitorOnly:
+            description = nil
         }
-        description.name = "Stem Mixer"
-        description.isPrivate = true
-        description.muteBehavior = .mutedWhenTapped
+
+        let inputScope = kAudioObjectPropertyScopeInput
+        let outputScope = kAudioObjectPropertyScopeOutput
+        var inputCount = output.inputs
+        let extraInput: AudioEndpoint?
+        if case .audio(let input, let channel) = request.practice {
+            guard input.id != output.id || !input.loopback else { throw RouteError.noFeedbackGuard }
+            guard (0..<input.inputs).contains(channel) else { throw RouteError.noChannels }
+            let separateDevice = input.id != output.id
+            extraInput = separateDevice ? input : nil
+            instrumentChannel = (separateDevice ? inputCount : 0) + channel
+            if separateDevice { inputCount += input.inputs }
+        } else {
+            extraInput = nil
+        }
 
         do {
-            try check(AudioHardwareCreateProcessTap(description, &tap), .createCapture, permission: true)
-            let uid = HAL.string(tap, kAudioTapPropertyUID) ?? description.uuid.uuidString
-            let properties: [String: Any] = [
+            var properties: [String: Any] = [
                 kAudioAggregateDeviceNameKey: "Stem Mixer",
                 kAudioAggregateDeviceUIDKey: "app.sonicanvas.stemmixer." + UUID().uuidString,
                 kAudioAggregateDeviceIsPrivateKey: true,
                 kAudioAggregateDeviceIsStackedKey: false,
                 kAudioAggregateDeviceTapAutoStartKey: true,
             ]
+            if let extraInput {
+                // HAL aligns the input device to the selected output clock without a software queue.
+                properties[kAudioAggregateDeviceMainSubDeviceKey] = output.uid
+                properties[kAudioAggregateDeviceSubDeviceListKey] = [
+                    [kAudioSubDeviceUIDKey: output.uid, kAudioSubDeviceDriftCompensationKey: 0],
+                    [kAudioSubDeviceUIDKey: extraInput.uid, kAudioSubDeviceDriftCompensationKey: 1],
+                ]
+            }
             try check(AudioHardwareCreateAggregateDevice(properties as CFDictionary, &aggregate), .connectOutput)
-            // The physical output is the clock for both halves of this private aggregate.
-            // Setting the subdevice list after creation follows the existing Sonicanvas tap path.
-            try check(HAL.setList([output.uid], on: aggregate, kAudioAggregateDevicePropertyFullSubDeviceList), .connectOutput)
-            try check(HAL.setList([uid], on: aggregate, kAudioAggregateDevicePropertyTapList), .connectCapture, permission: true)
+            if extraInput == nil {
+                try check(HAL.setList([output.uid], on: aggregate, kAudioAggregateDevicePropertyFullSubDeviceList), .connectOutput)
+            }
 
-            let inputScope = kAudioObjectPropertyScopeInput
-            let outputScope = kAudioObjectPropertyScopeOutput
-            // HAL appends tap input channels after any inputs on the physical subdevice.
-            tapChannel = HAL.channelCount(output.id, scope: inputScope)
-            var outputCount = 0
+            if let description {
+                description.name = "Stem Mixer"
+                description.isPrivate = true
+                description.muteBehavior = .mutedWhenTapped
+                try check(AudioHardwareCreateProcessTap(description, &tap), .createCapture, permission: true)
+                let uid = HAL.string(tap, kAudioTapPropertyUID) ?? description.uuid.uuidString
+                try check(HAL.setList([uid], on: aggregate, kAudioAggregateDevicePropertyTapList), .connectCapture, permission: true)
+                // HAL appends tap channels after all subdevice input streams.
+                tapChannel = inputCount
+                inputCount += 2
+            }
+
+            var ready = false
             for _ in 0..<80 {
-                outputCount = HAL.channelCount(aggregate, scope: outputScope)
-                if outputCount > 0, HAL.channelCount(aggregate, scope: inputScope) >= tapChannel + 2 { break }
+                ready = HAL.channelCount(aggregate, scope: outputScope) >= output.outputs
+                    && HAL.channelCount(aggregate, scope: inputScope) >= inputCount
+                if ready { break }
                 Thread.sleep(forTimeInterval: 0.025)
             }
-            guard outputCount > 0, HAL.channelCount(aggregate, scope: inputScope) >= tapChannel + 2 else {
-                throw RouteError.noChannels
-            }
+            guard ready else { throw RouteError.noChannels }
+
             let stereo = HAL.stereoChannels(output.id)
-            leftChannel = stereo.0 < outputCount ? stereo.0 : 0
-            rightChannel = outputCount < 2 ? nil : (stereo.1 < outputCount ? stereo.1 : 1)
+            leftChannel = stereo.0 < output.outputs ? stereo.0 : 0
+            rightChannel = output.outputs < 2 ? nil : (stereo.1 < output.outputs ? stereo.1 : 1)
             if rightChannel == leftChannel { rightChannel = leftChannel == 0 ? 1 : 0 }
             try validateFormat(inputScope)
             try validateFormat(outputScope)
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
-            guard (8_000...384_000).contains(rate) else {
-                throw RouteError.unsupportedRate
+            guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
+            if case .midi(let endpoint) = request.practice {
+                midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint.endpoint, rate: rate)
             }
-            renderer = try StemRender(rate: Int(rate.rounded()), controls: controls, meters: meters)
+            if description != nil {
+                renderer = try StemRender(rate: Int(rate.rounded()), controls: controls, meters: meters)
+            }
 
             let callback: AudioDeviceIOProc = { _, _, input, _, output, _, context in
                 guard let context else { return noErr }
@@ -240,6 +258,7 @@ final class AudioRoute {
             tap = kAudioObjectUnknown
         }
         renderer = nil
+        midiMonitor = nil
     }
 
     private func validateFormat(_ scope: AudioObjectPropertyScope) throws {
@@ -261,14 +280,26 @@ final class AudioRoute {
         for buffer in outputs {
             if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
         }
-        guard let renderer else { return }
-        guard let inputL = AudioChannel.find(tapChannel, in: inputs),
-              let inputR = AudioChannel.find(tapChannel + 1, in: inputs),
-              let outputL = AudioChannel.find(leftChannel, in: outputs) else { return }
+        guard let outputL = AudioChannel.find(leftChannel, in: outputs) else { return }
         let outputR = rightChannel.flatMap { AudioChannel.find($0, in: outputs) }
-        // An idle tap or a device switch can leave a buffer without samples.
         if rightChannel != nil && outputR == nil { return }
-        renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
+
+        if let renderer, let tapChannel,
+           let inputL = AudioChannel.find(tapChannel, in: inputs),
+           let inputR = AudioChannel.find(tapChannel + 1, in: inputs) {
+            renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
+        }
+
+        // Practice audio is mixed at the device rate after the model's delay line.
+        if let instrumentChannel, let live = AudioChannel.find(instrumentChannel, in: inputs) {
+            let frames = min(live.frames, outputL.frames, outputR?.frames ?? outputL.frames)
+            for frame in 0..<frames {
+                let sample = live[frame]
+                outputL[frame] = monitorSum(outputL[frame], sample)
+                if let outputR { outputR[frame] = monitorSum(outputR[frame], sample) }
+            }
+        }
+        midiMonitor?.mix(into: outputL, right: outputR)
     }
 
     private func check(_ status: OSStatus, _ step: RouteError.Step, permission: Bool = false) throws {

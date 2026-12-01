@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Stem Mixer 需要讀取所選音源，在這台 Mac 上分離人聲、貝斯、鼓和其他樂器，再將混音送回系統輸出。";
+"NSMicrophoneUsageDescription" = "Stem Mixer 在練習模式下監聽你選擇的音訊輸入。";

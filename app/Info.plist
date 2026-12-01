@@ -26,6 +26,8 @@
 	<string>public.app-category.music</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Stem Mixer monitors your selected audio input while Practice is enabled.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Stem Mixer listens to the source you choose, separates vocals, bass, drums and other instruments on this Mac, and sends the mix to your system output.</string>
 	<key>NSHighResolutionCapable</key>

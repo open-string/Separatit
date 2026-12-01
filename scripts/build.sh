@@ -38,8 +38,23 @@ cp -R "$sources"/Localizations/*.lproj "$bundle/Resources/"
 cp LICENSE "$bundle/Resources/Sonicanvas-LICENSE.txt"
 cp engine/ggml_custom/LICENSE "$bundle/Resources/ggml-LICENSE.txt"
 
+driverRoot="$staging/driver-root"
+driver="$driverRoot/Library/Audio/Plug-Ins/HAL/SonicanvasVirtualAudio.driver"
+mkdir -p "$driver/Contents/MacOS" "$staging/driver-scripts"
+clang -arch arm64 -mmacosx-version-min=15.0 -O2 -fvisibility=hidden -dynamiclib \
+    engine/virtual-audio/virtual-audio.c -framework CoreAudio -framework CoreFoundation \
+    -o "$driver/Contents/MacOS/SonicanvasVirtualAudio"
+cp engine/virtual-audio/Info.plist "$driver/Contents/"
+cp engine/virtual-audio/postinstall "$staging/driver-scripts/"
+codesign --force --sign "${STEM_MIXER_SIGN_IDENTITY:--}" "$driver"
+codesign --verify --strict "$driver"
+pkgbuild --root "$driverRoot" --scripts "$staging/driver-scripts" --install-location / \
+    --identifier app.sonicanvas.stemmixer.virtual-output --version 1.0 \
+    "$bundle/Resources/Stem Mixer Virtual Audio.pkg"
+
+
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
-    "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/StemRender.swift" \
+    "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/StemRender.swift" \
     "$engine/libsrf_stream.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
     "$engine/ggml/src/ggml-blas/libggml-blas.a" "$engine/ggml/src/libggml-cpu.a" \
@@ -53,7 +68,7 @@ swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
 iconutil -c icns "$iconset" -o "$bundle/Resources/StemMixer.icns"
 
 app="$staging/Stem Mixer.app"
-codesign --force --sign "${STEM_MIXER_SIGN_IDENTITY:--}" "$app"
+codesign --force --sign "${STEM_MIXER_SIGN_IDENTITY:--}" --entitlements "$sources/StemMixer.entitlements" "$app"
 codesign --verify --strict "$app"
 rm -rf "dist/Stem Mixer.app"
 mv "$app" dist/

@@ -1,0 +1,17 @@
+"practice" = "Practice";
+"chooseOutput" = "Choose output device";
+"addVirtual" = "Add Mono Virtual Output…";
+"virtual.installing" = "Finish installing the virtual audio driver in Installer.";
+"virtual.creating" = "Creating virtual output…";
+"virtual.failed" = "Couldn’t create a mono virtual output.";
+"chooseInput" = "Choose instrument input";
+"noInput" = "No Instrument Input";
+"audioInputs" = "Audio Inputs";
+"channel" = "Channel %d";
+"midiPiano" = "MIDI plays the built-in piano by default.";
+"monitoring" = "Monitoring instrument · Waiting for backing audio";
+"inputLost" = "Instrument input disconnected.";
+"inputPermission" = "Allow microphone access in System Settings";
+"loopback" = "Choose a different input and output to avoid a loop.";
+"midiFailed" = "Couldn’t open the MIDI instrument.";
+"virtualFailed" = "Couldn’t create the virtual output.";

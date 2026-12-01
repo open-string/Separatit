@@ -1,1 +1,2 @@
 "NSAudioCaptureUsageDescription" = "Stem Mixer listens to the source you choose, separates vocals, bass, drums and other instruments on this Mac, and sends the mix to your system output.";
+"NSMicrophoneUsageDescription" = "Stem Mixer monitors your selected audio input while Practice is enabled.";

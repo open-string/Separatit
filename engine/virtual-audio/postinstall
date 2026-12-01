@@ -1,0 +1,7 @@
+#!/bin/sh
+# The live audio service loads new HAL plug-ins when it starts.
+if [ "$3" = "/" ]; then
+    /bin/launchctl kickstart -k system/com.apple.audio.coreaudiod ||
+        /usr/bin/killall coreaudiod 2>/dev/null || true
+fi
+exit 0

@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Combine
 import CoreAudio
 import Synchronization
@@ -138,7 +139,14 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var sourceName: String?
     @Published private(set) var sourceID: pid_t?
     @Published private(set) var apps: [AudioApplication] = []
-    @Published private(set) var output: SystemOutput?
+    @Published private(set) var output: AudioEndpoint?
+    @Published private(set) var endpoints: [AudioEndpoint] = []
+    @Published private(set) var midiSources: [MIDIEndpoint] = []
+    @Published private(set) var outputUID = UserDefaults.standard.string(forKey: "outputDeviceUID")
+    @Published private(set) var practiceEnabled = false
+    @Published private(set) var practiceSelection: PracticeSelection?
+    @Published private(set) var practiceIssue: PracticeIssue?
+    @Published private(set) var virtualStatus: VirtualStatus = .idle
     @Published private(set) var levels = Array(repeating: StemLevel(), count: Stem.allCases.count)
     @Published private(set) var enabled = false
 
@@ -149,8 +157,66 @@ private final class RouteWorker: @unchecked Sendable {
     private var activeRequest: RouteRequest?
     private var lastCallbacks: UInt64 = 0
     private var lastHeartbeat = ContinuousClock.now
+    private var requestingInputPermission = false
+
+    enum PracticeIssue: String {
+        case inputLost, inputPermission, loopback
+    }
+
+    enum VirtualStatus: String {
+        case idle, installing, creating, failed
+    }
 
     var canReset: Bool { levels.contains { $0 != StemLevel() } }
+    var outputs: [AudioEndpoint] { endpoints.filter { $0.outputs > 0 } }
+    var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 } }
+    var monitoringInstrument: Bool { enabled && activeRequest?.practice != nil }
+
+    func selectOutput(_ uid: String?) {
+        guard outputUID != uid else { return }
+        outputUID = uid
+        UserDefaults.standard.set(uid, forKey: "outputDeviceUID")
+        refresh()
+    }
+
+    func setPractice(_ on: Bool) {
+        guard practiceEnabled != on else { return }
+        practiceEnabled = on
+        if on && practiceSelection != nil {
+            start()
+        } else {
+            refresh()
+        }
+    }
+
+    func selectPracticeInput(_ selection: PracticeSelection?) {
+        guard practiceSelection != selection else { return }
+        practiceSelection = selection
+        if practiceEnabled && selection != nil { start() } else { refresh() }
+    }
+
+    func addVirtualOutput() {
+        guard virtualStatus != .creating else { return }
+        if VirtualOutput.driverID == nil {
+            guard let installer = Bundle.main.url(forResource: "Stem Mixer Virtual Audio", withExtension: "pkg"),
+                  NSWorkspace.shared.open(installer) else {
+                virtualStatus = .failed
+                return
+            }
+            virtualStatus = .installing
+            return
+        }
+
+        virtualStatus = .creating
+        DispatchQueue.global(qos: .userInitiated).async {
+            let success = (try? VirtualOutput.create()) != nil
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.virtualStatus = success ? .idle : .failed
+                if success { self.selectOutput(VirtualOutput.uid) }
+            }
+        }
+    }
 
     func select(_ app: AudioApplication?) {
         guard sourceID != app?.id else { return }
@@ -163,15 +229,26 @@ private final class RouteWorker: @unchecked Sendable {
 
     func refresh() {
         guard !shuttingDown else { return }
-        let currentOutput = SystemOutput.current()
+        let devices = AudioEndpoint.available()
+        if endpoints != devices { endpoints = devices }
+        let defaultOutput = AudioEndpoint.defaultOutputID
+        let currentOutput = outputs.first {
+            if let outputUID { return $0.uid == outputUID }
+            return $0.id == defaultOutput
+        }
         if output != currentOutput { output = currentOutput }
+        let detectedMIDI = MIDIEndpoint.available()
+        if midiSources != detectedMIDI { midiSources = detectedMIDI }
+        if virtualStatus == .installing && VirtualOutput.driverID != nil { addVirtualOutput() }
+
         let availableApps = AudioApplication.available()
         if !apps.elementsEqual(availableApps, by: {
             $0.id == $1.id && $0.name == $1.name && $0.playing == $1.playing && $0.processes == $1.processes
         }) { apps = availableApps }
 
+        let practice = resolvePracticeInput()
         guard enabled else { return }
-        reconcile()
+        reconcile(practice: practice)
         switch phase {
         case .waiting(let latency), .mixing(let latency):
             worker.progress { [weak self] progress in self?.updateProgress(progress, latency: latency) }
@@ -228,18 +305,63 @@ private final class RouteWorker: @unchecked Sendable {
         phase = .failed(error)
     }
 
-    private func reconcile() {
+    private func resolvePracticeInput() -> PracticeInput? {
+        var issue: PracticeIssue?
+        defer { if practiceIssue != issue { practiceIssue = issue } }
+        guard practiceEnabled, let practiceSelection else { return nil }
+
+        switch practiceSelection {
+        case .audio(let uid, let channel):
+            guard let input = practiceAudioInputs.first(where: { $0.uid == uid }),
+                  (0..<input.inputs).contains(channel) else {
+                issue = .inputLost
+                return nil
+            }
+            guard input.uid != output?.uid || !input.loopback else {
+                issue = .loopback
+                return nil
+            }
+            let authorization = AVCaptureDevice.authorizationStatus(for: .audio)
+            if authorization == .notDetermined && enabled && !requestingInputPermission {
+                requestingInputPermission = true
+                AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
+                    DispatchQueue.main.async {
+                        self?.requestingInputPermission = false
+                        self?.refresh()
+                    }
+                }
+            }
+            guard authorization == .authorized else {
+                if authorization != .notDetermined { issue = .inputPermission }
+                return nil
+            }
+            return .audio(input, channel)
+        case .midi(let id):
+            guard let endpoint = midiSources.first(where: { $0.id == id }) else {
+                issue = .inputLost
+                return nil
+            }
+            return .midi(endpoint)
+        }
+    }
+
+    private func reconcile(practice: PracticeInput?) {
         guard let output else {
             fail(.noOutput)
             return
         }
+
         let source: CaptureSource
         if let sourceID {
-            guard let app = apps.first(where: { $0.id == sourceID }) else {
+            let app = apps.first(where: { $0.id == sourceID })
+            if let app, !app.processes.isEmpty {
+                source = .application(app.processes)
+            } else if practice != nil {
+                source = .monitorOnly
+            } else if app == nil {
                 fail(.sourceLost)
                 return
-            }
-            guard !app.processes.isEmpty else {
+            } else {
                 if activeRequest != nil {
                     activeRequest = nil
                     worker.change(to: nil) { _ in }
@@ -248,12 +370,11 @@ private final class RouteWorker: @unchecked Sendable {
                 phase = .waitingForApplication
                 return
             }
-            source = .application(app.processes)
         } else {
             source = .system
         }
 
-        let request = RouteRequest(source: source, output: output)
+        let request = RouteRequest(source: source, output: output, practice: practice)
         guard request != activeRequest else { return }
         activeRequest = request
         phase = .starting

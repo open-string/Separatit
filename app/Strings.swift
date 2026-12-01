@@ -45,6 +45,11 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
+    func practiceText(_ key: String) -> String {
+        let resources = Bundle.main.url(forResource: rawValue, withExtension: "lproj")
+        return resources.flatMap(Bundle.init(url:))?.localizedString(forKey: key, value: nil, table: "Practice") ?? key
+    }
+
     /// The standard menus come from macOS, which reads this list once at launch.
     func applyToSystemMenus() {
         UserDefaults.standard.set([rawValue], forKey: "AppleLanguages")
@@ -130,6 +135,8 @@ struct Strings {
         case .unsupportedFormat: unsupportedFormat
         case .missingModel: missingModel
         case .modelFailed: modelFailed
+        case .midiInput: AppLanguage.saved.practiceText("midiFailed")
+        case .virtualOutput: AppLanguage.saved.practiceText("virtualFailed")
         case .coreAudio(let step, let permission):
             failure(step) + sentenceSpace + (permission ? allowRecording : checkOutput)
         }

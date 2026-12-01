@@ -17,6 +17,16 @@ struct MixerView: View {
             .padding(.top, 20)
             footer
                 .padding(.top, 14)
+            if model.practiceEnabled {
+                practiceControls
+                    .padding(.top, 8)
+            }
+            if model.virtualStatus != .idle {
+                Text(language.practiceText("virtual." + model.virtualStatus.rawValue))
+                    .font(.footnote)
+                    .foregroundStyle(Color(Palette.secondary))
+                    .padding(.top, 5)
+            }
         }
         .padding(EdgeInsets(top: 12, leading: 28, bottom: 16, trailing: 24))
         .frame(width: 480)
@@ -121,7 +131,8 @@ struct MixerView: View {
         switch model.phase {
         case .idle: strings.stopped
         case .starting: strings.connecting
-        case .waitingForApplication, .waiting: strings.waiting
+        case .waitingForApplication, .waiting:
+            model.monitoringInstrument ? language.practiceText("monitoring") : strings.waiting
         case .mixing: strings.separating
         case .failed(let error): strings.message(error)
         }
@@ -173,21 +184,139 @@ struct MixerView: View {
     }
 
     private var footer: some View {
-        let output = model.output?.name ?? strings.defaultOutput
-        return HStack(spacing: 0) {
-            Label(output, systemImage: "hifispeaker")
-                .font(.system(size: 11))
-                .foregroundStyle(Color(Palette.secondary))
-                .lineLimit(1)
-                .help(strings.outputHelp)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(strings.output(output))
-            Spacer(minLength: 16)
+        HStack(spacing: 12) {
+            outputMenu
+            Spacer(minLength: 4)
+            Toggle(language.practiceText("practice"), isOn: Binding(
+                get: { model.practiceEnabled }, set: model.setPractice
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .fixedSize()
+            .accessibilityLabel(language.practiceText("practice"))
             SettingsLink { Image(systemName: "gearshape") }
                 .buttonStyle(IconButtonStyle())
                 .help("\(strings.settings) (⌘,)")
                 .accessibilityLabel(strings.settings)
-                .frame(width: Column.mute)
+        }
+        .font(.system(size: 11))
+    }
+
+    private var outputMenu: some View {
+        let output = model.output?.name ?? strings.defaultOutput
+        return Menu {
+            Button { model.selectOutput(nil) } label: {
+                sourceChoice(strings.defaultOutput, selected: model.outputUID == nil, symbol: "speaker.wave.2")
+            }
+            Divider()
+            ForEach(model.outputs) { endpoint in
+                Button { model.selectOutput(endpoint.uid) } label: {
+                    sourceChoice(endpoint.name, selected: model.outputUID == endpoint.uid, symbol: "speaker.wave.2")
+                }
+            }
+            if !model.outputs.contains(where: { $0.uid == VirtualOutput.uid }) {
+                Divider()
+                Button(language.practiceText("addVirtual"), action: model.addVirtualOutput)
+                    .disabled(model.virtualStatus == .creating)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Label(output, systemImage: "hifispeaker")
+                    .lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 8))
+            }
+            .foregroundStyle(Color(Palette.secondary))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help(language.practiceText("chooseOutput"))
+        .accessibilityLabel(language.practiceText("chooseOutput"))
+        .accessibilityValue(output)
+    }
+
+    private var practiceControls: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Menu {
+                Button { model.selectPracticeInput(nil) } label: {
+                    sourceChoice(language.practiceText("noInput"), selected: model.practiceSelection == nil, symbol: "minus.circle")
+                }
+                if !model.practiceAudioInputs.isEmpty {
+                    Section(language.practiceText("audioInputs")) {
+                        ForEach(model.practiceAudioInputs) { endpoint in
+                            if endpoint.inputs == 1 {
+                                practiceInputButton(endpoint, channel: 0, name: endpoint.name)
+                            } else {
+                                Menu(endpoint.name) {
+                                    ForEach(0..<endpoint.inputs, id: \.self) { channel in
+                                        practiceInputButton(endpoint, channel: channel, name: inputName(channel))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if !model.midiSources.isEmpty {
+                    Section("MIDI") {
+                        ForEach(model.midiSources) { device in
+                            let selection = PracticeSelection.midi(device.id)
+                            Button { model.selectPracticeInput(selection) } label: {
+                                sourceChoice(device.name, selected: model.practiceSelection == selection, symbol: "pianokeys")
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(practiceInputName, systemImage: "music.mic")
+                    .lineLimit(1)
+            }
+            .accessibilityLabel(language.practiceText("chooseInput"))
+            .accessibilityValue(practiceInputName)
+            .help(language.practiceText("chooseInput"))
+
+            if let issue = model.practiceIssue {
+                if issue == .inputPermission {
+                    Button(language.practiceText(issue.rawValue)) {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Microphone") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(.link)
+                } else {
+                    Text(language.practiceText(issue.rawValue))
+                }
+            } else if case .midi = model.practiceSelection {
+                Text(language.practiceText("midiPiano"))
+            }
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(Color(Palette.secondary))
+    }
+
+    private var practiceInputName: String {
+        switch model.practiceSelection {
+        case .audio(let uid, let channel):
+            if let device = model.practiceAudioInputs.first(where: { $0.uid == uid }) {
+                return device.inputs > 1 ? "\(device.name) · \(inputName(channel))" : device.name
+            }
+        case .midi(let id):
+            if let device = model.midiSources.first(where: { $0.id == id }) {
+                return "MIDI · \(device.name)"
+            }
+        case nil:
+            break
+        }
+        return language.practiceText("chooseInput")
+    }
+
+    private func inputName(_ index: Int) -> String {
+        String(format: language.practiceText("channel"), index + 1)
+    }
+
+    private func practiceInputButton(_ endpoint: AudioEndpoint, channel: Int, name: String) -> some View {
+        let selection = PracticeSelection.audio(endpoint.uid, channel)
+        return Button { model.selectPracticeInput(selection) } label: {
+            sourceChoice(name, selected: model.practiceSelection == selection, symbol: "music.mic")
         }
     }
 }
