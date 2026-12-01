@@ -22,6 +22,13 @@ final class MixControls: Sendable {
             Float((packed >> 16) & 255), Float(packed >> 24)
         ) * 0.01
     }
+
+    var mutedStems: UInt8 {
+        let packed = gains.load(ordering: .relaxed)
+        var mask: UInt8 = 0
+        for stem in 0..<4 where (packed >> (stem * 8)) & 255 == 0 { mask |= 1 << stem }
+        return mask
+    }
 }
 
 /// Each stem's highest level since its meter last looked, after volume and mute.

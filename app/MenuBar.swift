@@ -28,7 +28,7 @@ import SwiftUI
         }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: NSWindow.willCloseNotification).sink { [weak self] in
             guard let self, let window, $0.object as? NSWindow === window else { return }
-            self.mixer.closeInstrumentEditor()
+            self.mixer.closeAuxiliaryWindows()
         }.store(in: &subscriptions)
     }
 

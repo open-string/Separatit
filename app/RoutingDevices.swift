@@ -56,11 +56,27 @@ struct MIDIEndpoint: Equatable, Identifiable {
 enum PracticeSelection: Hashable {
     case audio(String, Int)
     case midi(MIDIUniqueID)
+    case keyboard
+
+    var usesMIDI: Bool {
+        switch self {
+        case .midi, .keyboard: true
+        case .audio: false
+        }
+    }
 }
 
 enum PracticeInput: Equatable {
     case audio(AudioEndpoint, Int)
     case midi(MIDIEndpoint, MIDIInstrument)
+    case keyboard(MIDIInstrument)
+
+    var midiInstrument: MIDIInstrument? {
+        switch self {
+        case .midi(_, let instrument), .keyboard(let instrument): instrument
+        case .audio: nil
+        }
+    }
 }
 
 enum VirtualOutput {

@@ -20,6 +20,10 @@ struct MixerView: View {
             .padding(.top, 20)
             footer
                 .padding(.top, 14)
+            if model.recordingIssue != nil || model.recordingState == .unsaved {
+                recordingNotice
+                    .padding(.top, 6)
+            }
             if model.practiceEnabled {
                 practiceControls
                     .padding(.top, 8)
@@ -190,6 +194,14 @@ struct MixerView: View {
         HStack(spacing: 12) {
             outputMenu
             Spacer(minLength: 4)
+            Button(action: model.toggleRecording) {
+                Label(language.practiceText(model.recordingActionKey), systemImage: recordingSymbol)
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(model.recordingState == .recording ? Color.red : Color.primary)
+                    .fixedSize()
+            }
+            .disabled(!model.canToggleRecording)
+            .help("\(language.practiceText(model.recordingActionKey)) (⇧⌘R)")
             Toggle(language.practiceText("practice"), isOn: Binding(
                 get: { model.practiceEnabled }, set: model.setPractice
             ))
@@ -203,6 +215,31 @@ struct MixerView: View {
                 .accessibilityLabel(strings.settings)
         }
         .font(.system(size: 11))
+    }
+
+    private var recordingSymbol: String {
+        switch model.recordingState {
+        case .idle, .starting: "record.circle"
+        case .recording, .stopping: "stop.circle.fill"
+        case .unsaved, .saving: "square.and.arrow.down"
+        }
+    }
+
+    private var recordingNotice: some View {
+        HStack(spacing: 10) {
+            if let issue = model.recordingIssue {
+                Text(language.practiceText(issue.rawValue))
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(language.practiceText("unsavedRecording"))
+            }
+            if model.recordingState == .unsaved {
+                Button(language.practiceText("discardRecording"), action: model.discardRecording)
+                    .buttonStyle(.link)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
     }
 
     private var outputMenu: some View {
@@ -259,13 +296,14 @@ struct MixerView: View {
                         }
                     }
                 }
-                if !model.midiSources.isEmpty {
-                    Section("MIDI") {
-                        ForEach(model.midiSources) { device in
-                            let selection = PracticeSelection.midi(device.id)
-                            Button { model.selectPracticeInput(selection) } label: {
-                                sourceChoice(device.name, selected: model.practiceSelection == selection, symbol: "pianokeys")
-                            }
+                Section("MIDI") {
+                    Button { model.selectPracticeInput(.keyboard) } label: {
+                        sourceChoice(language.practiceText("computerKeyboard"), selected: model.practiceSelection == .keyboard, symbol: "keyboard")
+                    }
+                    ForEach(model.midiSources) { device in
+                        let selection = PracticeSelection.midi(device.id)
+                        Button { model.selectPracticeInput(selection) } label: {
+                            sourceChoice(device.name, selected: model.practiceSelection == selection, symbol: "pianokeys")
                         }
                     }
                 }
@@ -289,8 +327,14 @@ struct MixerView: View {
                     Text(language.practiceText(issue.rawValue))
                 }
             }
-            if case .midi = model.practiceSelection {
+            if model.practiceSelection?.usesMIDI == true {
                 midiInstrumentControls
+            }
+            if model.practiceSelection == .keyboard {
+                Button(action: model.openMusicalTyping) {
+                    Label(language.practiceText("musicalTyping"), systemImage: "keyboard")
+                }
+                .help("\(language.practiceText("musicalTyping")) (⌘K)")
             }
         }
         .font(.system(size: 11))
@@ -400,6 +444,8 @@ struct MixerView: View {
             if let device = model.midiSources.first(where: { $0.id == id }) {
                 return "MIDI · \(device.name)"
             }
+        case .keyboard:
+            return language.practiceText("computerKeyboard")
         case nil:
             break
         }

@@ -1,4 +1,5 @@
 import CoreAudio
+import CoreMIDI
 import Foundation
 import Synchronization
 
@@ -137,8 +138,14 @@ final class AudioRoute {
     private(set) var instrumentLoadFailed = false
     private var leftChannel = 0
     private var rightChannel: Int?
+    private let controls: MixControls
+    private var outputRate: Double = 0
+    private let recordingArmed = Atomic<Bool>(false)
+    private let recordingError = Atomic<Bool>(false)
+    private let recording = Mutex<OutputRecording?>(nil)
 
-    init(request: RouteRequest, controls: MixControls, meters: MixMeters) throws {
+    init(request: RouteRequest, controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes = MIDINotes()) throws {
+        self.controls = controls
         let output = request.output
         let description: CATapDescription?
         switch request.source {
@@ -217,11 +224,21 @@ final class AudioRoute {
             try validateFormat(outputScope)
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
-            if case .midi(let endpoint, let instrument) = request.practice {
+            outputRate = rate
+            if let instrument = request.practice?.midiInstrument {
+                let endpoint: MIDIEndpointRef?
+                let notes: MIDINotes
+                if case .midi(let device, _) = request.practice {
+                    endpoint = device.endpoint
+                    notes = MIDINotes()
+                } else {
+                    endpoint = nil
+                    notes = keyboardNotes
+                }
                 do {
-                    midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint.endpoint, rate: rate, instrument: instrument)
+                    midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint, rate: rate, instrument: instrument, notes: notes)
                 } catch where instrument.isPlugin {
-                    midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint.endpoint, rate: rate)
+                    midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint, rate: rate, notes: notes)
                     instrumentLoadFailed = true
                 }
             }
@@ -248,6 +265,26 @@ final class AudioRoute {
     var callbackCount: UInt64 { callbacks.load(ordering: .relaxed) }
     var hasSignal: Bool { renderer?.hasSignal.load(ordering: .relaxed) ?? false }
     var hasFailed: Bool { renderer?.workerFailed == true }
+
+    var recordingFailed: Bool { recordingError.load(ordering: .relaxed) }
+
+    func startRecording() throws {
+        guard proc != nil, !recordingArmed.load(ordering: .relaxed) else { throw OutputRecording.Failure.unavailable }
+        let take = try OutputRecording(rate: outputRate, stereo: rightChannel != nil, hasBacking: renderer != nil)
+        recording.withLock { $0 = take }
+        recordingError.store(false, ordering: .relaxed)
+        recordingArmed.store(true, ordering: .relaxed)
+    }
+
+    func stopRecording() -> RecordingTake? {
+        recordingArmed.store(false, ordering: .relaxed)
+        let take = recording.withLock { active in
+            let take = active
+            active = nil
+            return take
+        }
+        return take?.finish()
+    }
 
     func stop() {
         if let proc {
@@ -306,6 +343,12 @@ final class AudioRoute {
             }
         }
         midiMonitor?.mix(into: outputL, right: outputR)
+        if recordingArmed.load(ordering: .relaxed) {
+            _ = recording.withLockIfAvailable { take in
+                take?.append(outputL, outputR, mutedStems: controls.mutedStems)
+                if take?.failed == true { recordingError.store(true, ordering: .relaxed) }
+            }
+        }
     }
 
     private func check(_ status: OSStatus, _ step: RouteError.Step, permission: Bool = false) throws {

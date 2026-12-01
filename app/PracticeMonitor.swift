@@ -8,12 +8,18 @@ import Synchronization
 import CStemPlugins
 
 // The input callback and output render share a bounded preallocated queue.
-private final class MIDINotes: @unchecked Sendable {
+final class MIDINotes: @unchecked Sendable {
     private let lock = NSLock()
     private var pending = [UInt32](repeating: 0, count: 256)
     private var count = 0
     private var overflow = false
     private var rendering = [UInt32](repeating: 0, count: 256)
+
+    func send(_ status: UInt8, _ a: UInt8, _ b: UInt8) {
+        lock.lock()
+        append(UInt32(status) << 16 | UInt32(a) << 8 | UInt32(b))
+        lock.unlock()
+    }
 
     func receive(_ list: UnsafePointer<MIDIEventList>) {
         lock.lock()
@@ -73,7 +79,7 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
         case vst(OpaquePointer)
     }
 
-    private let notes = MIDINotes()
+    private let notes: MIDINotes
     private let backend: Backend
     private let buffers: UnsafeMutableAudioBufferListPointer
     private let samples: UnsafeMutablePointer<Float>
@@ -83,7 +89,8 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
     private var sampleTime: Float64 = 0
     private var disposed = false
 
-    init(endpoint: MIDIEndpointRef, rate: Float64, instrument: MIDIInstrument = .piano) throws {
+    init(endpoint: MIDIEndpointRef?, rate: Float64, instrument: MIDIInstrument = .piano, notes: MIDINotes = MIDINotes()) throws {
+        self.notes = notes
         backend = try Self.makeInstrument(instrument, rate: rate)
         buffers = AudioBufferList.allocate(maximumBuffers: 2)
         samples = .allocate(capacity: Self.capacity * 2)
@@ -91,6 +98,7 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
         buffers[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 0, mData: samples)
         buffers[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 0, mData: samples.advanced(by: Self.capacity))
 
+        guard let endpoint else { return }
         do {
             try Self.check(MIDIClientCreate("Stem Mixer Jam" as CFString, nil, nil, &client))
             try Self.check(MIDIInputPortCreateWithProtocol(client, "Jam Input" as CFString, ._1_0, &port) { [notes] events, _ in
