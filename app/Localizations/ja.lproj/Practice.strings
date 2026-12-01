@@ -1,4 +1,4 @@
-"practice" = "練習";
+"practice" = "Jam";
 "chooseOutput" = "出力デバイスを選択";
 "addVirtual" = "モノラル仮想出力を追加…";
 "virtual.installing" = "インストーラで仮想オーディオドライバのインストールを完了してください。";
@@ -8,10 +8,18 @@
 "noInput" = "楽器入力なし";
 "audioInputs" = "オーディオ入力";
 "channel" = "チャンネル %d";
-"midiPiano" = "MIDI の初期音色は内蔵ピアノです。";
 "monitoring" = "楽器をモニター中 · 伴奏を待機中";
 "inputLost" = "楽器入力の接続が切れました。";
 "inputPermission" = "システム設定でマイクへのアクセスを許可";
 "loopback" = "ループを防ぐため、異なる入力と出力を選択してください。";
 "midiFailed" = "MIDI 音源を起動できませんでした。";
 "virtualFailed" = "仮想出力を作成できませんでした。";
+"builtInPiano" = "内蔵ピアノ";
+"choosePlugin" = "MIDI 音源を選択";
+"editPlugin" = "プラグインを編集";
+"scanPlugins" = "プラグインを再スキャン";
+"scanningPlugins" = "音源をスキャン中…";
+"pluginLoadFailed" = "プラグインを読み込めなかったため、内蔵ピアノで演奏します。";
+"pluginNoEditor" = "このプラグインには編集ウインドウがありません。";
+"findPlugin" = "音源を検索";
+"noPluginsFound" = "一致する音源がありません";

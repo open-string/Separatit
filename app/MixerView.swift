@@ -3,6 +3,9 @@ import SwiftUI
 struct MixerView: View {
     @ObservedObject var model: MixerModel
     @AppStorage(AppLanguage.key) private var language = AppLanguage.english
+    @State private var showsInstrumentPicker = false
+    @State private var instrumentQuery = ""
+    @FocusState private var focusesInstrumentSearch: Bool
 
     private var strings: Strings { language.strings }
 
@@ -285,12 +288,106 @@ struct MixerView: View {
                 } else {
                     Text(language.practiceText(issue.rawValue))
                 }
-            } else if case .midi = model.practiceSelection {
-                Text(language.practiceText("midiPiano"))
+            }
+            if case .midi = model.practiceSelection {
+                midiInstrumentControls
             }
         }
         .font(.system(size: 11))
         .foregroundStyle(Color(Palette.secondary))
+    }
+
+    private var midiInstrumentControls: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Button {
+                    instrumentQuery = ""
+                    showsInstrumentPicker = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Label(instrumentName(model.midiInstrument, includeFormat: true), systemImage: "pianokeys")
+                            .lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 8, weight: .semibold))
+                    }
+                }
+                .accessibilityLabel(language.practiceText("choosePlugin"))
+                .accessibilityValue(instrumentName(model.midiInstrument, includeFormat: true))
+                .help(language.practiceText("choosePlugin"))
+                .popover(isPresented: $showsInstrumentPicker, arrowEdge: .bottom) { instrumentPicker }
+
+                if model.midiInstrument.isPlugin {
+                    Button(action: model.editMIDIInstrument) {
+                        Label(language.practiceText("editPlugin"), systemImage: "slider.horizontal.3")
+                            .fixedSize()
+                    }
+                    .keyboardShortcut("e", modifiers: [.command, .option])
+                    .disabled(!model.instrumentReady)
+                }
+            }
+            if let issue = model.instrumentIssue {
+                Text(language.practiceText(issue.rawValue))
+            } else if model.instrumentScanRunning {
+                Text(language.practiceText("scanningPlugins"))
+            }
+        }
+    }
+
+    private var instrumentPicker: some View {
+        let query = instrumentQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let instruments = ([.piano] + model.midiInstruments).filter {
+            query.isEmpty || instrumentName($0, includeFormat: true).localizedStandardContains(query)
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            TextField(language.practiceText("findPlugin"), text: $instrumentQuery)
+                .textFieldStyle(.roundedBorder)
+                .focused($focusesInstrumentSearch)
+                .onSubmit {
+                    if let match = instruments.first { chooseInstrument(match) }
+                }
+            if instruments.isEmpty {
+                Text(language.practiceText(model.instrumentScanRunning ? "scanningPlugins" : "noPluginsFound"))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .foregroundStyle(.secondary)
+            } else {
+                List(instruments) { instrumentChoice($0) }
+                    .listStyle(.plain)
+            }
+            HStack {
+                Spacer()
+                Button(language.practiceText(model.instrumentScanRunning ? "scanningPlugins" : "scanPlugins"), action: model.scanInstruments)
+                    .disabled(model.instrumentScanRunning)
+            }
+        }
+        .padding(12)
+        .frame(width: 360, height: 310)
+        .onAppear { focusesInstrumentSearch = true }
+        .onExitCommand { showsInstrumentPicker = false }
+    }
+
+    private func instrumentChoice(_ instrument: MIDIInstrument) -> some View {
+        Button { chooseInstrument(instrument) } label: {
+            HStack {
+                Text(instrumentName(instrument))
+                    .lineLimit(1)
+                Spacer()
+                Text(instrument.format)
+                    .foregroundStyle(.secondary)
+                if model.midiInstrument.id == instrument.id { Image(systemName: "checkmark") }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func chooseInstrument(_ instrument: MIDIInstrument) {
+        model.selectMIDIInstrument(instrument)
+        showsInstrumentPicker = false
+    }
+
+    private func instrumentName(_ instrument: MIDIInstrument, includeFormat: Bool = false) -> String {
+        if !instrument.isPlugin { return language.practiceText("builtInPiano") }
+        return includeFormat ? "\(instrument.name) · \(instrument.format)" : instrument.name
     }
 
     private var practiceInputName: String {

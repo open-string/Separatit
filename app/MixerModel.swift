@@ -81,6 +81,11 @@ private struct RouteProgress {
     let failed: Bool
 }
 
+private struct RouteStart {
+    let latency: Int
+    let instrumentLoadFailed: Bool
+}
+
 private final class RouteWorker: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.sonicanvas.stemmixer.audio", qos: .userInitiated)
     private let generation = Atomic<UInt64>(0)
@@ -93,7 +98,7 @@ private final class RouteWorker: @unchecked Sendable {
         self.meters = meters
     }
 
-    func change(to request: RouteRequest?, completion: @escaping @MainActor (Result<Int, Error>) -> Void) {
+    func change(to request: RouteRequest?, completion: @escaping @MainActor (Result<RouteStart, Error>) -> Void) {
         let revision = generation.wrappingAdd(1, ordering: .relaxed).newValue
         queue.async {
             guard self.generation.load(ordering: .relaxed) == revision else { return }
@@ -101,13 +106,23 @@ private final class RouteWorker: @unchecked Sendable {
             guard let request else { return }
             let result = Result {
                 let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters)
-                guard self.generation.load(ordering: .relaxed) == revision else { return 0 }
-                self.route = route
-                return route.latency
+                if self.generation.load(ordering: .relaxed) == revision { self.route = route }
+                return RouteStart(latency: route.latency, instrumentLoadFailed: route.instrumentLoadFailed)
             }
             DispatchQueue.main.async {
                 guard self.generation.load(ordering: .relaxed) == revision else { return }
                 completion(result)
+            }
+        }
+    }
+
+    func editInstrument(_ completion: @escaping @MainActor (MIDIPracticeMonitor) -> Void) {
+        let revision = generation.load(ordering: .relaxed)
+        queue.async {
+            guard let monitor = self.route?.midiMonitor, monitor.hasEditor else { return }
+            DispatchQueue.main.async {
+                guard self.generation.load(ordering: .relaxed) == revision else { return }
+                completion(monitor)
             }
         }
     }
@@ -146,21 +161,32 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var practiceEnabled = false
     @Published private(set) var practiceSelection: PracticeSelection?
     @Published private(set) var practiceIssue: PracticeIssue?
+    @Published private(set) var midiInstruments: [MIDIInstrument] = []
+    @Published private(set) var midiInstrumentID = UserDefaults.standard.string(forKey: "jamMIDIInstrument") ?? MIDIInstrument.piano.id
+    @Published private(set) var instrumentScanRunning = false
+    @Published private(set) var instrumentIssue: InstrumentIssue?
+    @Published private(set) var instrumentReady = false
     @Published private(set) var virtualStatus: VirtualStatus = .idle
     @Published private(set) var levels = Array(repeating: StemLevel(), count: Stem.allCases.count)
     @Published private(set) var enabled = false
 
     private let controls = MixControls()
     private let meters = MixMeters()
+    private let instrumentEditor = InstrumentEditor()
     private lazy var worker = RouteWorker(controls: controls, meters: meters)
     private var shuttingDown = false
     private var activeRequest: RouteRequest?
     private var lastCallbacks: UInt64 = 0
     private var lastHeartbeat = ContinuousClock.now
     private var requestingInputPermission = false
+    private var didScanInstruments = false
 
     enum PracticeIssue: String {
         case inputLost, inputPermission, loopback
+    }
+
+    enum InstrumentIssue: String {
+        case pluginLoadFailed, pluginNoEditor
     }
 
     enum VirtualStatus: String {
@@ -171,6 +197,7 @@ private final class RouteWorker: @unchecked Sendable {
     var outputs: [AudioEndpoint] { endpoints.filter { $0.outputs > 0 } }
     var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 } }
     var monitoringInstrument: Bool { enabled && activeRequest?.practice != nil }
+    var midiInstrument: MIDIInstrument { midiInstruments.first(where: { $0.id == midiInstrumentID }) ?? .piano }
 
     func selectOutput(_ uid: String?) {
         guard outputUID != uid else { return }
@@ -182,6 +209,7 @@ private final class RouteWorker: @unchecked Sendable {
     func setPractice(_ on: Bool) {
         guard practiceEnabled != on else { return }
         practiceEnabled = on
+        scanForMIDIInput()
         if on && practiceSelection != nil {
             start()
         } else {
@@ -192,8 +220,47 @@ private final class RouteWorker: @unchecked Sendable {
     func selectPracticeInput(_ selection: PracticeSelection?) {
         guard practiceSelection != selection else { return }
         practiceSelection = selection
+        scanForMIDIInput()
         if practiceEnabled && selection != nil { start() } else { refresh() }
     }
+
+    func selectMIDIInstrument(_ instrument: MIDIInstrument) {
+        guard midiInstrumentID != instrument.id else { return }
+        midiInstrumentID = instrument.id
+        UserDefaults.standard.set(instrument.id, forKey: "jamMIDIInstrument")
+        if practiceEnabled { start() }
+    }
+
+    func scanInstruments() {
+        guard !instrumentScanRunning else { return }
+        instrumentScanRunning = true
+        DispatchQueue.global(qos: .utility).async {
+            let instruments = MIDIInstrument.available()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.midiInstruments = instruments
+                self.didScanInstruments = true
+                self.instrumentScanRunning = false
+                self.refresh()
+            }
+        }
+    }
+
+    private func scanForMIDIInput() {
+        if practiceEnabled, case .midi = practiceSelection, !didScanInstruments { scanInstruments() }
+    }
+
+    func editMIDIInstrument() {
+        guard instrumentReady else { return }
+        let name = midiInstrument.name
+        worker.editInstrument { [weak self] monitor in
+            self?.instrumentEditor.show(monitor, name: name) { [weak self] in
+                self?.instrumentIssue = .pluginNoEditor
+            }
+        }
+    }
+
+    func closeInstrumentEditor() { instrumentEditor.close() }
 
     func addVirtualOutput() {
         guard virtualStatus != .creating else { return }
@@ -276,6 +343,7 @@ private final class RouteWorker: @unchecked Sendable {
 
     func shutdown(_ completion: @escaping @MainActor () -> Void) {
         shuttingDown = true
+        instrumentEditor.close()
         worker.shutdown(completion)
     }
 
@@ -296,8 +364,15 @@ private final class RouteWorker: @unchecked Sendable {
 
     private func closeRoute() {
         enabled = false
+        resetInstrumentEditor()
         activeRequest = nil
         worker.change(to: nil) { _ in }
+    }
+
+    private func resetInstrumentEditor() {
+        instrumentEditor.close()
+        instrumentReady = false
+        instrumentIssue = nil
     }
 
     private func fail(_ error: RouteError) {
@@ -341,7 +416,7 @@ private final class RouteWorker: @unchecked Sendable {
                 issue = .inputLost
                 return nil
             }
-            return .midi(endpoint)
+            return .midi(endpoint, midiInstrument)
         }
     }
 
@@ -363,6 +438,7 @@ private final class RouteWorker: @unchecked Sendable {
                 return
             } else {
                 if activeRequest != nil {
+                    resetInstrumentEditor()
                     activeRequest = nil
                     worker.change(to: nil) { _ in }
                 }
@@ -376,15 +452,21 @@ private final class RouteWorker: @unchecked Sendable {
 
         let request = RouteRequest(source: source, output: output, practice: practice)
         guard request != activeRequest else { return }
+        resetInstrumentEditor()
         activeRequest = request
         phase = .starting
         worker.change(to: request) { [weak self] result in
             guard let self else { return }
             switch result {
-            case .success(let latency):
+            case .success(let state):
                 self.lastCallbacks = 0
                 self.lastHeartbeat = .now
-                self.phase = .waiting(latency)
+                self.phase = .waiting(state.latency)
+                if state.instrumentLoadFailed {
+                    self.instrumentIssue = .pluginLoadFailed
+                } else if case .midi(_, let instrument) = request.practice {
+                    self.instrumentReady = instrument.isPlugin
+                }
             case .failure(let error):
                 self.fail(error as? RouteError ?? .interrupted)
             }

@@ -1,6 +1,11 @@
+import AppKit
 import AudioToolbox
+import AVFoundation
+import CoreAudioKit
 import CoreMIDI
 import Foundation
+import Synchronization
+import CStemPlugins
 
 // The input callback and output render share a bounded preallocated queue.
 private final class MIDINotes: @unchecked Sendable {
@@ -42,8 +47,11 @@ private final class MIDINotes: @unchecked Sendable {
         }
     }
 
-    func play(into unit: AudioUnit) {
-        guard lock.try() else { return }
+    func drain(_ consume: (UnsafePointer<UInt32>?, Int) -> Void) {
+        guard lock.try() else {
+            consume(nil, 0)
+            return
+        }
         let size = count
         let reset = overflow
         swap(&rendering, &pending)
@@ -52,22 +60,21 @@ private final class MIDINotes: @unchecked Sendable {
         lock.unlock()
 
         if reset {
-            for channel: UInt32 in 0..<16 {
-                MusicDeviceMIDIEvent(unit, 0xB0 | channel, 120, 0, 0)
-            }
-            return
+            for channel in 0..<16 { rendering[channel] = (0xB0 | UInt32(channel)) << 16 | (120 << 8) }
         }
-        for index in 0..<size {
-            let word = rendering[index]
-            MusicDeviceMIDIEvent(unit, word >> 16, (word >> 8) & 127, word & 127, 0)
-        }
+        rendering.withUnsafeBufferPointer { consume($0.baseAddress, reset ? 16 : size) }
     }
 }
 
-/// The synth renders on the output device clock, alongside a physical practice input.
-final class MIDIPracticeMonitor {
+/// Render the selected instrument on the same device callback as the backing mix.
+final class MIDIPracticeMonitor: @unchecked Sendable {
+    private enum Backend {
+        case audioUnit(AudioUnit, channels: UInt32, owner: AVAudioUnit?)
+        case vst(OpaquePointer)
+    }
+
     private let notes = MIDINotes()
-    private let unit: AudioUnit
+    private let backend: Backend
     private let buffers: UnsafeMutableAudioBufferListPointer
     private let samples: UnsafeMutablePointer<Float>
     private static let capacity = 4096
@@ -76,39 +83,17 @@ final class MIDIPracticeMonitor {
     private var sampleTime: Float64 = 0
     private var disposed = false
 
-    init(endpoint: MIDIEndpointRef, rate: Float64) throws {
-        var description = AudioComponentDescription(componentType: kAudioUnitType_MusicDevice,
-                                                    componentSubType: kAudioUnitSubType_DLSSynth,
-                                                    componentManufacturer: kAudioUnitManufacturer_Apple,
-                                                    componentFlags: 0, componentFlagsMask: 0)
-        var instance: AudioUnit?
-        guard let component = AudioComponentFindNext(nil, &description),
-              AudioComponentInstanceNew(component, &instance) == noErr, let instance else {
-            throw RouteError.midiInput
-        }
-        unit = instance
+    init(endpoint: MIDIEndpointRef, rate: Float64, instrument: MIDIInstrument = .piano) throws {
+        backend = try Self.makeInstrument(instrument, rate: rate)
         buffers = AudioBufferList.allocate(maximumBuffers: 2)
         samples = .allocate(capacity: Self.capacity * 2)
+        samples.initialize(repeating: 0, count: Self.capacity * 2)
         buffers[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 0, mData: samples)
         buffers[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: 0, mData: samples.advanced(by: Self.capacity))
 
-        var format = AudioStreamBasicDescription(
-            mSampleRate: rate, mFormatID: kAudioFormatLinearPCM,
-            mFormatFlags: kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved,
-            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4,
-            mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0
-        )
-        var maxSlice = UInt32(Self.capacity)
         do {
-            try Self.check(AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0,
-                                                &format, UInt32(MemoryLayout.size(ofValue: format))))
-            try Self.check(AudioUnitSetProperty(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0,
-                                                &maxSlice, UInt32(MemoryLayout.size(ofValue: maxSlice))))
-            try Self.check(AudioUnitInitialize(unit))
-            // Touch the default piano before the first real-time render.
-            MusicDeviceMIDIEvent(unit, 0xC0, 0, 0, 0)
-            try Self.check(MIDIClientCreate("Stem Mixer Practice" as CFString, nil, nil, &client))
-            try Self.check(MIDIInputPortCreateWithProtocol(client, "Practice Input" as CFString, ._1_0, &port) { [notes] events, _ in
+            try Self.check(MIDIClientCreate("Stem Mixer Jam" as CFString, nil, nil, &client))
+            try Self.check(MIDIInputPortCreateWithProtocol(client, "Jam Input" as CFString, ._1_0, &port) { [notes] events, _ in
                 notes.receive(events)
             })
             try Self.check(MIDIPortConnectSource(port, endpoint, nil))
@@ -120,20 +105,124 @@ final class MIDIPracticeMonitor {
 
     deinit { dispose() }
 
+    private static func makeInstrument(_ instrument: MIDIInstrument, rate: Double) throws -> Backend {
+        switch instrument.source {
+        case .vst(let path, let classID):
+            let open = {
+                var message = [CChar](repeating: 0, count: 256)
+                let plugin = sm_vst_open(path, classID, rate, &message, Int32(message.count))
+                if plugin == nil { NSLog("Stem Mixer plug-in: %@", String(cString: message)) }
+                return plugin
+            }
+            let plugin = Thread.isMainThread ? open() : DispatchQueue.main.sync(execute: open)
+            guard let plugin else { throw RouteError.midiInput }
+            return .vst(plugin)
+        case .audioUnit(let type, let subtype, let manufacturer):
+            let description = AudioComponentDescription(componentType: type, componentSubType: subtype,
+                                                        componentManufacturer: manufacturer, componentFlags: 0, componentFlagsMask: 0)
+            let box = Mutex<AVAudioUnit?>(nil)
+            let finished = DispatchSemaphore(value: 0)
+            // This waits on the route worker, allowing AU instantiation to use the main run loop.
+            AVAudioUnit.instantiate(with: description, options: []) { owner, error in
+                if let error { NSLog("Stem Mixer Audio Unit: %@", error.localizedDescription) }
+                box.withLock { $0 = owner }
+                finished.signal()
+            }
+            guard finished.wait(timeout: .now() + 10) == .success,
+                  let owner = box.withLock({ $0 }) else { throw RouteError.midiInput }
+            let channels = try prepare(owner.audioUnit, rate: rate)
+            return .audioUnit(owner.audioUnit, channels: channels, owner: owner)
+        case .piano:
+            var description = AudioComponentDescription(componentType: kAudioUnitType_MusicDevice,
+                                                        componentSubType: kAudioUnitSubType_DLSSynth,
+                                                        componentManufacturer: kAudioUnitManufacturer_Apple,
+                                                        componentFlags: 0, componentFlagsMask: 0)
+            var instance: AudioUnit?
+            guard let component = AudioComponentFindNext(nil, &description),
+                  AudioComponentInstanceNew(component, &instance) == noErr, let instance else {
+                throw RouteError.midiInput
+            }
+            let channels: UInt32
+            do {
+                channels = try prepare(instance, rate: rate)
+            } catch {
+                AudioComponentInstanceDispose(instance)
+                throw error
+            }
+            MusicDeviceMIDIEvent(instance, 0xC0, 0, 0, 0)
+            return .audioUnit(instance, channels: channels, owner: nil)
+        }
+    }
+
+    private static func prepare(_ unit: AudioUnit, rate: Double) throws -> UInt32 {
+        var format = AudioStreamBasicDescription(
+            mSampleRate: rate, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved,
+            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4,
+            mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0
+        )
+        var maxSlice = UInt32(capacity)
+        let formatSize = UInt32(MemoryLayout.size(ofValue: format))
+        if AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &format, formatSize) != noErr {
+            format.mChannelsPerFrame = 1
+            try check(AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &format, formatSize))
+        }
+        try check(AudioUnitSetProperty(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0,
+                                       &maxSlice, UInt32(MemoryLayout.size(ofValue: maxSlice))))
+        try check(AudioUnitInitialize(unit))
+        return format.mChannelsPerFrame
+    }
+
+    var hasEditor: Bool {
+        switch backend {
+        case .audioUnit(_, _, let owner): owner != nil
+        case .vst: true
+        }
+    }
+
+    @MainActor func requestEditor(_ completion: @escaping @MainActor (NSViewController?) -> Void) {
+        switch backend {
+        case .vst(let plugin):
+            guard let pointer = sm_vst_editor_view(plugin) else { completion(nil); return }
+            completion(Self.viewController(for: Unmanaged<NSView>.fromOpaque(pointer).takeUnretainedValue()))
+        case .audioUnit(let unit, _, let owner):
+            guard let owner else { completion(nil); return }
+            if let pointer = sm_au_editor_view(UnsafeMutableRawPointer(unit)) {
+                completion(Self.viewController(for: Unmanaged<NSView>.fromOpaque(pointer).takeRetainedValue()))
+                return
+            }
+            owner.auAudioUnit.requestViewController { [self] controller in
+                DispatchQueue.main.async {
+                    guard case .audioUnit(let unit, _, _) = self.backend else { completion(nil); return }
+                    if let controller {
+                        completion(controller)
+                    } else {
+                        let view = AUGenericView(audioUnit: unit)
+                        view.showsExpertParameters = true
+                        completion(Self.viewController(for: view))
+                    }
+                }
+            }
+        }
+    }
+
+    @MainActor private static func viewController(for view: NSView) -> NSViewController {
+        let controller = NSViewController()
+        controller.view = view
+        controller.preferredContentSize = view.frame.size
+        return controller
+    }
+
+    @MainActor func removeEditor() {
+        if case .vst(let plugin) = backend { sm_vst_remove_editor(plugin) }
+    }
+
     func mix(into left: AudioChannel, right: AudioChannel?) {
-        notes.play(into: unit)
         let frames = min(left.frames, right?.frames ?? left.frames)
         var offset = 0
         while offset < frames {
             let count = min(Self.capacity, frames - offset)
-            buffers[0].mDataByteSize = UInt32(count * 4)
-            buffers[1].mDataByteSize = UInt32(count * 4)
-            var time = AudioTimeStamp()
-            time.mSampleTime = sampleTime
-            time.mFlags = .sampleTimeValid
-            var flags: AudioUnitRenderActionFlags = []
-            sampleTime += Float64(count)
-            if AudioUnitRender(unit, &flags, &time, 0, UInt32(count), buffers.unsafeMutablePointer) == noErr {
+            if render(count, includeMIDI: offset == 0) {
                 for frame in 0..<count {
                     let l = samples[frame]
                     let r = samples[Self.capacity + frame]
@@ -149,20 +238,69 @@ final class MIDIPracticeMonitor {
         }
     }
 
+    private func render(_ count: Int, includeMIDI: Bool) -> Bool {
+        switch backend {
+        case .vst(let plugin):
+            let render = { (words: UnsafePointer<UInt32>?, size: Int) in
+                sm_vst_process(plugin, words, Int32(size), self.samples,
+                               self.samples.advanced(by: Self.capacity), Int32(count))
+            }
+            if includeMIDI { notes.drain(render) } else { render(nil, 0) }
+            return true
+        case .audioUnit(let unit, let channels, _):
+            if includeMIDI {
+                notes.drain { words, size in
+                    guard let words else { return }
+                    for index in 0..<size {
+                        let word = words[index]
+                        MusicDeviceMIDIEvent(unit, word >> 16, (word >> 8) & 127, word & 127, 0)
+                    }
+                }
+            }
+            buffers.unsafeMutablePointer.pointee.mNumberBuffers = channels
+            let bytes = UInt32(count * MemoryLayout<Float>.size)
+            buffers[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: bytes, mData: samples)
+            samples.update(repeating: 0, count: count)
+            let right = samples.advanced(by: Self.capacity)
+            if channels == 2 {
+                right.update(repeating: 0, count: count)
+                buffers[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: bytes, mData: right)
+            }
+            var time = AudioTimeStamp()
+            time.mSampleTime = sampleTime
+            time.mFlags = .sampleTimeValid
+            var flags: AudioUnitRenderActionFlags = []
+            sampleTime += Float64(count)
+            guard AudioUnitRender(unit, &flags, &time, 0, UInt32(count), buffers.unsafeMutablePointer) == noErr else { return false }
+            if channels == 1 { right.update(from: samples, count: count) }
+            return true
+        }
+    }
+
     private func dispose() {
         guard !disposed else { return }
         disposed = true
         if port != 0 { MIDIPortDispose(port) }
         if client != 0 { MIDIClientDispose(client) }
-        AudioUnitUninitialize(unit)
-        AudioComponentInstanceDispose(unit)
+        switch backend {
+        case .vst(let plugin):
+            if Thread.isMainThread { sm_vst_close(plugin) }
+            else {
+                let address = UInt(bitPattern: plugin)
+                DispatchQueue.main.async { sm_vst_close(OpaquePointer(bitPattern: address)) }
+            }
+        case .audioUnit(let unit, _, let owner):
+            AudioUnitUninitialize(unit)
+            if owner == nil { AudioComponentInstanceDispose(unit) }
+        }
         buffers.unsafeMutablePointer.deallocate()
+        samples.deinitialize(count: Self.capacity * 2)
         samples.deallocate()
     }
 
     private static func check(_ status: OSStatus) throws {
         guard status == noErr else {
-            NSLog("Stem Mixer MIDI practice: %d", status)
+            NSLog("Stem Mixer Jam MIDI: %d", status)
             throw RouteError.midiInput
         }
     }

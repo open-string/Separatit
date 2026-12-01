@@ -1,4 +1,4 @@
-"practice" = "Práctica";
+"practice" = "Jam";
 "chooseOutput" = "Elegir dispositivo de salida";
 "addVirtual" = "Añadir salida virtual mono…";
 "virtual.installing" = "Completa la instalación del controlador de audio virtual en el instalador.";
@@ -8,10 +8,18 @@
 "noInput" = "Sin entrada de instrumento";
 "audioInputs" = "Entradas de audio";
 "channel" = "Canal %d";
-"midiPiano" = "MIDI usa el piano integrado de forma predeterminada.";
 "monitoring" = "Monitorizando instrumento · Esperando acompañamiento";
 "inputLost" = "Se desconectó la entrada de instrumento.";
 "inputPermission" = "Permitir acceso al micrófono en Ajustes del Sistema";
 "loopback" = "Elige una entrada y una salida distintas para evitar un bucle.";
 "midiFailed" = "No se pudo abrir el instrumento MIDI.";
 "virtualFailed" = "No se pudo crear la salida virtual.";
+"builtInPiano" = "Piano integrado";
+"choosePlugin" = "Elegir instrumento MIDI";
+"editPlugin" = "Editar módulo";
+"scanPlugins" = "Volver a buscar módulos";
+"scanningPlugins" = "Buscando instrumentos…";
+"pluginLoadFailed" = "No se pudo cargar el módulo. Se usa el piano integrado.";
+"pluginNoEditor" = "Este módulo no tiene una ventana de edición.";
+"findPlugin" = "Buscar un instrumento";
+"noPluginsFound" = "No hay instrumentos que coincidan";

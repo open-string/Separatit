@@ -2,3 +2,8 @@ module CSprime {
     header "include/srf_stream.h"
     export *
 }
+
+module CStemPlugins {
+    header "include/stem_plugins.h"
+    export *
+}

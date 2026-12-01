@@ -26,6 +26,10 @@ import SwiftUI
             guard let self, let window, $0.object as? NSWindow === window, item != nil else { return }
             hide()
         }.store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: NSWindow.willCloseNotification).sink { [weak self] in
+            guard let self, let window, $0.object as? NSWindow === window else { return }
+            self.mixer.closeInstrumentEditor()
+        }.store(in: &subscriptions)
     }
 
     /// Takes over the minimize button, which ⌘M also uses.

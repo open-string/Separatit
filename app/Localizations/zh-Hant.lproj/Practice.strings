@@ -1,4 +1,4 @@
-"practice" = "練習";
+"practice" = "Jam";
 "chooseOutput" = "選擇輸出裝置";
 "addVirtual" = "新增單聲道虛擬輸出…";
 "virtual.installing" = "請在安裝程式中完成虛擬音訊驅動程式安裝。";
@@ -8,10 +8,18 @@
 "noInput" = "無樂器輸入";
 "audioInputs" = "音訊輸入";
 "channel" = "聲道 %d";
-"midiPiano" = "MIDI 預設使用內建鋼琴音色。";
 "monitoring" = "樂器監聽中 · 等待伴奏";
 "inputLost" = "樂器輸入已中斷連線。";
 "inputPermission" = "在系統設定中允許麥克風存取";
 "loopback" = "請選擇不同的輸入和輸出，以避免迴路。";
 "midiFailed" = "無法啟動 MIDI 音源。";
 "virtualFailed" = "無法建立虛擬輸出。";
+"builtInPiano" = "內建鋼琴";
+"choosePlugin" = "選擇 MIDI 樂器";
+"editPlugin" = "編輯外掛";
+"scanPlugins" = "重新掃描外掛";
+"scanningPlugins" = "正在掃描樂器…";
+"pluginLoadFailed" = "無法載入外掛，已使用內建鋼琴。";
+"pluginNoEditor" = "此外掛沒有編輯視窗。";
+"findPlugin" = "搜尋樂器";
+"noPluginsFound" = "沒有符合的樂器";

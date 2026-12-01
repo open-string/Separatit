@@ -1,4 +1,4 @@
-"practice" = "Üben";
+"practice" = "Jam";
 "chooseOutput" = "Ausgabegerät wählen";
 "addVirtual" = "Virtuellen Monoausgang hinzufügen…";
 "virtual.installing" = "Schließe die Installation des virtuellen Audiotreibers im Installationsprogramm ab.";
@@ -8,10 +8,18 @@
 "noInput" = "Kein Instrumenteneingang";
 "audioInputs" = "Audioeingänge";
 "channel" = "Kanal %d";
-"midiPiano" = "MIDI nutzt standardmäßig das integrierte Klavier.";
 "monitoring" = "Instrument wird abgehört · Warte auf Begleitung";
 "inputLost" = "Der Instrumenteneingang wurde getrennt.";
 "inputPermission" = "Mikrofonzugriff in den Systemeinstellungen erlauben";
 "loopback" = "Wähle verschiedene Ein- und Ausgänge, um eine Schleife zu vermeiden.";
 "midiFailed" = "Das MIDI-Instrument konnte nicht geöffnet werden.";
 "virtualFailed" = "Der virtuelle Ausgang konnte nicht erstellt werden.";
+"builtInPiano" = "Integriertes Klavier";
+"choosePlugin" = "MIDI-Instrument auswählen";
+"editPlugin" = "Plug-in bearbeiten";
+"scanPlugins" = "Plug-ins erneut suchen";
+"scanningPlugins" = "Instrumente werden gesucht…";
+"pluginLoadFailed" = "Plug-in konnte nicht geladen werden. Das integrierte Klavier wird verwendet.";
+"pluginNoEditor" = "Dieses Plug-in hat kein Bearbeitungsfenster.";
+"findPlugin" = "Instrument suchen";
+"noPluginsFound" = "Keine passenden Instrumente";

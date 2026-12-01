@@ -37,6 +37,15 @@ plutil -lint -s "$sources"/Localizations/*.lproj/InfoPlist.strings
 cp -R "$sources"/Localizations/*.lproj "$bundle/Resources/"
 cp LICENSE "$bundle/Resources/Sonicanvas-LICENSE.txt"
 cp engine/ggml_custom/LICENSE "$bundle/Resources/ggml-LICENSE.txt"
+cp engine/plugins/vendor/vst3/LICENSE.txt "$bundle/Resources/VST3-LICENSE.txt"
+
+mkdir -p "$bundle/Helpers"
+plugin_flags=(-std=c++17 -arch arm64 -mmacosx-version-min=15.0 -O2 -fobjc-arc -I engine/include)
+clang++ "${plugin_flags[@]}" -I engine/plugins/vendor/vst3 -c engine/plugins/host.mm -o "$staging/plugin-host.o"
+clang++ "${plugin_flags[@]}" engine/plugins/probe.mm "$staging/plugin-host.o" -framework AppKit -framework AudioToolbox \
+    -o "$bundle/Helpers/StemMixerPluginProbe"
+codesign --force --sign "${STEM_MIXER_SIGN_IDENTITY:--}" --entitlements "$sources/PluginProbe.entitlements" \
+    "$bundle/Helpers/StemMixerPluginProbe"
 
 driverRoot="$staging/driver-root"
 driver="$driverRoot/Library/Audio/Plug-Ins/HAL/SonicanvasVirtualAudio.driver"
@@ -54,12 +63,13 @@ pkgbuild --root "$driverRoot" --scripts "$staging/driver-scripts" --install-loca
 
 
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
-    "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/StemRender.swift" \
+    "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/StemRender.swift" \
+    "$staging/plugin-host.o" \
     "$engine/libsrf_stream.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
     "$engine/ggml/src/ggml-blas/libggml-blas.a" "$engine/ggml/src/libggml-cpu.a" \
     "$engine/ggml/src/ggml-metal/libggml-metal.a" \
-    -framework Metal -framework CoreGraphics -framework Accelerate -lc++ -o "$bundle/MacOS/StemMixer"
+    -framework Metal -framework CoreGraphics -framework Accelerate -framework CoreAudioKit -lc++ -o "$bundle/MacOS/StemMixer"
 
 iconset="$staging/StemMixer.iconset"
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 \

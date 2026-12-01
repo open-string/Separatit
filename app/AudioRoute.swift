@@ -133,7 +133,8 @@ final class AudioRoute {
     private let callbacks = Atomic<UInt64>(0)
     private var tapChannel: Int?
     private var instrumentChannel: Int?
-    private var midiMonitor: MIDIPracticeMonitor?
+    private(set) var midiMonitor: MIDIPracticeMonitor?
+    private(set) var instrumentLoadFailed = false
     private var leftChannel = 0
     private var rightChannel: Int?
 
@@ -216,8 +217,13 @@ final class AudioRoute {
             try validateFormat(outputScope)
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
-            if case .midi(let endpoint) = request.practice {
-                midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint.endpoint, rate: rate)
+            if case .midi(let endpoint, let instrument) = request.practice {
+                do {
+                    midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint.endpoint, rate: rate, instrument: instrument)
+                } catch where instrument.isPlugin {
+                    midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint.endpoint, rate: rate)
+                    instrumentLoadFailed = true
+                }
             }
             if description != nil {
                 renderer = try StemRender(rate: Int(rate.rounded()), controls: controls, meters: meters)

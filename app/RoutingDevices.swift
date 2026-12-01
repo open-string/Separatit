@@ -60,7 +60,7 @@ enum PracticeSelection: Hashable {
 
 enum PracticeInput: Equatable {
     case audio(AudioEndpoint, Int)
-    case midi(MIDIEndpoint)
+    case midi(MIDIEndpoint, MIDIInstrument)
 }
 
 enum VirtualOutput {
