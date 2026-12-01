@@ -32,5 +32,11 @@ Use `-Architecture arm64` with the Visual Studio ARM64 C++ tools for a native AR
 
 Mac-hosted cross-builds can validate compilation and packaging for both architectures. On Windows, use a real output endpoint and an installed silent endpoint to verify per-app capture, volume/mutes, bypass, Jam monitoring and WAV save. Balanced on Windows uses a CPU backend, so the Mac Metal performance does not carry over. Check for dropouts under representative load before relying on this build for live audio.
 
+The Windows smoke harness builds and opens the actual WPF mixer, validates the mono and stereo WAV paths, and reports offline inference and real-time underruns separately. It exercises process capture with a known tone if the runner exposes an active playback endpoint. A headless runner with no endpoint reports that test as unavailable.
+
+Sonicanvas used a VB-CABLE path for its consumer preview and split the pre-release WaveRT driver into a separate repository. The hosted CI results cover application and driver builds, while installation and loopback on a real Windows audio endpoint have separate acceptance criteria.
+
 - [Microsoft’s application loopback sample](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/)
 - [Microsoft’s virtual audio driver sample](https://learn.microsoft.com/en-us/samples/microsoft/windows-driver-samples/sysvad-virtual-audio-device-driver-sample/)
+- [Sonicanvas Preview 8 routing and validation](https://github.com/open-string/Sonicanvas/blob/codex/windows-preview-5/docs/windows-preview-8-validation.zh.md)
+- [Sonicanvas WaveRT driver repository](https://github.com/open-string/sonicanvas-windows-driver)

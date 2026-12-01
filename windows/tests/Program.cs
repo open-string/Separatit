@@ -1,0 +1,217 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
+
+namespace Seperatit;
+
+internal static class Program
+{
+    private const string Library = "seperatit_native.dll";
+    private const int Step = 3840;
+    private const int Rate = AudioMixer.Rate;
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        if (args is ["--tone"]) return PlayTone();
+        if (args.Length != 2) return 2;
+        Directory.CreateDirectory(args[1]);
+        var report = new Dictionary<string, object>
+        {
+            ["os"] = RuntimeInformation.OSDescription,
+            ["architecture"] = RuntimeInformation.ProcessArchitecture.ToString(),
+            ["logicalCpus"] = Environment.ProcessorCount
+        };
+        int exit = 0;
+        void Stage(string name, Func<object> verify)
+        {
+            try { report[name] = verify(); }
+            catch (Exception error)
+            {
+                report[name] = new { status = "failed", error = error.ToString() };
+                exit = 1;
+            }
+            Console.WriteLine($"{name}: {JsonSerializer.Serialize(report[name])}");
+        }
+
+        Stage("wav", VerifyWave);
+        Stage("balanced", () => VerifyBalanced(args[0]));
+        Stage("endpoints", VerifyLoopback);
+        Stage("window", () => VerifyWindow(args[1]));
+        File.WriteAllText(Path.Combine(args[1], "windows-smoke.json"),
+            JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+        return exit;
+    }
+
+    private static object VerifyWave()
+    {
+        foreach (bool mono in new[] { false, true })
+        {
+            var recording = new Recording(mono);
+            try
+            {
+                var output = new float[AudioMixer.FramesPerBlock * 2];
+                for (int i = 0; i < output.Length; ++i) output[i] = i % 2 == 0 ? .6f : .2f;
+                recording.Write(output, false, [1, 0, 1, 1]);
+                Check(recording.FileName.EndsWith("No Bass.wav"), "The muted stem is missing from the filename.");
+                recording.Write(output, true, [1, 0, 1, 1]);
+                Check(recording.FileName.EndsWith("Full Mix.wav"), "A raw portion must clear the omitted stems.");
+                recording.Close();
+                using var wave = new WaveFileReader(recording.Path);
+                Check(wave.WaveFormat.SampleRate == Rate && wave.WaveFormat.Channels == (mono ? 1 : 2),
+                    "The WAV channel layout does not match the take.");
+                Check(wave.SampleCount == AudioMixer.FramesPerBlock * 2, "The recording lost samples.");
+                var sample = wave.ReadNextSampleFrame();
+                Check(Math.Abs(sample[0] - (mono ? .4f : .6f)) < .0001f, "The WAV mix level is incorrect.");
+            }
+            finally { recording.Discard(); }
+        }
+        return new { status = "passed", stereo = true, mono = true };
+    }
+
+    private static object VerifyBalanced(string path)
+    {
+        IntPtr engine = NativeAudio.OpenSeparator(path);
+        try
+        {
+            var left = new float[Step];
+            var right = new float[Step];
+            var output = new float[Step * 8];
+            int latencyFrames = NativeAudio.sep_split_delay(engine);
+            Check(latencyFrames is > 14000 and < 20000, "The expected Balanced latency is outside tolerance.");
+            var energy = new double[4];
+            for (int block = 0; block < 20; ++block)
+            {
+                FillTone(left, right, block * Step);
+                Check(NativeAudio.sep_split_process(engine, left, right, Step, output) == 0, "The Balanced engine returned an error.");
+                Check(SpinWait.SpinUntil(() => sep_split_steps(engine) > block, TimeSpan.FromSeconds(12)),
+                    "The inference worker did not complete its step.");
+                for (int i = 0; i < output.Length; ++i)
+                {
+                    Check(float.IsFinite(output[i]), "The model generated a non-finite sample.");
+                    energy[i / (Step * 2)] += Math.Abs(output[i]);
+                }
+            }
+            Check(energy.Sum() > .01, "The engine did not produce any separated audio.");
+            double pacedP95 = sep_split_p95_ms(engine);
+            long pacedStarved = NativeAudio.sep_split_starved(engine);
+            Check(sep_split_reset(engine) == 0, "Could not reset engine before the real-time trial.");
+            var clock = Stopwatch.StartNew();
+            long realTimeStarved = 0;
+            for (int block = 0; block < 60; ++block)
+            {
+                FillTone(left, right, block * Step);
+                Check(NativeAudio.sep_split_process(engine, left, right, Step, output) == 0, "Inference failed during the real-time trial.");
+                var deadline = TimeSpan.FromSeconds((block + 1) * (double)Step / Rate);
+                if (deadline > clock.Elapsed) Thread.Sleep(deadline - clock.Elapsed);
+                realTimeStarved = NativeAudio.sep_split_starved(engine);
+            }
+            long expectedFrames = 60 * Step - latencyFrames;
+            return new
+            {
+                status = "passed", latencyFrames, offlineP95Ms = Math.Round(pacedP95, 2), offlineStarvedFrames = pacedStarved,
+                perStemSignal = energy, realTimeStarvedFrames = realTimeStarved,
+                realTimeStarvedFraction = Math.Round((double)realTimeStarved / expectedFrames, 4),
+                realTimeP95Ms = Math.Round(sep_split_p95_ms(engine), 2),
+                stepBudgetMs = 1000d * Step / Rate
+            };
+        }
+        finally { NativeAudio.sep_split_close(engine); }
+    }
+
+    private static void FillTone(float[] left, float[] right, int start)
+    {
+        for (int i = 0; i < left.Length; ++i)
+        {
+            double time = (start + i) / (double)Rate;
+            left[i] = (float)(.22 * Math.Sin(2 * Math.PI * 131 * time) + .10 * Math.Sin(2 * Math.PI * 440 * time));
+            right[i] = (float)(.18 * Math.Sin(2 * Math.PI * 131 * time) + .12 * Math.Sin(2 * Math.PI * 554 * time));
+        }
+    }
+
+    private static object VerifyLoopback()
+    {
+        using var enumerator = new MMDeviceEnumerator();
+        int outputs = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active).Count;
+        int inputs = enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active).Count;
+        if (outputs == 0) return new { status = "unavailable", outputs, inputs, reason = "No active render endpoint on this VM." };
+        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+        start.ArgumentList.Add("--tone");
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not launch the tone generator.");
+        var sample = new float[2048];
+        double squared = 0;
+        int reads = 0;
+        using var source = new ProcessAudio((uint)child.Id);
+        while (!child.HasExited && reads < 120)
+        {
+            source.Read(sample, 0, sample.Length);
+            squared += sample.Sum(value => (double)value * value);
+            reads++;
+            Thread.Sleep(28);
+        }
+        Check(child.WaitForExit(5000) && child.ExitCode == 0, "The tone process could not use the Windows output.");
+        double rms = reads == 0 ? 0 : Math.Sqrt(squared / (reads * sample.Length));
+        Check(rms > .01, "The process capture did not receive the audible tone.");
+        return new { status = "passed", outputs, inputs, knownToneRms = Math.Round(rms, 5) };
+    }
+
+    private static int PlayTone()
+    {
+        using var devices = new MMDeviceEnumerator();
+        using var endpoint = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        using var output = new WasapiOut(endpoint, AudioClientShareMode.Shared, true, 60);
+        var signal = new SignalGenerator(48000, 2) { Frequency = 440, Gain = .30 };
+        output.Init(new SampleToWaveProvider(signal));
+        output.Play();
+        Thread.Sleep(2500);
+        output.Stop();
+        return 0;
+    }
+
+    private static object VerifyWindow(string output)
+    {
+        _ = new Application();
+        var window = new MixerWindow();
+        try
+        {
+            window.Show();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            window.UpdateLayout();
+            Check(window.IsLoaded && window.Title == "Seperatit", "The native window did not load.");
+            var tracks = window.FindName("Tracks") as StackPanel;
+            Check(tracks?.Children.OfType<Grid>().Count(item => item.IsVisible) == 4, "Four stem rows must be visible at startup.");
+            Check(window.FindName("RecordButton") is Button && window.FindName("SeparateButton") is Button &&
+                  window.FindName("SourceButton") is Button && window.FindName("OutputButton") is Button &&
+                  window.FindName("JamButton") is Button, "One or more primary controls are missing.");
+            var image = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight),
+                96, 96, PixelFormats.Pbgra32);
+            image.Render(window);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(image));
+            using var file = File.Create(Path.Combine(output, "mixer-window.png"));
+            png.Save(file);
+            return new { status = "passed", size = new[] { image.PixelWidth, image.PixelHeight } };
+        }
+        finally { window.Close(); }
+    }
+
+    private static void Check(bool passed, string message)
+    {
+        if (!passed) throw new InvalidOperationException(message);
+    }
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern long sep_split_steps(IntPtr stream);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern double sep_split_p95_ms(IntPtr stream);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] private static extern int sep_split_reset(IntPtr stream);
+}

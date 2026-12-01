@@ -93,6 +93,12 @@ API int sep_split_delay(srf_stream* stream) { return srf_stream_delay_samples(st
 
 API long long sep_split_starved(srf_stream* stream) { return srf_stream_starved(stream); }
 
+API long long sep_split_steps(srf_stream* stream) { return srf_stream_steps(stream); }
+
+API double sep_split_p95_ms(srf_stream* stream) { return srf_stream_step_ms_p95(stream); }
+
+API int sep_split_reset(srf_stream* stream) { return srf_stream_reset(stream); }
+
 API int sep_split_process(srf_stream* stream, const float* left, const float* right, int frames, float* out) {
     return srf_stream_process(stream, left, right, frames, out);
 }
