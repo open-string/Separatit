@@ -24,6 +24,35 @@ final class MixControls: Sendable {
     }
 }
 
+/// Each stem's highest level since its meter last looked, after volume and mute.
+/// Recording is a single atomic operation per stem, so the audio callback never waits.
+final class MixMeters: Sendable {
+    private let vocals = Atomic<UInt32>(0)
+    private let bass = Atomic<UInt32>(0)
+    private let drums = Atomic<UInt32>(0)
+    private let other = Atomic<UInt32>(0)
+
+    func record(_ peaks: SIMD4<Float>) {
+        vocals.max(Self.bits(peaks[Stem.vocals.rawValue]), ordering: .relaxed)
+        bass.max(Self.bits(peaks[Stem.bass.rawValue]), ordering: .relaxed)
+        drums.max(Self.bits(peaks[Stem.drums.rawValue]), ordering: .relaxed)
+        other.max(Self.bits(peaks[Stem.other.rawValue]), ordering: .relaxed)
+    }
+
+    func takePeak(_ stem: Stem) -> Float {
+        let bits = switch stem {
+        case .vocals: vocals.exchange(0, ordering: .relaxed)
+        case .bass: bass.exchange(0, ordering: .relaxed)
+        case .drums: drums.exchange(0, ordering: .relaxed)
+        case .other: other.exchange(0, ordering: .relaxed)
+        }
+        return Float(bitPattern: bits)
+    }
+
+    /// Finite, non-negative floats sort in the same order as their bit patterns.
+    private static func bits(_ peak: Float) -> UInt32 { peak.isFinite ? peak.bitPattern : 0 }
+}
+
 private struct StereoRateConverter {
     let inputRate: Int
     let outputRate: Int
@@ -88,6 +117,7 @@ final class StemRender {
 
     private let engine: OpaquePointer
     private let controls: MixControls
+    private let meters: MixMeters
     private let left: UnsafeMutablePointer<Float>
     private let right: UnsafeMutablePointer<Float>
     private let stems: UnsafeMutablePointer<Float>
@@ -103,19 +133,20 @@ final class StemRender {
     let hasSignal = Atomic<Bool>(false)
     let latencyMilliseconds: Int
 
-    init(rate: Int, controls: MixControls) throws {
+    init(rate: Int, controls: MixControls, meters: MixMeters) throws {
         guard let weights = Bundle.main.url(forResource: "sprime_k13000ema_f16", withExtension: "gguf", subdirectory: "models") else {
-            throw RouteError("找不到分离模型，请重新安装 Stem Mixer。")
+            throw RouteError.missingModel
         }
         var error = [CChar](repeating: 0, count: 256)
         // Same S' balanced stream configuration as the Sonicanvas separator node.
         guard let engine = srf_stream_open(weights.path, 2, 1, 7, 50, 12, 62, 16, "metal", 0, &error, error.count) else {
             NSLog("Stem Mixer model: %@", String(cString: error))
-            throw RouteError("无法载入分离模型，请重新打开 Stem Mixer。")
+            throw RouteError.modelFailed
         }
 
         self.engine = engine
         self.controls = controls
+        self.meters = meters
         currentGain = controls.target
         ramp = 1 / (0.004 * Float(Self.modelRate))
         latencyMilliseconds = Int(srf_stream_delay_samples(engine)) * 1000 / Self.modelRate
@@ -151,6 +182,7 @@ final class StemRender {
         let target = controls.target
         let detectsSignal = !hasSignal.load(ordering: .relaxed)
         var sawSignal = false
+        var peaks = SIMD4<Float>.zero
         var offset = 0
 
         while offset < frames {
@@ -177,7 +209,10 @@ final class StemRender {
                         let stereo = SIMD2(stems[plane], stems[plane + modelFrames])
                         // Run before gain so muting does not leave a filter tail in the mix.
                         let track = stem == Stem.bass.rawValue ? bassLowPass.process(stereo) : stereo
-                        sample += track * currentGain[stem]
+                        let mixed = track * currentGain[stem]
+                        sample += mixed
+                        // Nested on purpose: max with three arguments is variadic and can allocate.
+                        peaks[stem] = max(peaks[stem], max(abs(mixed.x), abs(mixed.y)))
                     }
                     fromModel.push(sample) {
                         fifo[nextWrite] = $0
@@ -199,6 +234,7 @@ final class StemRender {
             }
             offset += count
         }
+        meters.record(peaks)
         if sawSignal { hasSignal.store(true, ordering: .relaxed) }
     }
 

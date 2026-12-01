@@ -57,24 +57,6 @@ enum Stem: Int, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    var name: String {
-        switch self {
-        case .vocals: "人声"
-        case .bass: "贝斯"
-        case .drums: "鼓"
-        case .other: "其他乐器"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .vocals: "mic"
-        case .bass: "guitars"
-        case .drums: "metronome"
-        case .other: "music.note"
-        }
-    }
-
     var shortcut: Character { Character(String(rawValue + 1)) }
 }
 
@@ -102,9 +84,13 @@ private final class RouteWorker: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.sonicanvas.stemmixer.audio", qos: .userInitiated)
     private let generation = Atomic<UInt64>(0)
     private let controls: MixControls
+    private let meters: MixMeters
     private var route: AudioRoute?
 
-    init(controls: MixControls) { self.controls = controls }
+    init(controls: MixControls, meters: MixMeters) {
+        self.controls = controls
+        self.meters = meters
+    }
 
     func change(to request: RouteRequest?, completion: @escaping @MainActor (Result<Int, Error>) -> Void) {
         let revision = generation.wrappingAdd(1, ordering: .relaxed).newValue
@@ -113,7 +99,7 @@ private final class RouteWorker: @unchecked Sendable {
             self.route = nil
             guard let request else { return }
             let result = Result {
-                let route = try AudioRoute(request: request, controls: self.controls)
+                let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters)
                 guard self.generation.load(ordering: .relaxed) == revision else { return 0 }
                 self.route = route
                 return route.latency
@@ -148,7 +134,8 @@ private final class RouteWorker: @unchecked Sendable {
 
 @MainActor final class MixerModel: ObservableObject {
     @Published private(set) var phase: MixerPhase = .idle
-    @Published private(set) var sourceName = "系统音频"
+    /// The chosen app's name, or nil for all system audio.
+    @Published private(set) var sourceName: String?
     @Published private(set) var sourceID: pid_t?
     @Published private(set) var apps: [AudioApplication] = []
     @Published private(set) var output: SystemOutput?
@@ -156,7 +143,8 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var enabled = false
 
     private let controls = MixControls()
-    private lazy var worker = RouteWorker(controls: controls)
+    private let meters = MixMeters()
+    private lazy var worker = RouteWorker(controls: controls, meters: meters)
     private var shuttingDown = false
     private var activeRequest: RouteRequest?
     private var lastCallbacks: UInt64 = 0
@@ -167,7 +155,7 @@ private final class RouteWorker: @unchecked Sendable {
     func select(_ app: AudioApplication?) {
         guard sourceID != app?.id else { return }
         sourceID = app?.id
-        sourceName = app?.name ?? "系统音频"
+        sourceName = app?.name
         start()
     }
 
@@ -201,6 +189,8 @@ private final class RouteWorker: @unchecked Sendable {
         levels[stem.rawValue].muted.toggle()
         publishGains()
     }
+
+    func takePeak(_ stem: Stem) -> Float { meters.takePeak(stem) }
 
     func resetMix() {
         levels = Array(repeating: StemLevel(), count: Stem.allCases.count)
@@ -240,13 +230,13 @@ private final class RouteWorker: @unchecked Sendable {
 
     private func reconcile() {
         guard let output else {
-            fail(RouteError("找不到系统输出。请连接扬声器或耳机后重试。"))
+            fail(.noOutput)
             return
         }
         let source: CaptureSource
         if let sourceID {
             guard let app = apps.first(where: { $0.id == sourceID }) else {
-                fail(RouteError("音源已断开。请重新播放该应用，或选择其他音源。"))
+                fail(.sourceLost)
                 return
             }
             guard !app.processes.isEmpty else {
@@ -275,21 +265,21 @@ private final class RouteWorker: @unchecked Sendable {
                 self.lastHeartbeat = .now
                 self.phase = .waiting(latency)
             case .failure(let error):
-                self.fail(error as? RouteError ?? RouteError(error.localizedDescription))
+                self.fail(error as? RouteError ?? .interrupted)
             }
         }
     }
 
     private func updateProgress(_ progress: RouteProgress, latency: Int) {
         if progress.failed {
-            fail(RouteError("分离中断，请重新开始。"))
+            fail(.interrupted)
             return
         }
         if progress.callbacks != lastCallbacks {
             lastCallbacks = progress.callbacks
             lastHeartbeat = .now
         } else if lastHeartbeat.duration(to: .now) > .seconds(lastCallbacks == 0 ? 12 : 4) {
-            fail(RouteError("未收到系统音频。请检查录制权限和输出设备后重试。", suggestsPermission: lastCallbacks == 0))
+            fail(.noAudio(suggestsPermission: lastCallbacks == 0))
             return
         }
         if case .waiting = phase, progress.hasSignal { phase = .mixing(latency) }

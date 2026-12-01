@@ -32,25 +32,24 @@ bundle="$staging/Stem Mixer.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources/models"
 cp "$sources/Info.plist" "$bundle/Info.plist"
 cp "$model" "$bundle/Resources/models/"
+# These translate the permission prompt, and tell macOS which languages its own menus can use.
+plutil -lint -s "$sources"/Localizations/*.lproj/InfoPlist.strings
+cp -R "$sources"/Localizations/*.lproj "$bundle/Resources/"
 cp LICENSE "$bundle/Resources/Sonicanvas-LICENSE.txt"
 cp engine/ggml_custom/LICENSE "$bundle/Resources/ggml-LICENSE.txt"
 
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
-    "$sources/StemMixerApp.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/StemRender.swift" \
+    "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/StemRender.swift" \
     "$engine/libsrf_stream.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
     "$engine/ggml/src/ggml-blas/libggml-blas.a" "$engine/ggml/src/libggml-cpu.a" \
     "$engine/ggml/src/ggml-metal/libggml-metal.a" \
     -framework Metal -framework CoreGraphics -framework Accelerate -lc++ -o "$bundle/MacOS/StemMixer"
 
-swift "$sources/MakeIcon.swift" "$staging/icon.png"
 iconset="$staging/StemMixer.iconset"
-mkdir -p "$iconset"
-for size in 16 32 128 256 512; do
-    sips -z "$size" "$size" "$staging/icon.png" --out "$iconset/icon_${size}x${size}.png" >/dev/null
-    double=$((size * 2))
-    sips -z "$double" "$double" "$staging/icon.png" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
-done
+swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
+    "$sources/MakeIcon.swift" "$sources/Theme.swift" -o "$staging/make-icon"
+"$staging/make-icon" "$iconset"
 iconutil -c icns "$iconset" -o "$bundle/Resources/StemMixer.icns"
 
 app="$staging/Stem Mixer.app"

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>zh_CN</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>Stem Mixer</string>
 	<key>CFBundleExecutable</key>
@@ -27,7 +27,7 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Stem Mixer 需要读取所选音源，在本机分离人声、贝斯、鼓和其他乐器，再将混音送回系统输出。</string>
+	<string>Stem Mixer listens to the source you choose, separates vocals, bass, drums and other instruments on this Mac, and sends the mix to your system output.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

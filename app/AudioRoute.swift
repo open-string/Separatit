@@ -2,13 +2,30 @@ import CoreAudio
 import Foundation
 import Synchronization
 
-struct RouteError: LocalizedError {
-    let errorDescription: String?
-    let suggestsPermission: Bool
+/// What went wrong, without wording. `Strings` describes it in the language on screen.
+enum RouteError: Error {
+    enum Step: String {
+        case createCapture, connectOutput, connectCapture, prepareProcessing, startProcessing
+    }
 
-    init(_ message: String, suggestsPermission: Bool = false) {
-        errorDescription = message
-        self.suggestsPermission = suggestsPermission
+    case noOutput
+    case sourceLost
+    case interrupted
+    case noAudio(suggestsPermission: Bool)
+    case noFeedbackGuard
+    case noChannels
+    case unsupportedRate
+    case unsupportedFormat
+    case missingModel
+    case modelFailed
+    case coreAudio(Step, suggestsPermission: Bool)
+
+    var suggestsPermission: Bool {
+        switch self {
+        case .noChannels: true
+        case .noAudio(let suggests), .coreAudio(_, let suggests): suggests
+        default: false
+        }
     }
 }
 
@@ -97,7 +114,7 @@ enum HAL {
 struct SystemOutput: Equatable {
     let id: AudioDeviceID
     let uid: String
-    let name: String
+    let name: String?
     let rate: Int
 
     static func current() -> SystemOutput? {
@@ -106,7 +123,7 @@ struct SystemOutput: Equatable {
               let uid = HAL.string(id, kAudioDevicePropertyDeviceUID),
               let rate = HAL.read(id, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)),
               (8_000...384_000).contains(rate) else { return nil }
-        return SystemOutput(id: id, uid: uid, name: HAL.string(id, kAudioObjectPropertyName) ?? "系统默认输出", rate: Int(rate.rounded()))
+        return SystemOutput(id: id, uid: uid, name: HAL.string(id, kAudioObjectPropertyName), rate: Int(rate.rounded()))
     }
 }
 
@@ -130,14 +147,14 @@ final class AudioRoute {
     private var leftChannel = 0
     private var rightChannel: Int?
 
-    init(request: RouteRequest, controls: MixControls) throws {
+    init(request: RouteRequest, controls: MixControls, meters: MixMeters) throws {
         let output = request.output
         let description: CATapDescription
         switch request.source {
         case .system:
             // Render in the same process excluded here, so system capture cannot feed back.
             guard let ownProcess = HAL.processID(for: getpid()) else {
-                throw RouteError("无法建立安全的系统音频回路，请重试。")
+                throw RouteError.noFeedbackGuard
             }
             description = CATapDescription(stereoGlobalTapButExcludeProcesses: [ownProcess])
         case .application(let processes):
@@ -148,7 +165,7 @@ final class AudioRoute {
         description.muteBehavior = .mutedWhenTapped
 
         do {
-            try check(AudioHardwareCreateProcessTap(description, &tap), "建立音频捕获", permission: true)
+            try check(AudioHardwareCreateProcessTap(description, &tap), .createCapture, permission: true)
             let uid = HAL.string(tap, kAudioTapPropertyUID) ?? description.uuid.uuidString
             let properties: [String: Any] = [
                 kAudioAggregateDeviceNameKey: "Stem Mixer",
@@ -157,11 +174,11 @@ final class AudioRoute {
                 kAudioAggregateDeviceIsStackedKey: false,
                 kAudioAggregateDeviceTapAutoStartKey: true,
             ]
-            try check(AudioHardwareCreateAggregateDevice(properties as CFDictionary, &aggregate), "连接系统输出")
+            try check(AudioHardwareCreateAggregateDevice(properties as CFDictionary, &aggregate), .connectOutput)
             // The physical output is the clock for both halves of this private aggregate.
             // Setting the subdevice list after creation follows the existing Sonicanvas tap path.
-            try check(HAL.setList([output.uid], on: aggregate, kAudioAggregateDevicePropertyFullSubDeviceList), "连接系统输出")
-            try check(HAL.setList([uid], on: aggregate, kAudioAggregateDevicePropertyTapList), "连接音频捕获", permission: true)
+            try check(HAL.setList([output.uid], on: aggregate, kAudioAggregateDevicePropertyFullSubDeviceList), .connectOutput)
+            try check(HAL.setList([uid], on: aggregate, kAudioAggregateDevicePropertyTapList), .connectCapture, permission: true)
 
             let inputScope = kAudioObjectPropertyScopeInput
             let outputScope = kAudioObjectPropertyScopeOutput
@@ -174,7 +191,7 @@ final class AudioRoute {
                 Thread.sleep(forTimeInterval: 0.025)
             }
             guard outputCount > 0, HAL.channelCount(aggregate, scope: inputScope) >= tapChannel + 2 else {
-                throw RouteError("没有收到音频通道。请检查系统音频录制权限及当前输出设备。", suggestsPermission: true)
+                throw RouteError.noChannels
             }
             let stereo = HAL.stereoChannels(output.id)
             leftChannel = stereo.0 < outputCount ? stereo.0 : 0
@@ -184,17 +201,17 @@ final class AudioRoute {
             try validateFormat(outputScope)
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else {
-                throw RouteError("当前输出设备的采样率不可用。")
+                throw RouteError.unsupportedRate
             }
-            renderer = try StemRender(rate: Int(rate.rounded()), controls: controls)
+            renderer = try StemRender(rate: Int(rate.rounded()), controls: controls, meters: meters)
 
             let callback: AudioDeviceIOProc = { _, _, input, _, output, _, context in
                 guard let context else { return noErr }
                 Unmanaged<AudioRoute>.fromOpaque(context).takeUnretainedValue().render(input, output)
                 return noErr
             }
-            try check(AudioDeviceCreateIOProcID(aggregate, callback, Unmanaged.passUnretained(self).toOpaque(), &proc), "准备音频处理")
-            try check(AudioDeviceStart(aggregate, proc), "启动音频处理", permission: true)
+            try check(AudioDeviceCreateIOProcID(aggregate, callback, Unmanaged.passUnretained(self).toOpaque(), &proc), .prepareProcessing)
+            try check(AudioDeviceStart(aggregate, proc), .startProcessing, permission: true)
         } catch {
             stop()
             throw error
@@ -232,7 +249,7 @@ final class AudioRoute {
                   format.mFormatID == kAudioFormatLinearPCM,
                   format.mBitsPerChannel == 32,
                   format.mFormatFlags & kAudioFormatFlagIsFloat != 0 else {
-                throw RouteError("当前系统输出的音频格式不可用。")
+                throw RouteError.unsupportedFormat
             }
         }
     }
@@ -254,10 +271,9 @@ final class AudioRoute {
         renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
     }
 
-    private func check(_ status: OSStatus, _ action: String, permission: Bool = false) throws {
+    private func check(_ status: OSStatus, _ step: RouteError.Step, permission: Bool = false) throws {
         guard status != noErr else { return }
-        NSLog("Stem Mixer Core Audio: %@ (%d)", action, status)
-        let next = permission ? "请允许系统音频录制后重试。" : "请检查当前输出设备后重试。"
-        throw RouteError("\(action)失败。\(next)", suggestsPermission: permission)
+        NSLog("Stem Mixer Core Audio: %@ (%d)", step.rawValue, status)
+        throw RouteError.coreAudio(step, suggestsPermission: permission)
     }
 }
