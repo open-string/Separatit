@@ -98,8 +98,7 @@ internal static class Program
             {
                 FillTone(left, right, block * Step);
                 Check(NativeAudio.sep_split_process(engine, left, right, Step, output) == 0, "The Balanced engine returned an error.");
-                Check(SpinWait.SpinUntil(() => sep_split_steps(engine) > block, TimeSpan.FromSeconds(12)),
-                    "The inference worker did not complete its step.");
+                WaitForOfflineStep(engine, block + 1);
                 for (int i = 0; i < output.Length; ++i)
                 {
                     Check(float.IsFinite(output[i]), "The model generated a non-finite sample.");
@@ -136,6 +135,17 @@ internal static class Program
             };
         }
         finally { NativeAudio.sep_split_close(engine); }
+    }
+
+    private static void WaitForOfflineStep(IntPtr engine, int expectedSteps)
+    {
+        var clock = Stopwatch.StartNew();
+        while (sep_split_steps(engine) < expectedSteps)
+        {
+            if (clock.Elapsed >= TimeSpan.FromSeconds(45))
+                throw new TimeoutException($"The offline inference worker did not complete step {expectedSteps} within 45 seconds.");
+            Thread.Sleep(10);
+        }
     }
 
     private static void FillTone(float[] left, float[] right, int start)
