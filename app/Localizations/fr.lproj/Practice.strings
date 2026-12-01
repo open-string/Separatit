@@ -8,7 +8,6 @@
 "noInput" = "Aucune entrée d’instrument";
 "audioInputs" = "Entrées audio";
 "channel" = "Canal %d";
-"monitoring" = "Écoute de l’instrument · Accompagnement en attente";
 "inputLost" = "L’entrée d’instrument a été déconnectée.";
 "inputPermission" = "Autoriser le microphone dans Réglages Système";
 "loopback" = "Choisissez une entrée et une sortie distinctes pour éviter une boucle.";
@@ -40,4 +39,3 @@
 "typingSustain" = "Sustain";
 "typingControls" = "Z/X Octave · C/V Vél. · 1/2 Bend · 3–8 Mod.";
 "jamTrack" = "Piste Jam";
-"recordingStatus" = "Enregistrement en cours";

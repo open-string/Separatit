@@ -173,7 +173,7 @@ extension Strings {
     static let english = Strings(
         systemAudio: "System Audio",
         noApps: "Apps you open will appear here",
-        source: "Audio source",
+        source: "Source",
         chooseSource: "Choose an audio source",
         start: "Start Separating",
         startHelp: "Separate the selected source",

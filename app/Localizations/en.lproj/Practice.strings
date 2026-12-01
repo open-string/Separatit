@@ -8,7 +8,6 @@
 "noInput" = "No Instrument Input";
 "audioInputs" = "Audio Inputs";
 "channel" = "Channel %d";
-"monitoring" = "Monitoring instrument · Waiting for backing audio";
 "inputLost" = "Instrument input disconnected.";
 "inputPermission" = "Allow microphone access in System Settings";
 "loopback" = "Choose a different input and output to avoid a loop.";
@@ -40,4 +39,3 @@
 "typingSustain" = "Sustain";
 "typingControls" = "Z/X Octave · C/V Velocity · 1/2 Bend · 3–8 Mod";
 "jamTrack" = "Jam Track";
-"recordingStatus" = "Recording";

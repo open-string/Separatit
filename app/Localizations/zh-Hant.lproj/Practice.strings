@@ -8,7 +8,6 @@
 "noInput" = "無樂器輸入";
 "audioInputs" = "音訊輸入";
 "channel" = "聲道 %d";
-"monitoring" = "樂器監聽中 · 等待伴奏";
 "inputLost" = "樂器輸入已中斷連線。";
 "inputPermission" = "在系統設定中允許麥克風存取";
 "loopback" = "請選擇不同的輸入和輸出，以避免迴路。";
@@ -40,4 +39,3 @@
 "typingSustain" = "延音";
 "typingControls" = "Z/X 八度 · C/V 力度 · 1/2 彎音 · 3–8 調變";
 "jamTrack" = "Jam 軌道";
-"recordingStatus" = "正在錄音";

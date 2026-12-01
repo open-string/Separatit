@@ -43,9 +43,11 @@ struct MixerView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
-                sourceMenu
-                    .marginArrow(.input)
-                status
+                HStack(spacing: 9) {
+                    sourceMenu.marginArrow()
+                    separationIndicator
+                }
+                sourceDetails
             }
             Spacer(minLength: 16)
             Button(action: model.resetMix) { Image(systemName: "arrow.counterclockwise") }
@@ -124,21 +126,23 @@ struct MixerView: View {
         }
     }
 
-    private var status: some View {
+    private var sourceDetails: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(statusText)
-                .fixedSize(horizontal: false, vertical: true)
-                .help(statusHelp)
-                .accessibilityLabel(strings.status(statusText))
-            if case .failed(let error) = model.phase, error.suggestsPermission {
-                Button(strings.openPermissions) {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture") {
-                        NSWorkspace.shared.open(url)
+            Text(strings.source)
+                .accessibilityHidden(true)
+            if case .failed(let error) = model.phase {
+                Text(strings.message(error))
+                    .fixedSize(horizontal: false, vertical: true)
+                if error.suggestsPermission {
+                    Button(strings.openPermissions) {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture") {
+                            NSWorkspace.shared.open(url)
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .underline()
+                    .foregroundStyle(Color(Palette.ink))
                 }
-                .buttonStyle(.plain)
-                .underline()
-                .foregroundStyle(Color(Palette.ink))
             }
             if model.recordingIssue != nil || model.recordingState == .unsaved {
                 recordingNotice
@@ -148,23 +152,30 @@ struct MixerView: View {
         .foregroundStyle(Color(Palette.secondary))
     }
 
-    private var statusText: String {
-        if !model.enabled && model.recordingState == .recording {
-            return language.practiceText("recordingStatus")
+    private var separationIndicator: some View {
+        let active = model.enabled
+        let status = strings.status(separationStatus)
+        let help = switch model.phase {
+        case .mixing(let latency) where active: "\(status) · \(strings.latency(latency))"
+        default: status
         }
+        return Circle()
+            .fill(active ? Color(nsColor: .systemGreen) : .clear)
+            .overlay { Circle().strokeBorder(active ? .clear : Color(Palette.secondary), lineWidth: 1) }
+            .frame(width: 7, height: 7)
+            .help(help)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(status)
+    }
+
+    private var separationStatus: String {
+        guard model.enabled else { return strings.stopped }
         return switch model.phase {
-        case .idle: strings.stopped
-        case .starting: strings.connecting
-        case .waitingForApplication, .waiting:
-            model.monitoringInstrument ? language.practiceText("monitoring") : strings.waiting
+        case .idle, .starting: strings.connecting
+        case .waitingForApplication, .waiting: strings.waiting
         case .mixing: strings.separating
         case .failed(let error): strings.message(error)
         }
-    }
-
-    private var statusHelp: String {
-        if case .mixing(let latency) = model.phase { return strings.latency(latency) }
-        return ""
     }
 
     private func stemRow(_ stem: Stem) -> some View {
@@ -218,8 +229,7 @@ struct MixerView: View {
 
     private var footer: some View {
         HStack(spacing: 0) {
-            outputMenu
-                .marginArrow(.output)
+            outputMenu.marginArrow()
             Spacer(minLength: 16)
             Toggle(language.practiceText("practice"), isOn: Binding(
                 get: { model.practiceEnabled }, set: model.setPractice
@@ -294,8 +304,7 @@ struct MixerView: View {
     private var practiceControls: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 2) {
-                inputMenu
-                    .marginArrow(.input)
+                inputMenu.marginArrow()
                 if model.practiceSelection == .keyboard {
                     Button(action: model.openMusicalTyping) { Image(systemName: "keyboard.badge.eye") }
                         .buttonStyle(IconButtonStyle())
@@ -542,16 +551,15 @@ private struct RouteLabel: View {
     }
 }
 
-private enum Direction: String {
-    case input = "arrow.down.left"
-    case output = "arrow.up.right"
+private enum Direction {
+    case input, output
 }
 
 private extension View {
-    /// Hangs an arrow in the margin to show which way the sound goes, so the names stay in line with the stems.
-    func marginArrow(_ direction: Direction) -> some View {
+    /// Keep the routing markers in the margin so the names stay aligned with the stems.
+    func marginArrow() -> some View {
         overlay(alignment: .leading) {
-            Image(systemName: direction.rawValue)
+            Image(systemName: "arrow.right")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Color(Palette.secondary))
                 .frame(width: 16)

@@ -8,7 +8,6 @@
 "noInput" = "无乐器输入";
 "audioInputs" = "音频输入";
 "channel" = "通道 %d";
-"monitoring" = "乐器监听中 · 等待伴奏";
 "inputLost" = "乐器输入已断开。";
 "inputPermission" = "在系统设置中允许麦克风访问";
 "loopback" = "请选择不同的输入和输出，以避免回路。";
@@ -40,4 +39,3 @@
 "typingSustain" = "延音";
 "typingControls" = "Z/X 八度 · C/V 力度 · 1/2 弯音 · 3–8 调制";
 "jamTrack" = "Jam 轨道";
-"recordingStatus" = "正在录音";

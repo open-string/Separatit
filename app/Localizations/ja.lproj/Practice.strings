@@ -8,7 +8,6 @@
 "noInput" = "楽器入力なし";
 "audioInputs" = "オーディオ入力";
 "channel" = "チャンネル %d";
-"monitoring" = "楽器をモニター中 · 伴奏を待機中";
 "inputLost" = "楽器入力の接続が切れました。";
 "inputPermission" = "システム設定でマイクへのアクセスを許可";
 "loopback" = "ループを防ぐため、異なる入力と出力を選択してください。";
@@ -40,4 +39,3 @@
 "typingSustain" = "サスティン";
 "typingControls" = "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション";
 "jamTrack" = "Jam トラック";
-"recordingStatus" = "録音中";
