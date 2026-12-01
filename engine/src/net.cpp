@@ -189,8 +189,10 @@ struct Graph {
     ggml_context* ctx = nullptr;
     ggml_cgraph* gf = nullptr;
     ggml_gallocr* galloc = nullptr;
+    bool allocated = false;
     ggml_tensor* wdebug = nullptr;                   // debug: the pre TimeMix dense matrix
     ggml_tensor* heads = nullptr;                       // stem heads [512, L, B] in the graph layout (for est)
+    int head_start = 0;                              // first emitted frame in heads
     std::map<std::string, ggml_tensor*> out;            // captured tensors (reference names, reference layouts)
     long long last_use = 0;
     ~Graph() {
@@ -260,7 +262,7 @@ struct SubRoFormerNet::Impl {
     ggml_tensor* raw_ring = nullptr;                  // [128, C, B]
     ggml_tensor* pf_ring = nullptr;                   // [128, C, B]
     ggml_tensor* zeros3 = nullptr;                    // [128, 3, B]
-    ggml_tensor* feats_in = nullptr;                  // [128, 4*max_k, B]
+    ggml_tensor* feats_in = nullptr;                  // [128, 4*max_k, B], or [128, B, 4*max_k] for Balanced
     ggml_tensor* pos_in = nullptr;                    // I32 [R]  RoPE position of each recomputed token
     ggml_tensor* ids_in = nullptr;                    // I32 [R]  K/V ring slot of each recomputed token
     ggml_tensor* mask_in = nullptr;                   // F32 [Np] additive attention mask over the ring slots
@@ -273,9 +275,10 @@ struct SubRoFormerNet::Impl {
     // streaming state (engine.py: NeuralCore.reset)
     int base = 0, pf_tok1 = 0;
     long long frames_in = 0;                          // frames pushed since reset (host mirror of the raw ring rotates)
-    std::vector<float> raw_host;                      // [128, C, B] rotating mirror of the raw ring (features for est)
+    std::vector<float> raw_host;                      // rotating mirror for est: [channel][frame][band], or [frame][band][channel] for Balanced
     std::vector<float> pending;                       // frames added since the previous step, (frame, channel, band)
-    std::vector<float> feats_buf;                     // upload staging (channel | frame, band)
+    std::vector<float> feats_buf;                     // upload staging, same layout as feats_in
+    std::vector<float> heads_buf;                     // Balanced readback, emitted frames only
     std::vector<int64_t> last_slots, last_relq;
     std::vector<float> last_mask;                     // [N]
     // graphs
@@ -305,6 +308,7 @@ struct SubRoFormerNet::Impl {
     Graph* build_graph(const StepParams& sp);
     void compute(Graph* g);
     void rebase(int shift);
+    void set_balanced_features(const float* src, int frames);
     void set_inputs(const StepParams& sp);
 };
 
@@ -576,7 +580,8 @@ void SubRoFormerNet::Impl::init_data() {
     raw_ring = mk_d({kFD, C, Bn}, GGML_TYPE_F32);
     pf_ring = mk_d({kFD, C, Bn}, GGML_TYPE_F32);
     zeros3 = mk_d({kFD, 3, Bn}, GGML_TYPE_F32);
-    feats_in = mk_d({kFD, 4 * max_k, Bn}, GGML_TYPE_F32);
+    feats_in = cfg.optimize_balanced ? mk_d({kFD, Bn, 4 * max_k}, GGML_TYPE_F32)
+                                     : mk_d({kFD, 4 * max_k, Bn}, GGML_TYPE_F32);
     pos_in = mk_d({R}, GGML_TYPE_I32);
     ids_in = mk_d({R}, GGML_TYPE_I32);
     mask_in = mk_d({Np}, GGML_TYPE_F32);
@@ -649,12 +654,17 @@ Graph* SubRoFormerNet::Impl::get_graph(const StepParams& sp, long long& ns_build
 }
 
 void SubRoFormerNet::Impl::compute(Graph* g) {
-    if (!ggml_gallocr_alloc_graph(g->galloc, g->gf)) {
-        if (!ggml_gallocr_reserve(g->galloc, g->gf)) throw std::runtime_error("net: cannot reserve the graph memory");
-        if (!ggml_gallocr_alloc_graph(g->galloc, g->gf)) throw std::runtime_error("net: cannot allocate the graph");
+    // Each cached graph owns its allocator and keeps its tensor bindings until eviction.
+    if (!cfg.optimize_balanced || !g->allocated) {
+        if (!ggml_gallocr_alloc_graph(g->galloc, g->gf)) {
+            if (!ggml_gallocr_reserve(g->galloc, g->gf)) throw std::runtime_error("net: cannot reserve the graph memory");
+            if (!ggml_gallocr_alloc_graph(g->galloc, g->gf)) throw std::runtime_error("net: cannot allocate the graph");
+        }
+        g->allocated = true;
     }
     if (ggml_backend_graph_compute(backend, g->gf) != GGML_STATUS_SUCCESS) throw std::runtime_error("net: graph compute failed");
-    ggml_backend_synchronize(backend);
+    // ggml_backend_graph_compute already synchronizes before returning.
+    if (!cfg.optimize_balanced) ggml_backend_synchronize(backend);
 }
 
 Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
@@ -770,7 +780,9 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
 
     // ---------------------------------------------------------------- raw ring + pre block
     ggml_tensor* raw_old = b.vw3(raw_ring, kFD, nC - 4 * sp.k, Bn, f4(kFD), f4(nC * kFD), f4(4 * sp.k * kFD));
-    ggml_tensor* raw_new = b.vw3(feats_in, kFD, 4 * sp.k, Bn, f4(kFD), f4(4 * max_k * kFD), 0);
+    const size_t frame_stride = feats_in->nb[cfg.optimize_balanced ? 2 : 1];
+    const size_t band_stride = feats_in->nb[cfg.optimize_balanced ? 1 : 2];
+    ggml_tensor* raw_new = b.vw3(feats_in, kFD, 4 * sp.k, Bn, frame_stride, band_stride, 0);
     ggml_tensor* raw = ggml_cpy(ctx, ggml_concat(ctx, raw_old, raw_new, 1), raw_ring);                // view of the ring
     ggml_tensor* tm = time_mix(raw, sp.n_valid_pre, w.pre.mix, "pre");                                // [128, C, B]
     if (debug) {
@@ -868,11 +880,17 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         ggml_tensor* pf_old = b.vw3(pf_ring, kFD, nC - 4 * nU, Bn, f4(kFD), f4(nC * kFD), f4((4 * nU - 4) * kFD));
         ggml_tensor* pf = ggml_cpy(ctx, ggml_concat(ctx, pf_old, fused, 1), pf_ring);
         ggml_tensor* tmp = time_mix(pf, sp.n_valid_post, w.post.mix, "post");              // [128, C, B]
-        ggml_tensor* hp_bt = b.vw3(tmp, kFD, Bn, sp.L, f4(nC * kFD), f4(kFD), f4(sp.lo_i * kFD));     // window, (d | band, frame)
-        ggml_tensor* hpb = band_block(hp_bt, w.post.fb, kFD, kHS, sp.L, rt);              // [128, B, L]
+        // TimeMix still sees the complete window. The subsequent band block and stem
+        // projection are independent per frame, so only run them for emitted frames.
+        const bool trim_heads = cfg.optimize_balanced && !capture;
+        const int head_frames = trim_heads ? kFPS * sp.nE : sp.L;
+        const int first_frame = trim_heads ? sp.i_start : sp.lo_i;
+        g->head_start = sp.i_start - first_frame;
+        ggml_tensor* hp_bt = b.vw3(tmp, kFD, Bn, head_frames, f4(nC * kFD), f4(kFD), f4(first_frame * kFD));
+        ggml_tensor* hpb = band_block(hp_bt, w.post.fb, kFD, kHS, head_frames, rt);
         cap_dtf_bt("hp", hpb);                                                            // reference (d, frame, band)
         const size_t hes = ggml_type_size(hpb->type);
-        ggml_tensor* heads = b.add(b.r3(mm(w.heads.w, b.vw4(hpb, kFD, Bn, 1, sp.L, kFD * hes, 0, kFD * hes * (size_t)Bn, 0)), kStems * kFD, Bn, sp.L), w.heads.b);
+        ggml_tensor* heads = b.add(b.r3(mm(w.heads.w, b.vw4(hpb, kFD, Bn, 1, head_frames, kFD * hes, 0, kFD * hes * (size_t)Bn, 0)), kStems * kFD, Bn, head_frames), w.heads.b);
         g->heads = heads;                                                                 // [512, B, L], memory (frame, band, stem|ch)
         cap("heads", ggml_cont(ctx, ggml_permute(ctx, heads, 2, 0, 1, 3)));                  // (band | frame, stem|ch) = reference (stem, ch, frame, band)
         final = heads;
@@ -934,18 +952,40 @@ void SubRoFormerNet::Impl::rebase(int shift) {
     compute(rebase_graph.get());
 }
 
-void SubRoFormerNet::Impl::set_inputs(const StepParams& sp) {
-    const int k = sp.k;
-    // new frames (frame, channel, band) -> (channel | frame, band); only the newest 4k frames are consumed
-    const size_t nf = pending.size() / ((size_t)kFD * kBands);
-    for (size_t f = 0; f < (size_t)4 * k; ++f) {
-        const float* src = &pending[(nf - 4 * (size_t)k + f) * kFD * kBands];
-        for (int b = 0; b < kBands; ++b) {
-            float* dst = &feats_buf[(size_t)b * 4 * max_k * kFD + f * kFD];
-            for (int c = 0; c < kFD; ++c) dst[c] = src[(size_t)c * kBands + b];
+void SubRoFormerNet::Impl::set_balanced_features(const float* src, int frames) {
+    constexpr size_t frame_size = (size_t)kFD * kBands;
+    constexpr int tile = 16;  // cache tile for the channel/band transpose
+    static_assert(kFD % tile == 0 && kBands % tile == 0);
+    for (int f = 0; f < frames; ++f) {
+        const float* in = src + f * frame_size;
+        float* packed = feats_buf.data() + f * frame_size;
+        for (int b0 = 0; b0 < kBands; b0 += tile) for (int c0 = 0; c0 < kFD; c0 += tile) {
+            for (int b = b0; b < b0 + tile; ++b) for (int c = c0; c < c0 + tile; ++c) {
+                packed[b * kFD + c] = in[c * kBands + b];
+            }
         }
+        const size_t pos = (size_t)(frames_in - frames + f) % (size_t)C;
+        std::memcpy(raw_host.data() + pos * frame_size, packed, frame_size * sizeof(float));
     }
-    ggml_backend_tensor_set(feats_in, feats_buf.data(), 0, feats_buf.size() * 4);
+    ggml_backend_tensor_set(feats_in, feats_buf.data(), 0, frames * frame_size * sizeof(float));
+}
+
+void SubRoFormerNet::Impl::set_inputs(const StepParams& sp) {
+    const size_t frames = (size_t)kFPS * sp.k;
+    const size_t nf = pending.size() / ((size_t)kFD * kBands);
+    const float* src = pending.data() + (nf - frames) * kFD * kBands;
+    if (cfg.optimize_balanced) {
+        set_balanced_features(src, (int)frames);
+    } else {
+        for (size_t f = 0; f < frames; ++f) {
+            const float* frame = src + f * kFD * kBands;
+            for (int b = 0; b < kBands; ++b) {
+                float* dst = &feats_buf[(size_t)b * kFPS * max_k * kFD + f * kFD];
+                for (int c = 0; c < kFD; ++c) dst[c] = frame[(size_t)c * kBands + b];
+            }
+        }
+        ggml_backend_tensor_set(feats_in, feats_buf.data(), 0, feats_buf.size() * sizeof(float));
+    }
     std::vector<int32_t> pos(R), ids(R);
     std::vector<float> tm((size_t)D * R, 1.f), mask(Np);
     for (int t = 0; t < R; ++t) {
@@ -1012,12 +1052,14 @@ void SubRoFormerNet::add_features(const float* feats, int k) {
     // graph input of the next step: the newest frames the raw ring can hold
     I.pending.insert(I.pending.end(), feats, feats + nf * frame);
     if (I.pending.size() > (size_t)I.C * frame) I.pending.erase(I.pending.begin(), I.pending.end() - (size_t)I.C * frame);
-    // host mirror of the raw ring (rotating; absolute frame f lives at f mod C)
-    for (size_t f = 0; f < nf; ++f) {
-        const size_t pos = ((size_t)I.frames_in + f) % (size_t)I.C;
-        const float* src = feats + f * frame;
-        for (int c = 0; c < kFD; ++c) {                               // (frame, channel, band) -> [channel][frame][band]
-            std::memcpy(&I.raw_host[(size_t)c * kFD * I.C + pos * kFD], src + (size_t)c * kBands, (size_t)kBands * 4);
+    // Balanced populates its host mirror while packing the same frames for upload.
+    if (!I.cfg.optimize_balanced) {
+        for (size_t f = 0; f < nf; ++f) {
+            const size_t pos = ((size_t)I.frames_in + f) % (size_t)I.C;
+            const float* src = feats + f * frame;
+            for (int c = 0; c < kFD; ++c) {                           // (frame, channel, band) -> [channel][frame][band]
+                std::memcpy(&I.raw_host[(size_t)c * kFD * I.C + pos * kFD], src + (size_t)c * kBands, (size_t)kBands * 4);
+            }
         }
     }
     I.frames_in += (long long)nf;
@@ -1073,17 +1115,30 @@ int SubRoFormerNet::step(std::vector<std::complex<float>>& est) {
     // ---- masked spectra of the emitted frames: host complex product of the features and the stem masks
     //      est[s][ch][band][frame][bin] = complex(feats) * complex(mask),  channel = ch * 64 + bin * 2 + (re, im)
     if (sp.emit) {
-        std::vector<float> heads;
-        I.read(g->heads, heads);                                      // [512 = (stem, ch), B, L], memory (frame, band, stem|ch)
-        const int L = sp.L, nE = sp.nE, lh0 = sp.i_start - sp.lo_i;
+        const int n_frames = kFPS * sp.nE;
+        constexpr size_t head_frame_size = (size_t)kBands * kStems * kFD;
+        int lh0 = g->head_start;
+        std::vector<float> local_heads;
+        auto& heads = I.cfg.optimize_balanced ? I.heads_buf : local_heads;
+        if (I.cfg.optimize_balanced && g->heads->type == GGML_TYPE_F32) {
+            // The rest of the contiguous result is only postprocessing context.
+            heads.resize(n_frames * head_frame_size);
+            ggml_backend_tensor_get(g->heads, heads.data(), lh0 * head_frame_size * sizeof(float), heads.size() * sizeof(float));
+            lh0 = 0;
+        } else {
+            I.read(g->heads, heads);
+        }
+        const size_t feature_stride = I.cfg.optimize_balanced ? 1 : (size_t)kFD * I.C;
         for (int s = 0; s < kStems; ++s) for (int ch = 0; ch < 2; ++ch) for (int band = 0; band < kBands; ++band) {
-            for (int l = 0; l < kFPS * nE; ++l) {
+            for (int l = 0; l < n_frames; ++l) {
                 const float* mk = &heads[((size_t)(lh0 + l) * kBands + (size_t)band) * (kStems * kFD) + (size_t)(s * kFD + ch * 64)];
                 const size_t fpos = ((size_t)(kFPS * sp.e0 + l)) % (size_t)I.C;   // absolute frame 4*e0 + l
-                const float* ft = &I.raw_host[(size_t)(ch * 64) * kFD * I.C + fpos * kFD + (size_t)band];
+                const size_t feature_offset = I.cfg.optimize_balanced ? (fpos * kBands + band) * kFD + ch * 64
+                                                                       : (size_t)(ch * 64) * feature_stride + fpos * kFD + band;
+                const float* ft = &I.raw_host[feature_offset];
                 for (int fbin = 0; fbin < 32; ++fbin) {
                     const float mr = mk[2 * fbin], mi = mk[2 * fbin + 1];
-                    const float fr = ft[(size_t)(2 * fbin) * kFD * I.C], fi = ft[(size_t)(2 * fbin + 1) * kFD * I.C];
+                    const float fr = ft[(size_t)(2 * fbin) * feature_stride], fi = ft[(size_t)(2 * fbin + 1) * feature_stride];
                     est.emplace_back(fr * mr - fi * mi, fr * mi + fi * mr);
                 }
             }

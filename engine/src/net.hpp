@@ -14,6 +14,7 @@ struct StreamConfig {
     int R = 7;   // tokens recomputed per step
     int N = 50;  // K/V context tokens
     int W = 12;  // TimeMix (GRN) window tokens
+    bool optimize_balanced = false;
 };
 
 struct NetWeights {                  // DSP buffers stored in the same GGUF

@@ -80,6 +80,7 @@ struct srf_stream {
 
     size_t in_cap = 0, out_cap = 0;
     int chunk = 0;                              // engine input block = kSamplesPerToken * S
+    std::vector<std::complex<float>> balanced_est; // worker scratch for the emitted spectra
 
     void publish_error(const std::string& msg) {
         { std::lock_guard<std::mutex> g(err_mu); fatal_msg = msg; }
@@ -93,7 +94,9 @@ struct srf_stream {
         std::vector<float> feats = an->push(x, chunk);
         const int k = int(feats.size() / (size_t(4) * kFeatureChannels * kBands));
         net->add_features(feats.data(), k);
-        std::vector<std::complex<float>> est;
+        std::vector<std::complex<float>> local_est;
+        auto& est = cfg.optimize_balanced ? balanced_est : local_est;
+        est.clear();
         const int emitted = net->step(est);
         if (emitted > 0) sy->push_frames(est.data(), 4 * emitted);
         std::vector<float> out = sy->read();    // [stem*2+ch][n_out]
@@ -156,28 +159,22 @@ struct srf_stream {
     }
 };
 
-extern "C" {
-
-int srf_stream_sample_rate(void) { return kSampleRate; }
-int srf_stream_stems(void) { return kStemCount; }
-int srf_stream_channels(void) { return kChannels; }
-
-srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, int W,
-                            double analysis_half_ms, double synth_half_ms, const char* backend,
-                            int delay_ms, char* err, size_t err_len) {
+static srf_stream* open_stream(const char* gguf_path, const StreamConfig& cfg,
+                               double analysis_half_ms, double synth_half_ms, const char* backend,
+                               int delay_ms, char* err, size_t err_len) {
     auto fail = [&](const std::string& m) -> srf_stream* {
         if (err && err_len) std::snprintf(err, err_len, "%s", m.c_str());
         return nullptr;
     };
     if (!gguf_path || !*gguf_path) return fail("gguf_path is empty");
-    if (S < 1 || A < 1 || R < S + 1 || N < 4 || N > 128 || W < 1) return fail("bad S/A/R/N/W");
+    if (cfg.S < 1 || cfg.A < 1 || cfg.R < cfg.S + 1 || cfg.N < 4 || cfg.N > 128 || cfg.W < 1) return fail("bad S/A/R/N/W");
 
     std::unique_ptr<srf_stream> e(new (std::nothrow) srf_stream());
     if (!e) return fail("out of memory");
-    e->cfg = StreamConfig{S, A, R, N, W};
+    e->cfg = cfg;
     e->half_ms_an = analysis_half_ms > 0 ? analysis_half_ms : 93.0;
     e->half_ms_sy = synth_half_ms > 0 ? synth_half_ms : 16.0;
-    e->chunk = kSamplesPerToken * S;
+    e->chunk = kSamplesPerToken * cfg.S;
 
     try {
         e->net.reset(new SubRoFormerNet(gguf_path, e->cfg, backend && *backend ? backend : "auto", false));
@@ -197,7 +194,7 @@ srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, i
     // compute spikes under host contention; the engine's freshest-sample latency is far lower)
     if (delay_ms <= 0) {
         const int d = e->an->latency_tokens;
-        delay_ms = (int)((d + A) * 40 + 26.75 + S * 40 + 150.0 + 0.999);
+        delay_ms = (int)((d + cfg.A) * 40 + 26.75 + cfg.S * 40 + 150.0 + 0.999);
     }
     e->delay = (int)((long long)delay_ms * kSampleRate / 1000);
     e->in_cap = (size_t)e->chunk * 6 + 16384;
@@ -208,6 +205,22 @@ srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, i
 
     e->worker = std::thread(&srf_stream::worker_loop, e.get());
     return e.release();
+}
+
+extern "C" {
+
+int srf_stream_sample_rate(void) { return kSampleRate; }
+int srf_stream_stems(void) { return kStemCount; }
+int srf_stream_channels(void) { return kChannels; }
+
+srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, int W,
+                            double analysis_half_ms, double synth_half_ms, const char* backend,
+                            int delay_ms, char* err, size_t err_len) {
+    return open_stream(gguf_path, {S, A, R, N, W}, analysis_half_ms, synth_half_ms, backend, delay_ms, err, err_len);
+}
+
+srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, size_t err_len) {
+    return open_stream(gguf_path, {2, 1, 7, 50, 12, true}, 62, 16, "metal", 0, err, err_len);
 }
 
 void srf_stream_close(srf_stream* e) {

@@ -138,8 +138,7 @@ final class StemRender {
             throw RouteError.missingModel
         }
         var error = [CChar](repeating: 0, count: 256)
-        // Same S' balanced stream configuration as the Sonicanvas separator node.
-        guard let engine = srf_stream_open(weights.path, 2, 1, 7, 50, 12, 62, 16, "metal", 0, &error, error.count) else {
+        guard let engine = srf_stream_open_sprime_balanced(weights.path, &error, error.count) else {
             NSLog("Stem Mixer model: %@", String(cString: error))
             throw RouteError.modelFailed
         }
