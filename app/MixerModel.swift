@@ -230,7 +230,7 @@ private final class RouteWorker: @unchecked Sendable {
     private let controls = MixControls()
     private let meters = MixMeters()
     private let instrumentEditor = InstrumentEditor()
-    let musicalTyping = MusicalTyping()
+    private let musicalTyping = MusicalTyping()
     private lazy var worker = RouteWorker(controls: controls, meters: meters, keyboardNotes: musicalTyping.notes)
     private var shuttingDown = false
     private var activeRequest: RouteRequest?
@@ -505,7 +505,6 @@ private final class RouteWorker: @unchecked Sendable {
 
     func refresh() {
         guard !shuttingDown else { return }
-        musicalTyping.refreshBackgroundAccess()
         let devices = AudioEndpoint.available()
         if endpoints != devices { endpoints = devices }
         let defaultOutput = AudioEndpoint.defaultOutputID

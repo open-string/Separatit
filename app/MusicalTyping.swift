@@ -1,5 +1,4 @@
 import AppKit
-import CoreGraphics
 import SwiftUI
 
 @MainActor final class MusicalTyping: NSObject, ObservableObject, NSWindowDelegate {
@@ -40,18 +39,13 @@ import SwiftUI
     @Published private(set) var velocity = 96
     @Published private(set) var sustain = false
     @Published private(set) var pressed: [UInt16: UInt8] = [:]
-    @Published private(set) var backgroundAvailable = false
     private var bend: UInt16?
     private var modulation: UInt8 = 0
     private var ready = false
     private var window: NSPanel?
     private var keyboardEvents: Any?
-    private var backgroundTap: CFMachPort?
-    private var backgroundSource: CFRunLoopSource?
-    private var requestedBackgroundAccess = false
 
     deinit {
-        if let backgroundTap { CFMachPortInvalidate(backgroundTap) }
         if let keyboardEvents { NSEvent.removeMonitor(keyboardEvents) }
     }
 
@@ -71,19 +65,14 @@ import SwiftUI
     func close() { window?.close() }
 
     func enable() {
-        if keyboardEvents == nil {
-            keyboardEvents = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
-                guard let self else { return event }
-                return self.handleLocal(event)
-            }
-            NotificationCenter.default.addObserver(self, selector: #selector(releaseForegroundKeys),
-                                                   name: NSApplication.didResignActiveNotification, object: NSApp)
+        guard keyboardEvents == nil else { return }
+        // Use the app's own key events, even when its piano panel is closed.
+        keyboardEvents = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+            guard let self else { return event }
+            return self.handleLocal(event)
         }
-        if !requestedBackgroundAccess && !CGPreflightListenEventAccess() {
-            requestedBackgroundAccess = true
-            _ = CGRequestListenEventAccess()
-        }
-        refreshBackgroundAccess()
+        NotificationCenter.default.addObserver(self, selector: #selector(releaseForegroundKeys),
+                                               name: NSApplication.didResignActiveNotification, object: NSApp)
     }
 
     func disable() {
@@ -91,69 +80,7 @@ import SwiftUI
         if let keyboardEvents { NSEvent.removeMonitor(keyboardEvents) }
         keyboardEvents = nil
         NotificationCenter.default.removeObserver(self, name: NSApplication.didResignActiveNotification, object: NSApp)
-        stopBackgroundMonitoring()
         close()
-    }
-
-    func refreshBackgroundAccess() {
-        guard keyboardEvents != nil else { return }
-        if let backgroundTap, CFMachPortIsValid(backgroundTap), CGEvent.tapIsEnabled(tap: backgroundTap) { return }
-        stopBackgroundMonitoring()
-        guard CGPreflightListenEventAccess() else { return }
-
-        let events = (CGEventMask(1) << CGEventType.keyDown.rawValue) | (CGEventMask(1) << CGEventType.keyUp.rawValue)
-        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
-                                         eventsOfInterest: events, callback: { _, type, event, context in
-            if let context {
-                MainActor.assumeIsolated {
-                    Unmanaged<MusicalTyping>.fromOpaque(context).takeUnretainedValue().handleBackground(type, event)
-                }
-            }
-            return Unmanaged.passUnretained(event)
-        }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return }
-        guard let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else {
-            CFMachPortInvalidate(tap)
-            return
-        }
-        backgroundTap = tap
-        backgroundSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        backgroundAvailable = true
-    }
-
-    func openBackgroundSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    private func stopBackgroundMonitoring() {
-        if let backgroundSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), backgroundSource, .commonModes) }
-        if let backgroundTap { CFMachPortInvalidate(backgroundTap) }
-        backgroundSource = nil
-        backgroundTap = nil
-        if backgroundAvailable {
-            releaseKeys()
-            backgroundAvailable = false
-        }
-    }
-
-    private func handleBackground(_ type: CGEventType, _ event: CGEvent) {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            releaseKeys()
-            if let backgroundTap, CGPreflightListenEventAccess() {
-                CGEvent.tapEnable(tap: backgroundTap, enable: true)
-            } else {
-                stopBackgroundMonitoring()
-            }
-            return
-        }
-        // AppKit already delivers these events to the local monitor while this app is active.
-        guard !NSApp.isActive, type == .keyDown || type == .keyUp else { return }
-        _ = handleKey(UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode)),
-                      down: type == .keyDown, repeating: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
-                      modified: !event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty)
     }
 
     private func handleLocal(_ event: NSEvent) -> NSEvent? {
@@ -176,7 +103,7 @@ import SwiftUI
     }
 
     @objc private func releaseForegroundKeys(_ notification: Notification) {
-        if !backgroundAvailable { releaseKeys() }
+        releaseKeys()
     }
 
     func windowWillClose(_ notification: Notification) { window = nil }
@@ -246,21 +173,6 @@ import SwiftUI
             notes.send(0xB0, 1, 0)
         }
         resetBend()
-    }
-}
-
-struct BackgroundKeyboardPermission: View {
-    @ObservedObject var keyboard: MusicalTyping
-    @AppStorage(AppLanguage.key) private var language = AppLanguage.english
-
-    var body: some View {
-        if !keyboard.backgroundAvailable {
-            Button(action: keyboard.openBackgroundSettings) {
-                Text(language.practiceText("allowBackgroundKeyboard"))
-                    .underline()
-            }
-            .buttonStyle(.plain)
-        }
     }
 }
 

@@ -34,7 +34,6 @@
 "keepRecording" = "녹음 유지";
 "computerKeyboard" = "컴퓨터 키보드";
 "musicalTyping" = "음악 타이핑";
-"allowBackgroundKeyboard" = "다른 앱 사용 중 연주 허용…";
 "typingOctave" = "옥타브 %d";
 "typingVelocity" = "벨로시티 %d";
 "typingSustain" = "서스테인";

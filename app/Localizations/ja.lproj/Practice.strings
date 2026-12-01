@@ -34,7 +34,6 @@
 "keepRecording" = "録音を残す";
 "computerKeyboard" = "コンピュータのキーボード";
 "musicalTyping" = "ミュージックタイピング";
-"allowBackgroundKeyboard" = "ほかのアプリを使用中の演奏を許可…";
 "typingOctave" = "オクターブ %d";
 "typingVelocity" = "ベロシティ %d";
 "typingSustain" = "サスティン";

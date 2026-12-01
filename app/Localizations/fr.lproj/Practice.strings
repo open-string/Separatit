@@ -34,7 +34,6 @@
 "keepRecording" = "Conserver la prise";
 "computerKeyboard" = "Clavier de l’ordinateur";
 "musicalTyping" = "Saisie musicale";
-"allowBackgroundKeyboard" = "Autoriser le jeu depuis les autres apps…";
 "typingOctave" = "Octave %d";
 "typingVelocity" = "Vélocité %d";
 "typingSustain" = "Sustain";

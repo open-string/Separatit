@@ -319,9 +319,6 @@ struct MixerView: View {
                         .padding(.leading, 12)
                 }
             }
-            if model.practiceSelection == .keyboard {
-                BackgroundKeyboardPermission(keyboard: model.musicalTyping)
-            }
             if let issue = model.practiceIssue {
                 if issue == .inputPermission {
                     Button {
