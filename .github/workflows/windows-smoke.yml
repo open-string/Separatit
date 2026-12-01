@@ -1,0 +1,48 @@
+name: Windows smoke test
+
+on:
+  push:
+    branches: [codex/windows-ci]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build the Windows application and native audio library
+        shell: pwsh
+        run: ./windows/publish.ps1 -Architecture x64
+      - name: Build and run the smoke harness
+        shell: pwsh
+        run: |
+          $native = Join-Path $PWD 'build/windows-x64/Release/seperatit_native.dll'
+          dotnet publish windows/tests/Seperatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o build/windows-smoke "-p:SeperatitNativeDll=$native"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./build/windows-smoke/Seperatit.WindowsSmoke.exe ./models/sprime_k13000ema_f16.gguf ./build/windows-evidence
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Summarize the native results
+        if: always()
+        shell: pwsh
+        run: |
+          $result = 'build/windows-evidence/windows-smoke.json'
+          if (Test-Path $result) {
+            ('```json', (Get-Content $result -Raw), '```') | Add-Content $env:GITHUB_STEP_SUMMARY
+          }
+      - name: Attach test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke-x64
+          path: build/windows-evidence/
+          if-no-files-found: warn
+          retention-days: 14
