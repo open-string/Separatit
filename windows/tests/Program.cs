@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
@@ -25,7 +26,7 @@ internal static class Program
     {
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         if (args is ["--tone"]) return PlayTone();
-        if (args.Length != 2) return 2;
+        if (args.Length != 3) return 2;
         Directory.CreateDirectory(args[1]);
         var report = new Dictionary<string, object>
         {
@@ -46,6 +47,7 @@ internal static class Program
         }
 
         Stage("wav", VerifyWave);
+        Stage("vbCable", () => VerifyCable(args[2]));
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
         Stage("window", () => VerifyWindow(args[1]));
@@ -78,6 +80,26 @@ internal static class Program
             finally { recording.Discard(); }
         }
         return new { status = "passed", stereo = true, mono = true };
+    }
+
+    private static object VerifyCable(string path)
+    {
+        var manifest = VBCable.OfficialPackage();
+        var bytes = File.ReadAllBytes(path);
+        Check(VBCable.VerifyArchive(bytes, manifest), "The bundled VB-CABLE archive is not the official package.");
+        using (var zip = new ZipArchive(new MemoryStream(bytes)))
+        {
+            Check(zip.GetEntry(manifest.Installer) is not null && zip.GetEntry("vbaudio_cable64arm_win10.sys") is not null,
+                "The original installer or ARM64 driver is missing.");
+        }
+        bytes[0] ^= 1;
+        Check(!VBCable.VerifyArchive(bytes, manifest), "The installer accepted a changed package.");
+        Check(VBCable.MatchesBasicAdapter("VBAudioVACMME", "ROOT\\VBAudioVACWDM\0Other ID\0\0") &&
+            !VBCable.MatchesBasicAdapter("OtherDriver", "VBAudioVACWDM") &&
+            !VBCable.MatchesBasicAdapter("VBAudioVACMME", "CABLE Input"), "VB-CABLE identity matching failed.");
+        var output = new Route(0, null, "cable", false, false, false, null, 0, -1, false, null, true);
+        Check(output.HasBacking && output.HasMonitor, "Explicit cable output must send dry audio before separation.");
+        return new { status = "passed", archiveSha256 = manifest.Sha256, verifiesAdapterIdentity = true, dryOutputEnabled = true };
     }
 
     private static object VerifyBalanced(string path)
@@ -219,7 +241,14 @@ internal static class Program
             png.Frames.Add(BitmapFrame.Create(image));
             using var file = File.Create(Path.Combine(output, "mixer-window.png"));
             png.Save(file);
-            return new { status = "passed", size = new[] { image.PixelWidth, image.PixelHeight } };
+            var outputButton = (Button)window.FindName("OutputButton");
+            outputButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var entries = outputButton.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).ToArray();
+            outputButton.ContextMenu.IsOpen = false;
+            Check(entries.Contains(window.Text("installCable")) ^ entries.Contains(window.Text("cableOutput")),
+                "The Output menu must offer either cable installation or cable output.");
+            Check(entries.Contains(window.Text("cableSupport")), "The VB-Audio license entry is missing from the Output menu.");
+            return new { status = "passed", size = new[] { image.PixelWidth, image.PixelHeight }, outputMenu = entries };
         }
         finally { window.Close(); }
     }

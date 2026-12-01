@@ -11,7 +11,11 @@ using NAudio.Wave.SampleProviders;
 namespace Seperatit;
 
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
-    bool Record, bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument);
+    bool Record, bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable)
+{
+    internal bool HasBacking => Record || HasMonitor;
+    internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
+}
 
 internal sealed class AudioMixer : IDisposable
 {
@@ -53,7 +57,7 @@ internal sealed class AudioMixer : IDisposable
             if (route == applied && worker is { IsCompleted: false }) return;
             await StopRoute();
             applied = route;
-            if (!route.Separate && !route.Record && !route.Jam && route.IsolationEndpoint is null) return;
+            if (!route.Separate && !route.HasBacking && !route.Jam) return;
             cancellation = new CancellationTokenSource();
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var token = cancellation.Token;
@@ -99,10 +103,11 @@ internal sealed class AudioMixer : IDisposable
         try
         {
             using var devices = new MMDeviceEnumerator();
-            bool hasBacking = route.Record || route.IsolationEndpoint is not null;
+            if (route.SendToCable && route.Output is { } cable && VBCable.SendConflicts(devices, cable, route.IsolationEndpoint))
+                throw new InvalidOperationException("Use speakers as the Windows default and free VB-CABLE from Audio routing before sending the mix to it.");
             using var virtualSource = route.IsolationEndpoint is not null && route.Process == 0
                 ? new CapturedInput(devices.GetDevice(route.IsolationEndpoint), true, -1) : null;
-            using var process = hasBacking && virtualSource is null ? new ProcessAudio(route.Process) : null;
+            using var process = route.HasBacking && virtualSource is null ? new ProcessAudio(route.Process) : null;
             using var input = route.Jam && route.Input is not null
                 ? new CapturedInput(devices.GetDevice(route.Input), false, route.InputChannel) : null;
             using var keyboard = route.Jam && route.MidiDevice >= 0 ? new MidiIn(route.MidiDevice) : null;
@@ -124,10 +129,10 @@ internal sealed class AudioMixer : IDisposable
                 LatencyMilliseconds = (int)Math.Round(NativeAudio.sep_split_delay(split) * 1000d / Rate);
             }
             if (cancellationToken.IsCancellationRequested) { ready.TrySetCanceled(cancellationToken); return; }
-            using var device = route.Jam || route.IsolationEndpoint is not null
+            using var device = route.Jam || route.HasMonitor
                 ? route.Output is null ? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : devices.GetDevice(route.Output)
                 : null;
-            if (device is not null && device.ID == route.IsolationEndpoint)
+            if (device is not null && (device.ID == route.IsolationEndpoint || VBCable.IsSameCable(devices, device, route.IsolationEndpoint)))
                 throw new InvalidOperationException("Choose a different monitor output to prevent an audio loop.");
             using var output = device is null ? null : new WasapiOut(device, AudioClientShareMode.Shared, true, 25);
             var playback = new BufferedWaveProvider(MixFormat)
@@ -139,10 +144,11 @@ internal sealed class AudioMixer : IDisposable
             if (output is not null)
             {
                 IWaveProvider provider = playback;
-                if (device?.AudioClient.MixFormat.Channels == 1)
+                bool monoEndpoint = device?.AudioClient.MixFormat.Channels == 1;
+                if (monoEndpoint || route.SendToCable)
                 {
                     var mono = new StereoToMonoSampleProvider(playback.ToSampleProvider()) { LeftVolume = .5f, RightVolume = .5f };
-                    provider = new SampleToWaveProvider(mono);
+                    provider = new SampleToWaveProvider(monoEndpoint ? mono : new MonoToStereoSampleProvider(mono));
                 }
                 output.Init(provider);
             }
@@ -217,7 +223,7 @@ internal sealed class AudioMixer : IDisposable
                     nextHealthCheck += Rate;
                 }
             }
-            bool bypass = split == IntPtr.Zero && route.IsolationEndpoint is not null;
+            bool bypass = split == IntPtr.Zero && route.HasMonitor;
             if (bypass) Array.Copy(dry, mix, dry.Length);
             Array.Clear(peak);
             if (input is not null) input.Read(jam, 0, jam.Length);

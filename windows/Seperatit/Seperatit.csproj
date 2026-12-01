@@ -18,6 +18,7 @@
     <Using Remove="System.Drawing" />
     <Resource Include="Assets/Seperatit.ico" />
     <EmbeddedResource Include="Assets/Strings.json" />
+    <EmbeddedResource Include="Assets/VBCable.json" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <Content Include="../../models/sprime_k13000ema_f16.gguf" CopyToOutputDirectory="PreserveNewest"
       CopyToPublishDirectory="PreserveNewest" Link="models/sprime_k13000ema_f16.gguf" />

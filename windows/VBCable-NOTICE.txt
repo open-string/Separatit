@@ -1,0 +1,4 @@
+VB-CABLE by VB-Audio Software is distributed in its original archive under VB-Audio's donationware license. Its own readme and end-user license are inside VB-CABLE.zip.
+
+Product, source and donation: https://vb-audio.com/Cable/
+Licensing: https://vb-audio.com/Services/licensing.htm

@@ -30,6 +30,7 @@ public partial class MixerWindow : Window
     private uint source;
     private string? sourceTitle;
     private string? output, isolation, input;
+    private bool sendToCable, installingCable;
     private int channel, midi = -1;
     private bool keyboard;
     private string appearance = "System";
@@ -57,7 +58,7 @@ public partial class MixerWindow : Window
         ConfigureTray();
         StateChanged += (_, _) => { if (showInTray && WindowState == WindowState.Minimized) Hide(); };
         RefreshControls();
-        Loaded += async (_, _) => { if (isolation is not null) await EditRoute(() => { }); };
+        Loaded += async (_, _) => { if (isolation is not null || sendToCable) await EditRoute(() => { }); };
         PreviewKeyDown += Shortcut;
         PreviewKeyUp += (_, e) => { if (typing.KeyUp(e.Key)) e.Handled = true; };
         Application.Current.Deactivated += (_, _) => typing.Release();
@@ -74,7 +75,7 @@ public partial class MixerWindow : Window
     private Route CurrentRoute()
     {
         return new Route(source, isolation, output,
-            separate, recording, jam, input, channel, midi, keyboard, plugin);
+            separate, recording, jam, input, channel, midi, keyboard, plugin, sendToCable);
     }
 
     private async Task ApplyRoute()
@@ -97,7 +98,7 @@ public partial class MixerWindow : Window
     {
         bool wasSeparating = separate;
         separate = false;
-        if (wasSeparating && isolation is not null)
+        if (wasSeparating && (isolation is not null || sendToCable))
         {
             try
             {
@@ -151,25 +152,21 @@ public partial class MixerWindow : Window
 
     private async void ToggleSeparate(object? sender, RoutedEventArgs? e)
     {
-        if (!separate && !MaySeparate()) return;
+        if (!separate && isolation is null && !sendToCable) await PickIsolation();
+        if (!separate && !(isolation is null ? sendToCable : HasIndependentOutput(output, isolation))) return;
         ShowNotice(null);
         await EditRoute(() => separate = !separate);
     }
 
-    private bool MaySeparate()
+    private bool HasIndependentOutput(string? id, string isolated)
     {
-        if (isolation is null)
-        {
-            ShowNotice("Choose a silent audio endpoint under Settings → Audio routing. Route the source to that endpoint in Windows Sound settings.");
-            return false;
-        }
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            using var selected = output is null ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : enumerator.GetDevice(output);
-            if (selected.ID == isolation)
+            using var selected = id is null ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : enumerator.GetDevice(id);
+            if (selected.ID == isolated || VBCable.IsSameCable(enumerator, selected, isolated))
             {
-                ShowNotice("Choose a different monitor output. Sending the mix to the capture endpoint would cause feedback.");
+                ShowNotice(Text("chooseIndependentMonitor"));
                 return false;
             }
         }
@@ -186,7 +183,7 @@ public partial class MixerWindow : Window
             ShowNotice(null);
             await EditRoute(() =>
             {
-                recordingMono = IsMonoOutput(output);
+                recordingMono = sendToCable || IsMonoOutput(output);
                 audio.BeginTake(recordingMono);
                 recording = true;
             });
@@ -294,24 +291,67 @@ public partial class MixerWindow : Window
     private void ShowOutput(object sender, RoutedEventArgs e)
     {
         var menu = Menu((Button)sender);
+        var endpoints = Endpoints(DataFlow.Render);
+        var cable = PrimaryCable(endpoints);
         Add(menu, Text("defaultOutput"), () => SetOutput(null, Text("defaultOutput")), output is null);
-        foreach (var endpoint in Endpoints(DataFlow.Render))
-            Add(menu, endpoint.Name, () => SetOutput(endpoint.Id, endpoint.Name), output == endpoint.Id);
+        menu.Items.Add(new Separator());
+        if (cable is null)
+            Add(menu, Text("installCable"), InstallCable);
+        else
+            Add(menu, Text("cableOutput"), () => SetOutput(cable.Id, "VB-CABLE", true), output == cable.Id);
+        foreach (var endpoint in endpoints.Where(item => item != cable))
+            Add(menu, endpoint.Name, () => SetOutput(endpoint.Id, endpoint.Name, endpoint.IsCable), output == endpoint.Id);
         menu.Items.Add(new Separator());
         Add(menu, Text("audioRouting"), PickIsolation);
+        if (cable is not null) Add(menu, Text("soundSettings"), () => OpenLink("ms-settings:sound"));
+        Add(menu, Text("cableSupport"), () => OpenLink(VBCable.Website));
         menu.IsOpen = true;
     }
 
-    private async Task SetOutput(string? id, string name)
+    private async Task InstallCable()
+    {
+        if (installingCable) return;
+        installingCable = true;
+        ShowNotice(Text("cableOpening"));
+        try
+        {
+            await VBCable.LaunchInstaller();
+            ShowNotice(Text("cableRestart"));
+        }
+        catch (Win32Exception error) when (error.NativeErrorCode == 1223) { ShowNotice(null); }
+        catch (Exception error) { ShowNotice(Text("cableInstallError", error.Message)); }
+        finally { installingCable = false; }
+    }
+
+    private Task OpenLink(string address)
+    {
+        try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose(); }
+        catch (Win32Exception error) { ShowNotice(error.Message); }
+        return Task.CompletedTask;
+    }
+
+    private async Task SetOutput(string? id, string name, bool send = false)
     {
         if (changing) return;
-        string? previous = output;
-        output = id;
-        if (isolation is not null && !MaySeparate()) { output = previous; return; }
-        bool endedTake = recording && IsMonoOutput(id) != recordingMono;
+        if (send && id is not null)
+        {
+            try
+            {
+                using var devices = new MMDeviceEnumerator();
+                if (VBCable.SendConflicts(devices, id, isolation)) { ShowNotice(Text("cableConflict")); return; }
+            }
+            catch (System.Runtime.InteropServices.COMException error) { ShowNotice(error.Message); return; }
+        }
+        else if (isolation is not null && !HasIndependentOutput(id, isolation)) return;
+
+        bool endedTake = recording && (send || IsMonoOutput(id)) != recordingMono;
+        ShowNotice(send ? Text("cableReceiver") : null);
         await EditRoute(() =>
         {
             if (endedTake) { pending = audio.EndTake(); recording = false; }
+            output = id;
+            sendToCable = send;
+            if (!send && isolation is null) separate = false;
             OutputButton.Content = name + "  ˅";
         });
         SaveSettings();
@@ -537,10 +577,10 @@ public partial class MixerWindow : Window
         if (changing) return;
         var endpoints = Endpoints(DataFlow.Render);
         var choice = new ComboBox { Margin = new Thickness(0, 12, 0, 10), ItemsSource = endpoints, DisplayMemberPath = "Name" };
-        choice.SelectedItem = endpoints.FirstOrDefault(item => item.Id == isolation);
+        choice.SelectedItem = endpoints.FirstOrDefault(item => item.Id == isolation) ?? PrimaryCable(endpoints);
         var dialog = new Window
         {
-            Title = "Audio routing",
+            Title = Text("audioRouting").TrimEnd('…'),
             Owner = this,
             Width = 410,
             SizeToContent = SizeToContent.Height,
@@ -550,12 +590,18 @@ public partial class MixerWindow : Window
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock
         {
-            Text = "Choose a silent render endpoint, such as an installed virtual cable. In Windows Sound settings, send the system or selected app to it. Seperatit plays the separated mix through the monitor output you choose.",
+            Text = Text(source == 0 ? "routeSystemToCable" : "routeAppToCable", sourceTitle ?? ""),
             TextWrapping = TextWrapping.Wrap
         });
         panel.Children.Add(choice);
+        if (PrimaryCable(endpoints) is null)
+        {
+            var install = new Button { Content = Text("installCable"), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
+            install.Click += async (_, _) => { dialog.Close(); await InstallCable(); };
+            panel.Children.Add(install);
+        }
         var link = new Button { Content = Text("soundSettings"), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
-        link.Click += (_, _) => Process.Start(new ProcessStartInfo("ms-settings:apps-volume") { UseShellExecute = true });
+        link.Click += async (_, _) => await OpenLink(source == 0 ? "ms-settings:sound" : "ms-settings:apps-volume");
         panel.Children.Add(link);
         var save = new Button { Content = "Use endpoint", IsDefault = true, Padding = new Thickness(10, 5, 10, 5), HorizontalAlignment = HorizontalAlignment.Right };
         save.Click += (_, _) => { if (choice.SelectedItem is Endpoint) dialog.DialogResult = true; };
@@ -570,12 +616,14 @@ public partial class MixerWindow : Window
         if (dialog.ShowDialog() != true) return;
         if (disabled)
         {
-            await EditRoute(() => { isolation = null; separate = false; });
+            await EditRoute(() => { isolation = null; if (!sendToCable) separate = false; });
             SaveSettings();
         }
         else if (choice.SelectedItem is Endpoint endpoint)
         {
-            await EditRoute(() => { isolation = endpoint.Id; if (separate && !MaySeparate()) separate = false; });
+            if (sendToCable && endpoint.IsCable) { ShowNotice(Text("cableConflict")); return; }
+            if (!HasIndependentOutput(output, endpoint.Id)) return;
+            await EditRoute(() => isolation = endpoint.Id);
             SaveSettings();
         }
     }
@@ -594,7 +642,10 @@ public partial class MixerWindow : Window
         parent.Items.Add(item);
     }
 
-    private record Endpoint(string Id, string Name, int Channels);
+    private record Endpoint(string Id, string Name, int Channels, bool IsCable);
+
+    private static Endpoint? PrimaryCable(IEnumerable<Endpoint> endpoints) =>
+        endpoints.Where(item => item.IsCable).OrderBy(item => item.Channels).FirstOrDefault();
 
     private static Endpoint[] Endpoints(DataFlow direction)
     {
@@ -604,7 +655,11 @@ public partial class MixerWindow : Window
         {
             using (device)
             {
-                try { result.Add(new Endpoint(device.ID, device.FriendlyName, device.AudioClient.MixFormat.Channels)); }
+                try
+                {
+                    result.Add(new Endpoint(device.ID, device.FriendlyName, device.AudioClient.MixFormat.Channels,
+                        direction == DataFlow.Render && VBCable.IsBasicAdapter(device)));
+                }
                 catch (System.Runtime.InteropServices.COMException) { }
             }
         }
@@ -690,7 +745,11 @@ public partial class MixerWindow : Window
             showInTray = data.Tray ?? true;
             isolation = data.Isolation;
             if (Endpoints(DataFlow.Render).FirstOrDefault(item => item.Id == data.Output) is { } endpoint)
-            { output = endpoint.Id; OutputButton.Content = endpoint.Name + "  ˅"; }
+            {
+                output = endpoint.Id;
+                sendToCable = endpoint.IsCable;
+                OutputButton.Content = (sendToCable ? "VB-CABLE" : endpoint.Name) + "  ˅";
+            }
         }
         catch (IOException) { }
         catch (System.Text.Json.JsonException) { }

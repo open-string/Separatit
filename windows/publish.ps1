@@ -10,6 +10,8 @@ $stage = Join-Path $root "dist/Seperatit-Windows-$Architecture"
 $package = "$stage.zip"
 $platform = if ($Architecture -eq "arm64") { "ARM64" } else { "x64" }
 $model = Join-Path $root "models/sprime_k13000ema_f16.gguf"
+$driver = Get-Content (Join-Path $PSScriptRoot 'Seperatit/Assets/VBCable.json') -Raw | ConvertFrom-Json
+$cableArchive = Join-Path $root 'build/VB-CABLE.zip'
 
 function Invoke-Checked([string]$program, [string[]]$arguments) {
     & $program @arguments
@@ -27,5 +29,13 @@ Invoke-Checked "cmake" @("--build", $native, "--config", $Configuration, "--targ
 $dll = Join-Path $native "$Configuration/seperatit_native.dll"
 Invoke-Checked "dotnet" @("publish", (Join-Path $PSScriptRoot "Seperatit/Seperatit.csproj"), "-c", $Configuration,
     "-r", "win-$Architecture", "--self-contained", "true", "-o", $stage, "-p:SeperatitNativeDll=$dll")
+if (!(Test-Path $cableArchive) -or (Get-FileHash $cableArchive).Hash -ne $driver.sha256) {
+    Invoke-WebRequest -Uri $driver.url -OutFile $cableArchive
+}
+if ((Get-FileHash $cableArchive).Hash -ne $driver.sha256) { throw 'The official VB-CABLE archive failed SHA-256 verification.' }
+$drivers = Join-Path $stage 'drivers'
+New-Item -ItemType Directory -Path $drivers -Force | Out-Null
+Copy-Item -LiteralPath $cableArchive -Destination $drivers
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'VBCable-NOTICE.txt') -Destination $drivers
 Compress-Archive -Path "$stage/*" -DestinationPath $package -Force
 Write-Host "Built $package"
