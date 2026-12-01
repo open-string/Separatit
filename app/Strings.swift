@@ -92,6 +92,14 @@ struct Strings {
 
     let mixMenu: String
     let settings: String
+    let appearance: String
+    let systemAppearance: String
+    let light: String
+    let dark: String
+    let showInMenuBar: String
+    let menuBarNote: String
+    let openMixer: String
+    let quit: String
     let language: String
     let languageNote: String
 
@@ -120,6 +128,14 @@ struct Strings {
         case .bass: bass
         case .drums: drums
         case .other: other
+        }
+    }
+
+    func name(_ appearance: AppAppearance) -> String {
+        switch appearance {
+        case .system: systemAppearance
+        case .light: light
+        case .dark: dark
         }
     }
 
@@ -182,6 +198,10 @@ extension Strings {
         output: { "Output: \($0)" },
         mixMenu: "Mix",
         settings: "Settings",
+        appearance: "Appearance", systemAppearance: "System", light: "Light", dark: "Dark",
+        showInMenuBar: "Show in menu bar",
+        menuBarNote: "Minimizing hides the window in the menu bar. Click the icon to bring it back.",
+        openMixer: "Open Stem Mixer", quit: "Quit Stem Mixer",
         language: "Language",
         languageNote: "macOS menus change the next time you open Stem Mixer.",
         noOutput: "No system output found. Connect speakers or headphones and try again.",
@@ -232,6 +252,10 @@ extension Strings {
         output: { "输出到 \($0)" },
         mixMenu: "混音",
         settings: "设置",
+        appearance: "外观", systemAppearance: "跟随系统", light: "浅色", dark: "深色",
+        showInMenuBar: "在菜单栏中显示",
+        menuBarNote: "最小化后，窗口会收起到菜单栏。点击图标即可恢复。",
+        openMixer: "打开 Stem Mixer", quit: "退出 Stem Mixer",
         language: "语言",
         languageNote: "macOS 自带菜单会在下次打开 Stem Mixer 时切换。",
         noOutput: "找不到系统输出。请连接扬声器或耳机后重试。",
@@ -282,6 +306,10 @@ extension Strings {
         output: { "輸出至 \($0)" },
         mixMenu: "混音",
         settings: "設定",
+        appearance: "外觀", systemAppearance: "跟隨系統", light: "淺色", dark: "深色",
+        showInMenuBar: "在選單列中顯示",
+        menuBarNote: "縮到最小後，視窗會收到選單列。按一下圖像即可恢復。",
+        openMixer: "打開 Stem Mixer", quit: "結束 Stem Mixer",
         language: "語言",
         languageNote: "macOS 內建選單會在下次打開 Stem Mixer 時切換。",
         noOutput: "找不到系統輸出。請連接喇叭或耳機後再試一次。",
@@ -332,6 +360,10 @@ extension Strings {
         output: { "出力先：\($0)" },
         mixMenu: "ミックス",
         settings: "設定",
+        appearance: "外観", systemAppearance: "システム", light: "ライト", dark: "ダーク",
+        showInMenuBar: "メニューバーに表示",
+        menuBarNote: "最小化すると、ウインドウはメニューバーに隠れます。アイコンをクリックすると再び表示されます。",
+        openMixer: "Stem Mixerを開く", quit: "Stem Mixerを終了",
         language: "言語",
         languageNote: "macOS標準のメニューは、次にStem Mixerを開いたときに切り替わります。",
         noOutput: "システムの出力が見つかりません。スピーカーまたはヘッドフォンを接続して、もう一度お試しください。",
@@ -383,6 +415,10 @@ extension Strings {
         output: { "출력: \($0)" },
         mixMenu: "믹스",
         settings: "설정",
+        appearance: "화면 모드", systemAppearance: "시스템", light: "라이트", dark: "다크",
+        showInMenuBar: "메뉴 막대에 표시",
+        menuBarNote: "최소화하면 윈도우가 메뉴 막대로 숨겨집니다. 아이콘을 클릭하면 다시 표시됩니다.",
+        openMixer: "Stem Mixer 열기", quit: "Stem Mixer 종료",
         language: "언어",
         languageNote: "macOS 기본 메뉴는 다음에 Stem Mixer를 열 때 바뀝니다.",
         noOutput: "시스템 출력을 찾을 수 없습니다. 스피커나 헤드폰을 연결한 후 다시 시도하세요.",
@@ -433,6 +469,10 @@ extension Strings {
         output: { "Salida: \($0)" },
         mixMenu: "Mezcla",
         settings: "Ajustes",
+        appearance: "Apariencia", systemAppearance: "Sistema", light: "Claro", dark: "Oscuro",
+        showInMenuBar: "Mostrar en la barra de menús",
+        menuBarNote: "Al minimizar, la ventana se oculta en la barra de menús. Haz clic en el icono para volver a mostrarla.",
+        openMixer: "Abrir Stem Mixer", quit: "Salir de Stem Mixer",
         language: "Idioma",
         languageNote: "Los menús de macOS cambiarán la próxima vez que abras Stem Mixer.",
         noOutput: "No se encontró ninguna salida. Conecta unos altavoces o auriculares y vuelve a intentarlo.",
@@ -483,6 +523,10 @@ extension Strings {
         output: { "Sortie : \($0)" },
         mixMenu: "Mixage",
         settings: "Réglages",
+        appearance: "Apparence", systemAppearance: "Système", light: "Clair", dark: "Sombre",
+        showInMenuBar: "Afficher dans la barre des menus",
+        menuBarNote: "Une fois réduite, la fenêtre est masquée dans la barre des menus. Cliquez sur l’icône pour la réafficher.",
+        openMixer: "Ouvrir Stem Mixer", quit: "Quitter Stem Mixer",
         language: "Langue",
         languageNote: "Les menus de macOS changeront à la prochaine ouverture de Stem Mixer.",
         noOutput: "Aucune sortie détectée. Connectez des haut-parleurs ou un casque, puis réessayez.",
@@ -533,6 +577,10 @@ extension Strings {
         output: { "Ausgabe: \($0)" },
         mixMenu: "Mix",
         settings: "Einstellungen",
+        appearance: "Erscheinungsbild", systemAppearance: "System", light: "Hell", dark: "Dunkel",
+        showInMenuBar: "In der Menüleiste anzeigen",
+        menuBarNote: "Beim Minimieren wird das Fenster in der Menüleiste ausgeblendet. Klicke auf das Symbol, um es wieder einzublenden.",
+        openMixer: "Stem Mixer öffnen", quit: "Stem Mixer beenden",
         language: "Sprache",
         languageNote: "Die macOS-Menüs ändern sich, wenn du Stem Mixer das nächste Mal öffnest.",
         noOutput: "Keine Systemausgabe gefunden. Schließe Lautsprecher oder Kopfhörer an und versuche es erneut.",

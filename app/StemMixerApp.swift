@@ -2,8 +2,30 @@ import SwiftUI
 
 @MainActor final class MixerAppDelegate: NSObject, NSApplicationDelegate {
     let mixer = MixerModel()
+    private(set) lazy var menuBar = MenuBar(mixer: mixer)
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    // Runs before the first window appears, so it never flashes in the wrong appearance.
+    func applicationWillFinishLaunching(_ notification: Notification) { AppAppearance.saved.apply() }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        menuBar.setVisible(MenuBar.isEnabled)
+        // Not tied to the window, so the mixer keeps up with changes while it is hidden.
+        Task {
+            while !Task.isCancelled {
+                mixer.refresh()
+                try? await Task.sleep(for: .milliseconds(800))
+            }
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !menuBar.holdsWindow }
+
+    // Opening the app again also brings the window back, in case the menu bar has no room for the icon.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard menuBar.holdsWindow else { return true }
+        menuBar.show()
+        return false
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         mixer.shutdown { sender.reply(toApplicationShouldTerminate: true) }
@@ -19,12 +41,7 @@ import SwiftUI
     var body: some Scene {
         Window("Stem Mixer", id: "mixer") {
             MixerView(model: delegate.mixer)
-                .task {
-                    while !Task.isCancelled {
-                        delegate.mixer.refresh()
-                        try? await Task.sleep(for: .milliseconds(800))
-                    }
-                }
+                .background(WindowReader { delegate.menuBar.attach($0) })
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
@@ -32,7 +49,7 @@ import SwiftUI
             MixerCommands(model: delegate.mixer)
         }
         Settings {
-            SettingsView()
+            SettingsView(setMenuBarVisible: delegate.menuBar.setVisible)
         }
     }
 }

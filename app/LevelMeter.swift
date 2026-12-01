@@ -80,7 +80,7 @@ final class MeterView: NSView {
     override func updateLayer() {
         withoutAnimation {
             unlit.backgroundColor = Palette.meter.cgColor
-            lit.backgroundColor = Palette.accent.cgColor
+            lit.backgroundColor = Palette.ink.cgColor
             let count = (level * Double(segmentCount)).rounded(.up)
             lit.frame = CGRect(x: 0, y: 0, width: CGFloat(count) * Self.pitch, height: bounds.height)
         }
