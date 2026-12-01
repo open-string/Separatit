@@ -34,10 +34,10 @@ import SwiftUI
     }
 }
 
-/// Four faders. Three are black and level; one stem is brought up out of the mix in blue.
+/// One line opens into four. Three are black, and one stem is picked out in blue.
 private struct StemIcon: View {
     static let canvas: CGFloat = 1024
-    private static let raised = 2
+    private static let lineWidth: CGFloat = 48
 
     var body: some View {
         ZStack {
@@ -45,37 +45,15 @@ private struct StemIcon: View {
                 .fill(LinearGradient(colors: [.white, Color(NSColor(hex: 0xE9E9E9))], startPoint: .top, endPoint: .bottom))
                 .shadow(color: .black.opacity(0.26), radius: 14, y: 10)
                 .frame(width: 824, height: 824)
-            HStack(spacing: 32) {
-                ForEach(0..<4, id: \.self) { index in
-                    fader(raised: index == Self.raised)
-                }
+            ZStack {
+                // The blue stem starts at the split, so no blue shows along the edges of the black line.
+                SplitMark(lineWidth: Self.lineWidth, stems: 0..<1, showsSource: false)
+                    .fill(Color(NSColor(hex: 0x2A5CE8)))
+                SplitMark(lineWidth: Self.lineWidth, stems: 1..<4)
+                    .fill(Color(NSColor(hex: 0x111111)))
             }
+            .frame(width: 560, height: 500)
         }
         .frame(width: Self.canvas, height: Self.canvas)
-    }
-
-    /// The mixer's thin line and dot, stood upright.
-    private func fader(raised: Bool) -> some View {
-        let level = raised ? 0.82 : 0.42
-        let color = Color(NSColor(hex: raised ? 0x2A5CE8 : 0x111111))
-        let height: CGFloat = 580
-        let dot: CGFloat = 124
-        let line: CGFloat = 20
-        let center = dot / 2 + (1 - level) * (height - dot)
-        let clearance = dot / 2 + line * 1.5
-        return ZStack(alignment: .top) {
-            Capsule()
-                .fill(Color(NSColor(hex: 0xD2D2D2)))
-                .frame(width: line, height: max(0, center - clearance))
-            Capsule()
-                .fill(color)
-                .frame(width: line, height: max(0, height - center - clearance))
-                .offset(y: center + clearance)
-            Circle()
-                .fill(color)
-                .frame(width: dot, height: dot)
-                .offset(y: center - dot / 2)
-        }
-        .frame(width: dot, height: height, alignment: .top)
     }
 }

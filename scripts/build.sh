@@ -63,7 +63,7 @@ pkgbuild --root "$driverRoot" --scripts "$staging/driver-scripts" --install-loca
 
 
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
-    "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/StemRender.swift" "$sources/OutputRecording.swift" "$sources/MusicalTyping.swift" \
+    "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/SplitMark.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/StemRender.swift" "$sources/OutputRecording.swift" "$sources/MusicalTyping.swift" \
     "$staging/plugin-host.o" \
     "$engine/libsrf_stream.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
@@ -73,7 +73,7 @@ swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
 
 iconset="$staging/StemMixer.iconset"
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
-    "$sources/MakeIcon.swift" "$sources/Theme.swift" -o "$staging/make-icon"
+    "$sources/MakeIcon.swift" "$sources/SplitMark.swift" "$sources/Theme.swift" -o "$staging/make-icon"
 "$staging/make-icon" "$iconset"
 iconutil -c icns "$iconset" -o "$bundle/Resources/StemMixer.icns"
 

@@ -120,20 +120,11 @@ import SwiftUI
             : nil
     }
 
-    /// The app icon's four faders, as a template that macOS colors to suit the menu bar.
+    /// The app icon's mark, as a template that macOS colors to suit the menu bar.
     private static let icon: NSImage = {
         let image = NSImage(size: NSSize(width: 19, height: 16), flipped: false) { bounds in
-            let dot: CGFloat = 4, line: CGFloat = 1, gap: CGFloat = 1
-            for (index, level) in [0.42, 0.42, 0.82, 0.42].enumerated() {
-                let x = CGFloat(index) * 5
-                let y = (level * (bounds.height - dot)).rounded()
-                let top = y + dot + gap
-                NSColor.black.setFill()
-                NSBezierPath(ovalIn: NSRect(x: x, y: y, width: dot, height: dot)).fill()
-                NSRect(x: x + (dot - line) / 2, y: 0, width: line, height: max(0, y - gap)).fill()
-                NSColor.black.withAlphaComponent(0.4).setFill()
-                NSRect(x: x + (dot - line) / 2, y: top, width: line, height: max(0, bounds.height - top)).fill(using: .sourceOver)
-            }
+            NSColor.black.setFill()
+            NSBezierPath(cgPath: SplitMark(lineWidth: 1.5).path(in: bounds).cgPath).fill()
             return true
         }
         image.isTemplate = true

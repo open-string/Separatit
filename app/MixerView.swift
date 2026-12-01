@@ -59,8 +59,12 @@ struct MixerView: View {
             recordButton
                 .frame(width: Column.volume)
             Button(action: model.toggle) {
-                Image(systemName: model.enabled ? "stop.fill" : "play.fill")
-                    .contentTransition(.symbolEffect(.replace))
+                if model.enabled {
+                    Image(systemName: "stop.fill")
+                } else {
+                    SplitMark(lineWidth: 1.5)
+                        .frame(width: 20, height: 16.5)
+                }
             }
             .buttonStyle(RoundButtonStyle(
                 foreground: model.enabled ? .white : Color(Palette.ground),
