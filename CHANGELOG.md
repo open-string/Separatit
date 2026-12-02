@@ -1,0 +1,65 @@
+# Changelog
+
+All notable changes to Separatit are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Changed
+- Renamed the app from Seperatit to **Separatit**. Existing macOS permissions and settings carry over; Windows reads settings saved under the old name.
+- Windows is now a **beta** that runs separation on a **discrete GPU** through Vulkan (NVIDIA, AMD Radeon or Intel Arc). On PCs without one, the app explains the requirement and closes.
+- The Windows package is x64 only. The ARM64 package is discontinued because Windows on Arm PCs have integrated GPUs.
+
+### Added
+- The engine runs on GPUs that lack its fused kernels, such as Vulkan devices, by building those ops from standard ggml ops. Tested on Apple Silicon through MoltenVK: its output matches the CPU fused ops at about 55 dB SNR, the same spread as between the existing Metal and CPU paths.
+- README in all eight interface languages (English by default), contributing guide, code of conduct, security policy, third-party notices, and issue and pull request templates.
+- macOS build checks in CI; the Windows workflow now also runs on pull requests.
+
+## [0.1.5] - 2026-12-01
+
+### Added
+- Windows 11 version (x64 and ARM64) with a native WPF mixer, per-app capture, Jam, recording, and optional VB-CABLE setup for sending a mono mix to other apps.
+- Notarized macOS DMG.
+
+### Changed
+- Renamed the app from Stem Mixer to Seperatit.
+
+## [0.1.4] - 2026-12-01
+
+### Added
+- Selectable output devices and a mono virtual output.
+- Jam track with its own volume and mute; audio interface, MIDI, AU and VST instruments, and the computer keyboard.
+- Recording of the source or the separated mix, with Jam, to WAV.
+
+### Changed
+- Updated mixer layout, menu bar icon and app icon.
+- Faster S′ Balanced inference on Apple Silicon.
+
+## [0.1.3] - 2026-12-01
+
+### Changed
+- Returned to the SubRoFormer S′ Balanced model (FP16, about 337 ms of model delay).
+- Restored the 700 Hz low-pass on the bass stem.
+
+## [0.1.2] - 2026-12-01
+
+### Changed
+- Switched to the SubRoFormer B Max Quality model (Q8_0, about 577 ms of model delay).
+- Removed the 700 Hz low-pass from the bass stem.
+
+## [0.1.1] - 2026-11-30
+
+### Changed
+- Added a 700 Hz second-order low-pass to the bass stem to reduce high-frequency bleed.
+
+## [0.1.0] - 2026-11-30
+
+### Added
+- First macOS release: real-time separation of system audio or a single app into vocals, bass, drums and other, with per-stem volume and mute.
+
+[Unreleased]: https://github.com/open-string/Separatit/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/open-string/Separatit/compare/v0.1.4...v0.1.5
+[0.1.4]: https://github.com/open-string/Separatit/compare/v0.1.3...v0.1.4
+[0.1.3]: https://github.com/open-string/Separatit/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/open-string/Separatit/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/open-string/Separatit/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/open-string/Separatit/releases/tag/v0.1.0

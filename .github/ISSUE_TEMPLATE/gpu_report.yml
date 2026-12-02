@@ -1,0 +1,45 @@
+name: Windows GPU test report
+description: Share how the Windows beta runs on your graphics card
+labels: [windows, gpu-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing the Windows beta. Passes, dropouts and crashes are all useful. If you can, run the smoke harness described in [CONTRIBUTING.md](https://github.com/open-string/Separatit/blob/main/CONTRIBUTING.md#running-the-windows-smoke-test-on-your-gpu) and attach `windows-smoke.json`.
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and driver version
+      placeholder: "AMD Radeon RX 7800 XT, Adrenalin 25.11.1"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: CPU and Windows version
+      placeholder: "Ryzen 7 7700, Windows 11 24H2"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Separatit version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works without dropouts
+        - Works with occasional dropouts or crackles
+        - Separation fails to start
+        - The app says no discrete GPU was found, but I have one
+        - Crash
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What you played, what you heard, any error message, and the smoke test JSON if you have it.
