@@ -52,12 +52,12 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
 </p>
 
 1. Abre Separatit. La primera vez, permite la grabación del audio del sistema cuando macOS lo pida. La fuente predeterminada es **Audio del sistema**; también puedes elegir una app en ejecución en el menú de fuentes.
-2. Haz clic en el botón de inicio y reproduce algo.
+2. Activa el interruptor **Separatit** de la parte superior derecha de la ventana y reproduce algo.
 3. Ajusta las cuatro pistas. La mezcla suena por la salida seleccionada, que al principio sigue la salida predeterminada de macOS.
 
 Al detener la separación o salir de la app, la fuente vuelve a sonar con normalidad.
 
-**Barra de menús.** El icono de la barra de menús está activado por defecto. Al minimizar, la ventana y el icono del Dock se ocultan y la separación sigue en marcha. Haz clic en el icono para abrir un panel con el botón de inicio y el volumen de cada pista, desde el que también puedes volver a abrir la ventana; haz clic derecho para iniciar o detener la separación, o para salir. Cerrar la ventana cierra la app. Si desactivas el icono en **Ajustes** (⌘,), la ventana se minimizará al Dock.
+**Barra de menús.** El icono de la barra de menús está activado por defecto. Al minimizar, la ventana y el icono del Dock se ocultan y la separación sigue en marcha. Haz clic en el icono para abrir un panel con el interruptor Separatit y el volumen de cada pista, desde el que también puedes volver a abrir la ventana; haz clic derecho para iniciar o detener la separación, o para salir. Cerrar la ventana cierra la app. Si desactivas el icono en **Ajustes** (⌘,), la ventana se minimizará al Dock.
 
 **Salida.** Elige el dispositivo de salida en la parte inferior de la ventana. **Añadir salida virtual mono…** crea `Separatit Mono`, que otras apps pueden usar como entrada. La instalación del controlador pide la aprobación de un administrador y reinicia el servicio de audio de macOS.
 
@@ -79,7 +79,7 @@ La tabla muestra las teclas de un teclado español. Separatit tiene en cuenta la
 
 El fader y el silencio de la **Pista Jam** afectan tanto a la escucha como a la grabación. Lo que tocas va directamente a la salida; el acompañamiento separado mantiene el retardo del modelo.
 
-**Grabación.** Haz clic en el punto rojo de la parte superior de la ventana o pulsa ⇧⌘R. Con la separación desactivada, Separatit graba la fuente tal cual; con la separación activada, graba la mezcla separada. Lo que tocas en Jam se mezcla en el mismo WAV. Al detener la grabación, eliges dónde guardar el archivo (por defecto, el escritorio).
+**Grabación.** Haz clic en el punto rojo de la parte inferior de la ventana, junto a Jam, o pulsa ⇧⌘R. Con la separación desactivada, Separatit graba la fuente tal cual; con la separación activada, graba la mezcla separada. Lo que tocas en Jam se mezcla en el mismo WAV. Al detener la grabación, eliges dónde guardar el archivo (por defecto, el escritorio).
 
 El nombre del archivo lleva la fecha y la hora de inicio. Si alguna pista estuvo silenciada durante toda la toma, también lleva su nombre en inglés, por ejemplo `2026-12-01 14-30-00 - No Vocals + Bass.wav`.
 

@@ -52,12 +52,12 @@ Download the latest build from [Releases](https://github.com/open-string/Separat
 </p>
 
 1. Open Separatit. The first time, allow system audio recording when macOS asks. The source defaults to **System Audio**; you can also choose a running app from the source menu.
-2. Click the start button and play some audio.
+2. Turn on the **Separatit** switch at the top right of the window and play some audio.
 3. Adjust the four tracks. The mix plays on the selected output, which follows the macOS default at first.
 
 Stopping separation or quitting restores normal playback of the source.
 
-**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the start button and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window quits the app. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
+**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the Separatit switch and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window quits the app. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
 
 **Output.** Choose the output device at the bottom of the window. **Add Mono Virtual Output** creates `Separatit Mono`, which other apps can use as an input. Installing the driver asks for administrator approval and restarts the macOS audio service.
 
@@ -77,7 +77,7 @@ The keys are shown for a US layout. Separatit goes by key position, so on other 
 
 The Jam Track fader and mute apply to both monitoring and recording. Your playing goes straight to the output; the separated backing keeps the model delay.
 
-**Recording.** Click the red dot at the top of the window or press ⇧⌘R. With separation off, Separatit records the source as is; with separation on, it records the separated mix. Jam is mixed into the same WAV. When you stop, choose where to save the file (the Desktop by default). The file name has the start date and time and, when stems stayed muted for the whole take, their names, for example `2026-12-01 14-30-00 - No Vocals + Bass.wav`.
+**Recording.** Click the red dot at the bottom of the window, next to Jam, or press ⇧⌘R. With separation off, Separatit records the source as is; with separation on, it records the separated mix. Jam is mixed into the same WAV. When you stop, choose where to save the file (the Desktop by default). The file name has the start date and time and, when stems stayed muted for the whole take, their names, for example `2026-12-01 14-30-00 - No Vocals + Bass.wav`.
 
 ## Windows (beta)
 

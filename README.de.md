@@ -52,12 +52,12 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Separat
 </p>
 
 1. Öffne Separatit. Erlaube beim ersten Mal die Aufnahme von Systemaudio, wenn macOS danach fragt. Als Quelle ist **Systemaudio** voreingestellt; du kannst im Quellenmenü auch eine laufende App auswählen.
-2. Klicke auf die Starttaste und spiel etwas ab.
+2. Schalte oben rechts im Fenster den Schalter **Separatit** ein und spiel etwas ab.
 3. Stell die vier Spuren ein. Der Mix wird über das ausgewählte Ausgabegerät wiedergegeben, das anfangs der Standardausgabe von macOS folgt.
 
 Wenn du die Trennung stoppst oder die App beendest, wird die Quelle wieder normal wiedergegeben.
 
-**Menüleiste.** Das Symbol in der Menüleiste ist standardmäßig eingeschaltet. Beim Minimieren werden das Fenster und das Dock-Symbol ausgeblendet, während die Trennung weiterläuft. Klicke auf das Symbol, um ein Bedienfeld mit der Starttaste und der Lautstärke jeder Spur zu öffnen, über das du auch das Fenster wieder öffnen kannst; mit einem Rechtsklick kannst du die Trennung starten oder stoppen oder die App beenden. Wenn du das Fenster schließt, wird die App beendet. Schaltest du das Symbol in den **Einstellungen** (⌘,) aus, wird das Fenster stattdessen ins Dock minimiert.
+**Menüleiste.** Das Symbol in der Menüleiste ist standardmäßig eingeschaltet. Beim Minimieren werden das Fenster und das Dock-Symbol ausgeblendet, während die Trennung weiterläuft. Klicke auf das Symbol, um ein Bedienfeld mit dem Schalter Separatit und der Lautstärke jeder Spur zu öffnen, über das du auch das Fenster wieder öffnen kannst; mit einem Rechtsklick kannst du die Trennung starten oder stoppen oder die App beenden. Wenn du das Fenster schließt, wird die App beendet. Schaltest du das Symbol in den **Einstellungen** (⌘,) aus, wird das Fenster stattdessen ins Dock minimiert.
 
 **Ausgabe.** Wähle das Ausgabegerät unten im Fenster. **Virtuellen Monoausgang hinzufügen…** erstellt `Separatit Mono`, das andere Apps als Eingang verwenden können. Für die Installation des Treibers ist die Freigabe durch einen Administrator nötig; danach wird der Audiodienst von macOS neu gestartet.
 
@@ -79,7 +79,7 @@ Die Tabelle zeigt die Tasten einer deutschen Tastatur. Separatit richtet sich na
 
 Fader und Stummschaltung der **Jam-Spur** wirken sowohl auf das Mithören als auch auf die Aufnahme. Dein Spiel geht direkt an die Ausgabe; die getrennte Begleitung behält die Verzögerung des Modells.
 
-**Aufnahme.** Klicke oben im Fenster auf den roten Punkt oder drück ⇧⌘R. Bei ausgeschalteter Trennung nimmt Separatit die Quelle unverändert auf, bei eingeschalteter Trennung den getrennten Mix. Dein Jam-Spiel landet in derselben WAV-Datei. Wenn du stoppst, wählst du den Speicherort (standardmäßig den Schreibtisch).
+**Aufnahme.** Klicke unten im Fenster neben Jam auf den roten Punkt oder drück ⇧⌘R. Bei ausgeschalteter Trennung nimmt Separatit die Quelle unverändert auf, bei eingeschalteter Trennung den getrennten Mix. Dein Jam-Spiel landet in derselben WAV-Datei. Wenn du stoppst, wählst du den Speicherort (standardmäßig den Schreibtisch).
 
 Der Dateiname enthält Datum und Uhrzeit des Aufnahmebeginns. Waren Spuren während der ganzen Aufnahme stummgeschaltet, enthält er auch deren englische Namen, zum Beispiel `2026-12-01 14-30-00 - No Vocals + Bass.wav`.
 

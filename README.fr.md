@@ -52,12 +52,12 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
 </p>
 
 1. Ouvrez Separatit. La première fois, autorisez l’enregistrement de l’audio du système lorsque macOS le demande. La source par défaut est **Audio du système** ; vous pouvez aussi choisir une app en cours d’exécution dans le menu des sources.
-2. Cliquez sur le bouton de démarrage et lancez la lecture.
+2. Activez l’interrupteur **Separatit** en haut à droite de la fenêtre et lancez la lecture.
 3. Réglez les quatre pistes. Le mix est joué sur la sortie sélectionnée, qui suit au départ la sortie par défaut de macOS.
 
 Arrêter la séparation ou quitter l’app rétablit la lecture normale de la source.
 
-**Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec le bouton de démarrage et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Fermer la fenêtre quitte l’app. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
+**Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec l’interrupteur Separatit et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Fermer la fenêtre quitte l’app. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
 
 **Sortie.** Choisissez le périphérique de sortie en bas de la fenêtre. **Ajouter une sortie virtuelle mono…** crée `Separatit Mono`, que d’autres apps peuvent utiliser comme entrée. L’installation du pilote demande l’autorisation d’un administrateur et redémarre le service audio de macOS.
 
@@ -79,7 +79,7 @@ Les touches indiquées sont celles d’un clavier AZERTY. Separatit se fie à l�
 
 Le fader et la coupure du son de la **Piste Jam** s’appliquent à l’écoute comme à l’enregistrement. Votre jeu part directement vers la sortie ; l’accompagnement séparé conserve le retard du modèle.
 
-**Enregistrement.** Cliquez sur le point rouge en haut de la fenêtre ou appuyez sur ⇧⌘R. Si la séparation est désactivée, Separatit enregistre la source telle quelle ; si elle est activée, il enregistre le mix séparé. Votre jeu en Jam est mixé dans le même WAV. À l’arrêt, choisissez où enregistrer le fichier (le Bureau par défaut).
+**Enregistrement.** Cliquez sur le point rouge en bas de la fenêtre, à côté de Jam, ou appuyez sur ⇧⌘R. Si la séparation est désactivée, Separatit enregistre la source telle quelle ; si elle est activée, il enregistre le mix séparé. Votre jeu en Jam est mixé dans le même WAV. À l’arrêt, choisissez où enregistrer le fichier (le Bureau par défaut).
 
 Le nom du fichier contient la date et l’heure de début. Si des pistes sont restées coupées pendant toute la prise, il contient aussi leur nom en anglais, par exemple `2026-12-01 14-30-00 - No Vocals + Bass.wav`.
 

@@ -39,7 +39,7 @@ struct MixerView: View {
         .containerBackground(Color(Palette.ground), for: .window)
     }
 
-    // Record and Separate sit above the volume and mute columns.
+    // The switch sits above the mute column, with its name beside it.
     private var header: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
@@ -56,10 +56,9 @@ struct MixerView: View {
                 .help("\(strings.resetHelp) (⌘0)")
                 .accessibilityLabel(strings.reset)
                 .frame(height: 40)
-            recordButton
-                .frame(width: Column.volume)
-            SeparationSwitch(model: model, strings: strings, width: Column.mute)
-                .frame(width: Column.mute, height: 40)
+            SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
+                .frame(height: 40)
+                .padding(.leading, 12)
         }
     }
 
@@ -72,7 +71,8 @@ struct MixerView: View {
         }
         .buttonStyle(RoundButtonStyle(
             foreground: Color(model.recordingState == .unsaved ? Palette.ink : Palette.record),
-            background: recording ? Color(Palette.record).opacity(0.18) : Color(Palette.ink).opacity(0.07)
+            background: recording ? Color(Palette.record).opacity(0.18) : Color(Palette.ink).opacity(0.07),
+            size: 28
         ))
         .disabled(!model.canToggleRecording)
         .opacity(model.canToggleRecording ? 1 : 0.4)
@@ -170,6 +170,8 @@ struct MixerView: View {
         HStack(spacing: 0) {
             outputMenu
             Spacer(minLength: 16)
+            recordButton
+                .padding(.trailing, 6)
             Toggle(language.practiceText("practice"), isOn: Binding(
                 get: { model.practiceEnabled }, set: model.setPractice
             ))
@@ -541,12 +543,14 @@ struct SeparationSwitch: View {
     @ObservedObject var model: MixerModel
     let strings: Strings
     var width: CGFloat = 46
+    /// Shows "Separatit" to the left of the switch. Clicking the name flips the switch too.
+    var showsName = false
 
     var body: some View {
         Toggle(isOn: Binding(get: { model.enabled }, set: { _ in model.toggle() })) {
             Text(verbatim: "Separatit")
         }
-        .toggleStyle(GreenSwitchStyle(width: width))
+        .toggleStyle(GreenSwitchStyle(width: width, showsName: showsName))
         .help("\(model.enabled ? strings.stopHelp : strings.startHelp) (⌘↩)")
     }
 }
@@ -555,26 +559,38 @@ struct SeparationSwitch: View {
 /// which a menu bar panel often is not, so it could look off while separation runs.
 private struct GreenSwitchStyle: ToggleStyle {
     let width: CGFloat
+    let showsName: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
-            Capsule()
-                .fill(Color(configuration.isOn ? Palette.accent : Palette.track))
-                .frame(width: width, height: (width * 0.565).rounded())
-                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle()
-                        .fill(.white)
-                        .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
-                        .padding(2.5)
+            HStack(spacing: 8) {
+                if showsName {
+                    configuration.label
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color(Palette.ink))
                 }
-                .animation(.easeOut(duration: 0.15), value: configuration.isOn)
-                .contentShape(.capsule)
+                track(configuration)
+            }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isToggle)
         .accessibilityLabel(Text(verbatim: "Separatit"))
         .accessibilityValue(Text(verbatim: configuration.isOn ? "1" : "0"))
+    }
+
+    private func track(_ configuration: Configuration) -> some View {
+        Capsule()
+            .fill(Color(configuration.isOn ? Palette.accent : Palette.track))
+            .frame(width: width, height: (width * 0.565).rounded())
+            .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                Circle()
+                    .fill(.white)
+                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                    .padding(2.5)
+            }
+            .animation(.easeOut(duration: 0.15), value: configuration.isOn)
     }
 }
 
@@ -679,12 +695,13 @@ struct IconButtonStyle: ButtonStyle {
 struct RoundButtonStyle: ButtonStyle {
     let foreground: Color
     let background: Color
+    var size: CGFloat = 40
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14))
+            .font(.system(size: (size * 0.35).rounded()))
             .foregroundStyle(foreground)
-            .frame(width: 40, height: 40)
+            .frame(width: size, height: size)
             .background(background, in: .circle)
             .contentShape([.interaction, .focusEffect], .circle)
             .opacity(configuration.isPressed ? 0.75 : 1)
