@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/icon.png" width="128" alt="Separatit のアプリアイコン"></p>
+
 # Separatit
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
@@ -7,6 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **パソコンで再生中のあらゆる音声を、ボーカル・ベース・ドラム・その他の楽器にリアルタイムで分離します。**
+
+<p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit が曲をボーカル、ベース、ドラム、その他にリアルタイムで分離する様子"></p>
 
 Separatit は、システム全体の音声、またはブラウザや音楽プレーヤーなど 1 つのアプリの音声を取り込み、4 本のステレオトラックにリアルタイムで分離します。ボーカルを下げて一緒に歌ったり、ベースをミュートして自分で弾いたり、結果を録音したりできます。分離は同梱のモデルを使ってお使いのマシン上で行われ、音声がアップロードされることはありません。
 
@@ -19,6 +23,17 @@ Separatit は、システム全体の音声、またはブラウザや音楽プ�
 
 ## 機能
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/pick-a-source.gif" alt="どんな音源でも選べる"><br><b>どんな音源でも選べる</b></td>
+    <td width="50%" align="center"><img src="docs/media/play-along.gif" alt="パートをミュートして自分で演奏"><br><b>パートをミュートして自分で演奏</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/jam.gif" alt="自分の楽器で Jam"><br><b>自分の楽器で Jam</b></td>
+    <td width="50%" align="center"><img src="docs/media/record.gif" alt="自分の演奏を録音"><br><b>自分の演奏を録音</b></td>
+  </tr>
+</table>
+
 - **あらゆる音源**：システム全体の出力を分離するか、起動中のアプリを 1 つ選べます。
 - **4 つのトラック**：ボーカル、ベース、ドラム、その他。それぞれに音量、ミュート、レベルメーター（−48〜0 dBFS）があります。スライダーをダブルクリックすると 100% に戻ります。
 - **低レイテンシ**：モデルによる固定の遅延は約 337 ms です。出力デバイスによってはさらに遅延が加わります。
@@ -28,6 +43,13 @@ Separatit は、システム全体の音声、またはブラウザや音楽プ�
 - **8 言語に対応**：英語、簡体字中国語、繁体字中国語、日本語、韓国語、スペイン語、フランス語、ドイツ語。ライトとダークの外観に対応しています。
 
 ## macOS での使い方
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
+    <img src="docs/media/mixer-light.png" width="420" alt="Separatit のウインドウ：4 つのトラック、Jam トラック、出力メニュー">
+  </picture>
+</p>
 
 1. Separatit を開きます。音源は初期設定で「システムオーディオ」です。音源メニューから起動中のアプリを選ぶこともできます。
 2. 開始ボタンをクリックして音声を再生します。初回は、macOS の確認画面でシステムオーディオの録音を許可してください。

@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/icon.png" width="128" alt="Separatit app icon"></p>
+
 # Separatit
 
 **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
@@ -7,6 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **Separate vocals, bass, drums and other instruments from any audio on your computer, live.**
+
+<p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit splitting a song into vocals, bass, drums and other, live"></p>
 
 Separatit listens to whatever is playing (the whole system, or one app such as a browser or music player) and splits it into four stereo stems in real time. Turn the vocals down and sing along, mute the bass and play it yourself, or record the result. Separation runs on your own machine with the bundled model; no audio is uploaded.
 
@@ -19,6 +23,17 @@ Download the latest build from [Releases](https://github.com/open-string/Separat
 
 ## Features
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/pick-a-source.gif" alt="Pick any source"><br><b>Pick any source</b></td>
+    <td width="50%" align="center"><img src="docs/media/play-along.gif" alt="Mute a part and play it yourself"><br><b>Mute a part and play it yourself</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/jam.gif" alt="Jam with your own instrument"><br><b>Jam with your own instrument</b></td>
+    <td width="50%" align="center"><img src="docs/media/record.gif" alt="Record your version"><br><b>Record your version</b></td>
+  </tr>
+</table>
+
 - **Any source.** Separate the whole system output, or pick one running app.
 - **Four stems.** Vocals, bass, drums and other, each with its own volume, mute and level meter (−48 to 0 dBFS). Double-click a slider to return it to 100%.
 - **Low latency.** The model adds a fixed delay of about 337 ms; your output device may add more.
@@ -28,6 +43,13 @@ Download the latest build from [Releases](https://github.com/open-string/Separat
 - **Eight languages.** English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French and German, with light and dark appearance.
 
 ## Using Separatit on macOS
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
+    <img src="docs/media/mixer-light.png" width="420" alt="The Separatit window: four stems, a Jam Track and the output menu">
+  </picture>
+</p>
 
 1. Open Separatit. The source defaults to **System Audio**; you can also choose a running app from the source menu.
 2. Click the start button and play some audio. The first time, allow system audio recording when macOS asks.

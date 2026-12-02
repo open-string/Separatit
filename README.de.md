@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/icon.png" width="128" alt="App-Symbol von Separatit"></p>
+
 # Separatit
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch**
@@ -7,6 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **Trenne Gesang, Bass, Schlagzeug und andere Instrumente live aus jedem Audio, das auf deinem Computer läuft.**
+
+<p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit trennt einen Song live in Gesang, Bass, Schlagzeug und Andere"></p>
 
 Separatit hört mit, was gerade abgespielt wird (das ganze System oder eine einzelne App wie einen Browser oder Musikplayer), und teilt es in Echtzeit in vier Stereospuren auf. Dreh den Gesang leiser und sing mit, schalte den Bass stumm und spiel ihn selbst, oder nimm das Ergebnis auf. Die Trennung läuft mit dem mitgelieferten Modell auf deinem eigenen Rechner; es wird kein Audio hochgeladen.
 
@@ -19,6 +23,17 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Separat
 
 ## Funktionen
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/pick-a-source.gif" alt="Beliebige Quelle wählen"><br><b>Beliebige Quelle wählen</b></td>
+    <td width="50%" align="center"><img src="docs/media/play-along.gif" alt="Spur stummschalten und selbst spielen"><br><b>Spur stummschalten und selbst spielen</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/jam.gif" alt="Jam mit deinem eigenen Instrument"><br><b>Jam mit deinem eigenen Instrument</b></td>
+    <td width="50%" align="center"><img src="docs/media/record.gif" alt="Deine Version aufnehmen"><br><b>Deine Version aufnehmen</b></td>
+  </tr>
+</table>
+
 - **Jede Quelle.** Trenne die gesamte Systemausgabe oder wähle eine laufende App aus.
 - **Vier Spuren.** Gesang, Bass, Schlagzeug und Andere, jeweils mit eigener Lautstärke, Stummschaltung und Pegelanzeige (−48 bis 0 dBFS). Ein Doppelklick auf einen Regler setzt ihn auf 100 % zurück.
 - **Geringe Latenz.** Das Modell fügt eine feste Verzögerung von etwa 337 ms hinzu; dein Ausgabegerät kann noch etwas dazu addieren.
@@ -28,6 +43,13 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Separat
 - **Acht Sprachen.** Englisch, vereinfachtes Chinesisch, traditionelles Chinesisch, Japanisch, Koreanisch, Spanisch, Französisch und Deutsch, mit hellem und dunklem Erscheinungsbild.
 
 ## Separatit unter macOS verwenden
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
+    <img src="docs/media/mixer-light.png" width="420" alt="Das Separatit-Fenster: vier Spuren, die Jam-Spur und das Ausgabemenü">
+  </picture>
+</p>
 
 1. Öffne Separatit. Als Quelle ist **Systemaudio** voreingestellt; du kannst im Quellenmenü auch eine laufende App auswählen.
 2. Klicke auf die Starttaste und spiel etwas ab. Erlaube beim ersten Mal die Aufnahme von Systemaudio, wenn macOS danach fragt.

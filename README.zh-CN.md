@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/icon.png" width="128" alt="Separatit 应用图标"></p>
+
 # Separatit
 
 [English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
@@ -7,6 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **电脑上正在播放的任何音频，都能实时分离成人声、贝斯、鼓和其他乐器。**
+
+<p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit 把一首歌实时分离成人声、贝斯、鼓和其他乐器"></p>
 
 Separatit 可以捕获整个系统的声音，也可以只捕获某个应用（例如浏览器或音乐播放器），并实时分离成四条立体声轨。你可以调低人声跟着唱，静音贝斯自己弹，也可以把结果录下来。分离使用随附的模型在本机完成，音频不会上传。
 
@@ -19,6 +23,17 @@ Separatit 可以捕获整个系统的声音，也可以只捕获某个应用（�
 
 ## 功能
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/pick-a-source.gif" alt="选择任意音源"><br><b>选择任意音源</b></td>
+    <td width="50%" align="center"><img src="docs/media/play-along.gif" alt="静音一轨，自己来"><br><b>静音一轨，自己来</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/jam.gif" alt="用你的乐器 Jam"><br><b>用你的乐器 Jam</b></td>
+    <td width="50%" align="center"><img src="docs/media/record.gif" alt="录下你的版本"><br><b>录下你的版本</b></td>
+  </tr>
+</table>
+
 - **任意音源**：分离整个系统的输出，或只分离一个正在运行的应用。
 - **四条音轨**：人声、贝斯、鼓和其他乐器，各自可调音量、静音，并显示电平（−48 到 0 dBFS）。双击滑杆恢复到 100%。
 - **低延迟**：模型带来约 337 毫秒的固定延迟，输出设备可能再增加一些。
@@ -28,6 +43,13 @@ Separatit 可以捕获整个系统的声音，也可以只捕获某个应用（�
 - **八种语言**：英文、简体中文、繁体中文、日语、韩语、西班牙语、法语和德语，支持浅色和深色外观。
 
 ## macOS 使用说明
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
+    <img src="docs/media/mixer-light.png" width="420" alt="Separatit 窗口：四条音轨、Jam 轨道和输出菜单">
+  </picture>
+</p>
 
 1. 打开 Separatit。音源默认是「System Audio」（系统音频），也可以在音源菜单里选一个正在运行的应用。
 2. 点击开始按钮并播放音频。首次使用时，按 macOS 的提示允许系统音频录制。

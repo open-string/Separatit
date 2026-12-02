@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/icon.png" width="128" alt="Separatit 앱 아이콘"></p>
+
 # Separatit
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
@@ -7,6 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **컴퓨터에서 재생 중인 모든 오디오를 보컬, 베이스, 드럼, 그 외 악기로 실시간 분리합니다.**
+
+<p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit이 곡을 보컬, 베이스, 드럼, 그 외로 실시간 분리하는 모습"></p>
 
 Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 같은 앱 하나의 소리를 받아 네 개의 스테레오 트랙으로 실시간 분리합니다. 보컬을 줄이고 따라 부르거나, 베이스를 음소거하고 직접 연주하거나, 결과를 녹음할 수 있습니다. 분리는 함께 제공되는 모델로 내 컴퓨터에서 처리되며, 오디오는 업로드되지 않습니다.
 
@@ -19,6 +23,17 @@ Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 
 
 ## 기능
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/pick-a-source.gif" alt="어떤 음원이든 선택"><br><b>어떤 음원이든 선택</b></td>
+    <td width="50%" align="center"><img src="docs/media/play-along.gif" alt="파트를 음소거하고 직접 연주"><br><b>파트를 음소거하고 직접 연주</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/jam.gif" alt="내 악기로 Jam"><br><b>내 악기로 Jam</b></td>
+    <td width="50%" align="center"><img src="docs/media/record.gif" alt="내 연주를 녹음"><br><b>내 연주를 녹음</b></td>
+  </tr>
+</table>
+
 - **모든 음원**: 시스템 전체 출력을 분리하거나, 실행 중인 앱 하나를 고를 수 있습니다.
 - **네 개의 트랙**: 보컬, 베이스, 드럼, 그 외. 트랙마다 볼륨, 음소거, 레벨 미터(−48~0 dBFS)가 있습니다. 슬라이더를 두 번 클릭하면 100%로 돌아갑니다.
 - **낮은 지연 시간**: 모델이 약 337ms의 고정 지연을 더하며, 출력 장치에 따라 지연이 조금 더 늘어날 수 있습니다.
@@ -28,6 +43,13 @@ Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 
 - **8개 언어**: 영어, 중국어 간체, 중국어 번체, 일본어, 한국어, 스페인어, 프랑스어, 독일어를 지원하며, 라이트 모드와 다크 모드를 지원합니다.
 
 ## macOS에서 사용하기
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
+    <img src="docs/media/mixer-light.png" width="420" alt="Separatit 윈도우: 네 개의 트랙, Jam 트랙, 출력 메뉴">
+  </picture>
+</p>
 
 1. Separatit을 엽니다. 음원은 기본적으로 '시스템 오디오'이며, 음원 메뉴에서 실행 중인 앱을 고를 수도 있습니다.
 2. 시작 버튼을 클릭하고 오디오를 재생합니다. 처음 사용할 때는 macOS가 요청하면 시스템 오디오 녹음을 허용하세요.

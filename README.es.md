@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/media/icon.png" width="128" alt="Icono de la app Separatit"></p>
+
 # Separatit
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Español** · [Français](README.fr.md) · [Deutsch](README.de.md)
@@ -7,6 +9,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **Separa en directo las voces, el bajo, la batería y los demás instrumentos de cualquier audio que suene en tu ordenador.**
+
+<p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit separa una canción en voces, bajo, batería y otros en directo"></p>
 
 Separatit escucha lo que se está reproduciendo (todo el sistema o una sola app, como un navegador o un reproductor de música) y lo divide en cuatro pistas estéreo en tiempo real. Baja las voces y canta encima, silencia el bajo y tócalo tú, o graba el resultado. La separación se hace en tu propio equipo con el modelo incluido; no se sube ningún audio.
 
@@ -19,6 +23,17 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
 
 ## Funciones
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/pick-a-source.gif" alt="Elige cualquier fuente"><br><b>Elige cualquier fuente</b></td>
+    <td width="50%" align="center"><img src="docs/media/play-along.gif" alt="Silencia una parte y tócala tú"><br><b>Silencia una parte y tócala tú</b></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/jam.gif" alt="Jam con tu propio instrumento"><br><b>Jam con tu propio instrumento</b></td>
+    <td width="50%" align="center"><img src="docs/media/record.gif" alt="Graba tu versión"><br><b>Graba tu versión</b></td>
+  </tr>
+</table>
+
 - **Cualquier fuente.** Separa toda la salida del sistema o elige una app en ejecución.
 - **Cuatro pistas.** Voces, bajo, batería y otros, cada una con su volumen, su silencio y su medidor de nivel (−48 a 0 dBFS). Haz doble clic en un regulador para volver al 100 %.
 - **Baja latencia.** El modelo añade un retardo fijo de unos 337 ms; tu dispositivo de salida puede añadir algo más.
@@ -28,6 +43,13 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
 - **Ocho idiomas.** Inglés, chino simplificado, chino tradicional, japonés, coreano, español, francés y alemán, con apariencia clara y oscura.
 
 ## Uso en macOS
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
+    <img src="docs/media/mixer-light.png" width="420" alt="La ventana de Separatit: cuatro pistas, la Pista Jam y el menú de salida">
+  </picture>
+</p>
 
 1. Abre Separatit. La fuente predeterminada es **Audio del sistema**; también puedes elegir una app en ejecución en el menú de fuentes.
 2. Haz clic en el botón de inicio y reproduce algo. La primera vez, permite la grabación del audio del sistema cuando macOS lo pida.
