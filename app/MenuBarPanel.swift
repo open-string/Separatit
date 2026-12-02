@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What the menu bar icon opens: the start button and the tracks, drawn as the window draws them,
+/// What the menu bar icon opens: a switch for separation and the tracks, drawn as the window draws them,
 /// on a grey translucent panel whatever the app's appearance.
 struct MenuBarPanel: View {
     @ObservedObject var model: MixerModel
@@ -51,8 +51,14 @@ struct MenuBarPanel: View {
                 .accessibilityElement(children: .combine)
             }
             Spacer(minLength: 12)
-            StartButton(model: model, strings: strings)
-                .frame(width: Column.mute)
+            // A switch reads as on and off at a glance, where the window's mark button needs learning.
+            Toggle(isOn: Binding(get: { model.enabled }, set: { _ in model.toggle() })) {
+                Text(verbatim: "Separatit")
+            }
+            .toggleStyle(GreenSwitchStyle())
+            .help("\(model.enabled ? strings.stopHelp : strings.startHelp) (⌘↩)")
+            // Its right edge lines up with the mute buttons' circles.
+            .padding(.trailing, 6)
         }
     }
 
@@ -82,6 +88,31 @@ struct MenuBarPanel: View {
     private enum Inset {
         static let leading: CGFloat = 20
         static let trailing: CGFloat = 12
+    }
+}
+
+/// A switch in the app icon's green. The system switch turns grey whenever its window is not key,
+/// which a menu bar panel often is not, so it could look off while separation runs.
+private struct GreenSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            Capsule()
+                .fill(Color(configuration.isOn ? Palette.accent : Palette.track))
+                .frame(width: 46, height: 26)
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle()
+                        .fill(.white)
+                        .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                        .padding(2.5)
+                }
+                .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityLabel(Text(verbatim: "Separatit"))
+        .accessibilityValue(Text(verbatim: configuration.isOn ? "1" : "0"))
     }
 }
 

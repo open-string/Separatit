@@ -32,6 +32,10 @@
 "discardRecording" = "Verwerfen";
 "discardRecordingQuestion" = "Diese Aufnahme verwerfen?";
 "keepRecording" = "Aufnahme behalten";
+"quitUnsavedQuestion" = "Aufnahme vor dem Beenden sichern?";
+"quitUnsavedNote" = "Wenn du sie nicht sicherst, geht die Aufnahme verloren.";
+"dontSave" = "Nicht sichern";
+"cancel" = "Abbrechen";
 "computerKeyboard" = "Computertastatur";
 "musicalTyping" = "Musiktastatur";
 "typingOctave" = "Oktave %d";

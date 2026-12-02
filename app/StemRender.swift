@@ -144,6 +144,31 @@ private struct StereoLowPass {
     }
 }
 
+/// How much latency separation trades for less work. The raw values are the engine's SRF_TIER_* values.
+enum SeparationTier: Int, CaseIterable, Identifiable {
+    case lowLatency = 2
+    case standard = 1
+    case powerSaving = 0
+
+    static let key = "separationTier"
+
+    /// Standard by default: Low Latency needs about twice the work, which keeps an older Mac's GPU busy.
+    static var saved: SeparationTier {
+        (UserDefaults.standard.object(forKey: key) as? Int).flatMap(SeparationTier.init) ?? .standard
+    }
+
+    var id: Self { self }
+
+    /// The engine's latency at this tier (srf_stream.h), for Settings. The window reports the running engine's own.
+    var milliseconds: Int {
+        switch self {
+        case .lowLatency: 337
+        case .standard: 417
+        case .powerSaving: 497
+        }
+    }
+}
+
 /// All scratch storage is allocated before HAL starts. The model runs on its own streaming worker.
 final class StemRender {
     private static let modelRate = 48_000
@@ -168,12 +193,12 @@ final class StemRender {
     let hasSignal = Atomic<Bool>(false)
     let latencyMilliseconds: Int
 
-    init(rate: Int, controls: MixControls, meters: MixMeters) throws {
+    init(rate: Int, tier: SeparationTier, controls: MixControls, meters: MixMeters) throws {
         guard let weights = Bundle.main.url(forResource: "sprime_k13000ema_f16", withExtension: "gguf", subdirectory: "models") else {
             throw RouteError.missingModel
         }
         var error = [CChar](repeating: 0, count: 256)
-        guard let engine = srf_stream_open_sprime_balanced(weights.path, &error, error.count) else {
+        guard let engine = srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count) else {
             NSLog("Separatit model: %@", String(cString: error))
             throw RouteError.modelFailed
         }

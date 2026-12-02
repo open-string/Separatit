@@ -32,7 +32,9 @@ long long now_us() { return std::chrono::duration_cast<std::chrono::microseconds
 struct StepStats {
     std::vector<double> v;                      // rolling window of the last step times
     std::atomic<double> p95{0.0};
+    std::atomic<double> total{0.0};             // all step time since open, for the mean
     void add(double ms) {
+        total.store(total.load() + ms);
         if (v.size() >= 512) v.erase(v.begin(), v.begin() + 256);   // cheap amortized trim
         v.push_back(ms);
         std::vector<double> s = v;
@@ -222,20 +224,33 @@ srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, i
     return open_stream(gguf_path, {S, A, R, N, W}, analysis_half_ms, synth_half_ms, backend, delay_ms, err, err_len);
 }
 
+srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const char* backend, char* err, size_t err_len) {
+#if defined(SRF_HAVE_METAL)
+    const std::string name = backend && *backend ? backend : "metal";
+#else
+    const std::string name = backend && *backend ? backend : "gpu";
+#endif
+    StreamConfig cfg;
+    switch (tier) {
+    case SRF_TIER_LOW_LATENCY: cfg = {2, 1, 7, 50, 12}; break;
+    case SRF_TIER_STANDARD: cfg = {4, 1, 7, 50, 12}; break;
+    case SRF_TIER_POWER_SAVING: cfg = {6, 1, 9, 50, 12}; break;
+    default:
+        if (err && err_len) std::snprintf(err, err_len, "unknown tier %d", tier);
+        return nullptr;
+    }
+    // the optimized layout (trimmed heads, emitted-frame readback) pays off on accelerators; CPU keeps the reference
+    // layout
+    cfg.optimize_balanced = name != "cpu";
+    return open_stream(gguf_path, cfg, 62, 16, name.c_str(), 0, err, err_len);
+}
+
 srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char* backend, char* err, size_t err_len) {
-    const std::string name = backend && *backend ? backend : "auto";
-    // the optimized Balanced layout (trimmed heads, emitted-frame readback) pays off on accelerators; CPU keeps the
-    // reference layout
-    const bool optimize = name != "cpu";
-    return open_stream(gguf_path, {2, 1, 7, 50, 12, optimize}, 62, 16, name.c_str(), 0, err, err_len);
+    return srf_stream_open_sprime_tier(gguf_path, SRF_TIER_LOW_LATENCY, backend && *backend ? backend : "auto", err, err_len);
 }
 
 srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, size_t err_len) {
-#if defined(SRF_HAVE_METAL)
-    return srf_stream_open_sprime_balanced_on(gguf_path, "metal", err, err_len);
-#else
-    return srf_stream_open_sprime_balanced_on(gguf_path, "gpu", err, err_len);
-#endif
+    return srf_stream_open_sprime_tier(gguf_path, SRF_TIER_LOW_LATENCY, nullptr, err, err_len);
 }
 
 int srf_stream_discrete_gpu(char* name, size_t name_len) {
@@ -329,5 +344,6 @@ long long srf_stream_out_samples(const srf_stream* e) { return e ? e->out_sample
 long long srf_stream_starved(const srf_stream* e) { return e ? e->starved.load() : -1; }
 long long srf_stream_steps(const srf_stream* e) { return e ? e->steps.load() : -1; }
 double srf_stream_step_ms_p95(const srf_stream* e) { return e ? e->step_ms.p95.load() : -1.0; }
+double srf_stream_step_ms_total(const srf_stream* e) { return e ? e->step_ms.total.load() : -1.0; }
 
 }  // extern "C"

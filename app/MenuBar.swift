@@ -16,9 +16,13 @@ import SwiftUI
     private var item: NSStatusItem?
     private var activity: NSObjectProtocol?
     private var subscriptions: Set<AnyCancellable> = []
+    /// Watch for a click or key that closes the panel, while it is open.
+    private var monitors: [Any] = []
     private lazy var panel: NSPopover = {
         let panel = NSPopover()
-        panel.behavior = .transient
+        // The panel closes itself (see watchForDismissal), because a transient popover only closes on clicks
+        // while the app is active, and a click on the icon would both close it and open it again.
+        panel.behavior = .applicationDefined
         // Always dark grey and translucent, in light mode too. The panel's colors resolve to their dark variants.
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.delegate = self
@@ -42,6 +46,9 @@ import SwiftUI
             // Double-clicking the title bar can minimize without using the button.
             guard let self, let window, $0.object as? NSWindow === window, item != nil else { return }
             hide()
+        }.store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification).sink { [weak self] _ in
+            self?.closePanel()
         }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: NSWindow.willCloseNotification).sink { [weak self] in
             guard let self, let window, $0.object as? NSWindow === window else { return }
@@ -115,12 +122,42 @@ import SwiftUI
         NSApp.activate()
         panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         button.highlight(true)
+        watchForDismissal()
     }
 
     private func closePanel() {
+        stopWatching()
         guard panel.isShown else { return }
         panel.close()
         item?.button?.highlight(false)
+    }
+
+    /// A click anywhere but the panel closes it, in another app or in this one, and so does Esc.
+    /// A click on the icon is left to clicked(), which closes the panel.
+    private func watchForDismissal() {
+        stopWatching()
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in self?.closePanel() }) {
+            monitors.append(monitor)
+        }
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: clicks.union(.keyDown), handler: { [weak self] event in
+            guard let self else { return event }
+            if event.type == .keyDown {
+                guard event.keyCode == 53 else { return event } // Esc
+                closePanel()
+                return nil
+            }
+            let window = event.window
+            if window !== panel.contentViewController?.view.window, window !== item?.button?.window { closePanel() }
+            return event
+        }) {
+            monitors.append(monitor)
+        }
+    }
+
+    private func stopWatching() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
     }
 
     private func openWindow() {
@@ -128,13 +165,10 @@ import SwiftUI
         show()
     }
 
-    /// A click on the icon closes the panel in clicked(). Closing it here as well would open it again on the same click.
-    func popoverShouldClose(_ popover: NSPopover) -> Bool {
-        guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .rightMouseDown else { return true }
-        return event.window !== item?.button?.window
+    func popoverDidClose(_ notification: Notification) {
+        stopWatching()
+        item?.button?.highlight(false)
     }
-
-    func popoverDidClose(_ notification: Notification) { item?.button?.highlight(false) }
 
     private func showMenu() {
         item?.menu = makeMenu()

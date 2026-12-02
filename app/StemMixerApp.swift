@@ -9,6 +9,8 @@ import SwiftUI
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBar.setVisible(MenuBar.isEnabled)
+        // Asked now, so that the first start separates at once.
+        AudioCapturePermission.requestIfUndetermined()
         // Not tied to the window, so the mixer keeps up with changes while it is hidden.
         Task {
             while !Task.isCancelled {
@@ -49,7 +51,7 @@ import SwiftUI
             MixerCommands(model: delegate.mixer)
         }
         Settings {
-            SettingsView(setMenuBarVisible: delegate.menuBar.setVisible)
+            SettingsView(setMenuBarVisible: delegate.menuBar.setVisible, applyTier: delegate.mixer.refresh)
         }
     }
 }

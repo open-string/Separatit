@@ -32,6 +32,10 @@
 "discardRecording" = "Descartar";
 "discardRecordingQuestion" = "¿Descartar esta grabación?";
 "keepRecording" = "Conservar grabación";
+"quitUnsavedQuestion" = "¿Guardar la grabación antes de salir?";
+"quitUnsavedNote" = "Si no la guardas, la grabación se perderá.";
+"dontSave" = "No guardar";
+"cancel" = "Cancelar";
 "computerKeyboard" = "Teclado del ordenador";
 "musicalTyping" = "Escritura musical";
 "typingOctave" = "Octava %d";

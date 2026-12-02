@@ -36,7 +36,7 @@ Download the latest build from [Releases](https://github.com/open-string/Separat
 
 - **Any source.** Separate the whole system output, or pick one running app.
 - **Four stems.** Vocals, bass, drums and other, each with its own volume, mute and level meter (−48 to 0 dBFS). Double-click a slider to return it to 100%.
-- **Low latency.** The model adds a fixed delay of about 337 ms; your output device may add more.
+- **Choose your latency.** In Settings, pick **Low Latency** (about 337 ms; best on a Mac with M4 or later), **Standard** (about 417 ms, the default, with about half the GPU work) or **Power Saving** (about 497 ms). Your output device may add more.
 - **Jam.** Play along with an audio interface input, a MIDI keyboard or your computer keyboard. MIDI uses a built-in piano, or an AU, VST3 or VST2 instrument installed on your computer.
 - **Record.** Save the original source or the separated mix, plus your Jam performance, to a WAV file.
 - **Send to other apps.** Route the mix to a virtual mono output (macOS) or VB-CABLE (Windows), for example into OBS.
@@ -51,8 +51,8 @@ Download the latest build from [Releases](https://github.com/open-string/Separat
   </picture>
 </p>
 
-1. Open Separatit. The source defaults to **System Audio**; you can also choose a running app from the source menu.
-2. Click the start button and play some audio. The first time, allow system audio recording when macOS asks.
+1. Open Separatit. The first time, allow system audio recording when macOS asks. The source defaults to **System Audio**; you can also choose a running app from the source menu.
+2. Click the start button and play some audio.
 3. Adjust the four tracks. The mix plays on the selected output, which follows the macOS default at first.
 
 Stopping separation or quitting restores normal playback of the source.

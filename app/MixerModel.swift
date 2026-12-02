@@ -428,7 +428,7 @@ private final class RouteWorker: @unchecked Sendable {
                 }
                 self.recordingTake = take
                 self.recordingIssue = take.interrupted ? .recordingInterrupted : nil
-                self.saveRecording()
+                if self.quitAfterRecording != nil { self.confirmQuitWithRecording() } else { self.saveRecording() }
             }
         case .recording: stopRecording()
         case .unsaved: saveRecording()
@@ -576,8 +576,38 @@ private final class RouteWorker: @unchecked Sendable {
         quitAfterRecording = completion
         switch recordingState {
         case .starting, .recording: stopRecording()
-        case .unsaved: saveRecording()
+        // After the app has answered that it will reply later, so the reply never comes first
+        case .unsaved: DispatchQueue.main.async { self.confirmQuitWithRecording() }
         default: break
+        }
+    }
+
+    /// Quitting with a recording that is not saved: save it, quit without it, or stay.
+    /// Cancelling the save panel that Save opens also keeps the app open, with the recording.
+    private func confirmQuitWithRecording() {
+        guard let take = recordingTake else { resolveRecordingQuit(saved: true); return }
+        recordingState = .unsaved
+        let language = AppLanguage.saved
+        let alert = NSAlert()
+        alert.messageText = language.practiceText("quitUnsavedQuestion")
+        alert.informativeText = language.practiceText("quitUnsavedNote")
+        alert.addButton(withTitle: language.practiceText("saveRecording")).keyEquivalent = "\r"
+        alert.addButton(withTitle: language.practiceText("cancel")).keyEquivalent = "\u{1b}"
+        let quitWithout = alert.addButton(withTitle: language.practiceText("dontSave"))
+        quitWithout.keyEquivalent = "d"
+        quitWithout.keyEquivalentModifierMask = .command
+        NSApp.activate()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            saveRecording()
+        case .alertThirdButtonReturn:
+            take.discard()
+            recordingTake = nil
+            recordingState = .idle
+            recordingIssue = nil
+            resolveRecordingQuit(saved: true)
+        default:
+            resolveRecordingQuit(saved: false)
         }
     }
 
@@ -701,7 +731,7 @@ private final class RouteWorker: @unchecked Sendable {
         }
 
         let request = RouteRequest(source: source, output: output, practice: practice,
-                                   separate: enabled && source != .monitorOnly)
+                                   separate: enabled && source != .monitorOnly, tier: .saved)
         guard request != activeRequest, request != failedRequest else { return }
         resetInstrumentEditor()
         activeRequest = request

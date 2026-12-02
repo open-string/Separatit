@@ -2,10 +2,12 @@ import SwiftUI
 
 struct SettingsView: View {
     let setMenuBarVisible: (Bool) -> Void
+    let applyTier: () -> Void
 
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     @AppStorage(MenuBar.key) private var showInMenuBar = true
     @AppStorage(AppLanguage.key) private var language = AppLanguage.english
+    @AppStorage(SeparationTier.key) private var tier = SeparationTier.standard
 
     var body: some View {
         let strings = language.strings
@@ -17,6 +19,16 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+            }
+            Section {
+                Picker(strings.performance, selection: $tier) {
+                    ForEach(SeparationTier.allCases) { tier in
+                        Text("\(strings.name(tier)) · \(strings.aboutMilliseconds(tier.milliseconds))").tag(tier)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+            } footer: {
+                note(strings.performanceNote)
             }
             Section {
                 Toggle(strings.showInMenuBar, isOn: $showInMenuBar)
@@ -39,6 +51,7 @@ struct SettingsView: View {
         .navigationTitle(strings.settings)
         .onChange(of: appearance) { _, appearance in appearance.apply() }
         .onChange(of: showInMenuBar) { _, visible in setMenuBarVisible(visible) }
+        .onChange(of: tier) { _, _ in applyTier() }
         .onChange(of: language) { _, language in language.applyToSystemMenus() }
     }
 

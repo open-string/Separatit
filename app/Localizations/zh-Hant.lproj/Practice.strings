@@ -32,6 +32,10 @@
 "discardRecording" = "捨棄";
 "discardRecordingQuestion" = "捨棄這段錄音？";
 "keepRecording" = "保留錄音";
+"quitUnsavedQuestion" = "結束前要儲存錄音嗎？";
+"quitUnsavedNote" = "如果不儲存，這段錄音會遺失。";
+"dontSave" = "不儲存";
+"cancel" = "取消";
 "computerKeyboard" = "電腦鍵盤";
 "musicalTyping" = "音樂鍵盤";
 "typingOctave" = "八度 %d";

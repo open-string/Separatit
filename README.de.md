@@ -36,7 +36,7 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Separat
 
 - **Jede Quelle.** Trenne die gesamte Systemausgabe oder wähle eine laufende App aus.
 - **Vier Spuren.** Gesang, Bass, Schlagzeug und Andere, jeweils mit eigener Lautstärke, Stummschaltung und Pegelanzeige (−48 bis 0 dBFS). Ein Doppelklick auf einen Regler setzt ihn auf 100 % zurück.
-- **Geringe Latenz.** Das Modell fügt eine feste Verzögerung von etwa 337 ms hinzu; dein Ausgabegerät kann noch etwas dazu addieren.
+- **Wählbare Latenz.** Wähle in den **Einstellungen** **Niedrige Latenz** (etwa 337 ms; für Macs mit M4 oder neuer empfohlen), **Standard** (etwa 417 ms, voreingestellt, mit etwa halb so viel GPU-Last) oder **Energie sparen** (etwa 497 ms). Dein Ausgabegerät kann noch etwas dazu addieren.
 - **Jam.** Spiel mit über einen Eingang deines Audio-Interfaces, ein MIDI-Keyboard oder die Computertastatur. MIDI nutzt ein eingebautes Klavier oder ein AU-, VST3- oder VST2-Instrument, das auf deinem Computer installiert ist.
 - **Aufnahme.** Speichere die Originalquelle oder den getrennten Mix zusammen mit deinem Jam-Spiel als WAV-Datei.
 - **An andere Apps senden.** Leite den Mix an einen virtuellen Monoausgang (macOS) oder an VB-CABLE (Windows) weiter, zum Beispiel in OBS.
@@ -51,8 +51,8 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Separat
   </picture>
 </p>
 
-1. Öffne Separatit. Als Quelle ist **Systemaudio** voreingestellt; du kannst im Quellenmenü auch eine laufende App auswählen.
-2. Klicke auf die Starttaste und spiel etwas ab. Erlaube beim ersten Mal die Aufnahme von Systemaudio, wenn macOS danach fragt.
+1. Öffne Separatit. Erlaube beim ersten Mal die Aufnahme von Systemaudio, wenn macOS danach fragt. Als Quelle ist **Systemaudio** voreingestellt; du kannst im Quellenmenü auch eine laufende App auswählen.
+2. Klicke auf die Starttaste und spiel etwas ab.
 3. Stell die vier Spuren ein. Der Mix wird über das ausgewählte Ausgabegerät wiedergegeben, das anfangs der Standardausgabe von macOS folgt.
 
 Wenn du die Trennung stoppst oder die App beendest, wird die Quelle wieder normal wiedergegeben.

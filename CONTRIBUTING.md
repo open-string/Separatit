@@ -77,7 +77,7 @@ $T run $M song.f32 gpu test.f32               # real time, on the discrete GPU
 $T diff reference.f32 test.f32                # SNR per stem
 ```
 
-`run` reports the p95 step time and the number of samples that came out as silence because a step was late (`starved samples`). The first run after a build also compiles GPU pipelines, so run it twice and use the second result. A pace argument above 1 feeds the input more slowly, which lets you check the accuracy of a backend that is too slow for real time. A reference run must report 0 starved samples; if it doesn't, raise the pace.
+`run` reports the p95 step time, the share of the audio's duration the engine spent in steps (`busy`, roughly the GPU load) and the number of samples that came out as silence because a step was late (`starved samples`). An optional tier argument after the pace picks the streaming tier: 0 Power Saving, 1 Standard or 2 Low Latency (the default). The first run after a build also compiles GPU pipelines, so run it twice and use the second result. A pace argument above 1 feeds the input more slowly, which lets you check the accuracy of a backend that is too slow for real time. A reference run must report 0 starved samples; if it doesn't, raise the pace.
 
 On a Mac you can test the Vulkan path through MoltenVK. Install `brew install molten-vk vulkan-loader vulkan-headers spirv-headers shaderc`, and add `-DCMAKE_PREFIX_PATH=/opt/homebrew` to the first `cmake` command. Then use the backend `dev:Vulkan0`.
 

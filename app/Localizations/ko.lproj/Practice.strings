@@ -32,6 +32,10 @@
 "discardRecording" = "버리기";
 "discardRecordingQuestion" = "이 녹음을 버리겠습니까?";
 "keepRecording" = "녹음 유지";
+"quitUnsavedQuestion" = "종료하기 전에 녹음을 저장하겠습니까?";
+"quitUnsavedNote" = "저장하지 않으면 녹음이 사라집니다.";
+"dontSave" = "저장 안 함";
+"cancel" = "취소";
 "computerKeyboard" = "컴퓨터 키보드";
 "musicalTyping" = "음악 타이핑";
 "typingOctave" = "옥타브 %d";

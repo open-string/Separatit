@@ -36,7 +36,7 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
 
 - **Cualquier fuente.** Separa toda la salida del sistema o elige una app en ejecución.
 - **Cuatro pistas.** Voces, bajo, batería y otros, cada una con su volumen, su silencio y su medidor de nivel (−48 a 0 dBFS). Haz doble clic en un regulador para volver al 100 %.
-- **Baja latencia.** El modelo añade un retardo fijo de unos 337 ms; tu dispositivo de salida puede añadir algo más.
+- **Elige la latencia.** En **Ajustes**, elige **Baja latencia** (unos 337 ms; recomendado en un Mac con M4 o posterior), **Estándar** (unos 417 ms, la opción predeterminada, con la mitad de carga de GPU aproximadamente) o **Ahorro de energía** (unos 497 ms). Tu dispositivo de salida puede añadir algo más.
 - **Jam.** Toca encima con la entrada de una interfaz de audio, un teclado MIDI o el teclado del ordenador. El MIDI usa un piano integrado o un instrumento AU, VST3 o VST2 instalado en tu ordenador.
 - **Grabación.** Guarda la fuente original o la mezcla separada, junto con lo que toques en Jam, en un archivo WAV.
 - **Envío a otras apps.** Envía la mezcla a una salida virtual mono (macOS) o a VB-CABLE (Windows), por ejemplo para usarla en OBS.
@@ -51,8 +51,8 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
   </picture>
 </p>
 
-1. Abre Separatit. La fuente predeterminada es **Audio del sistema**; también puedes elegir una app en ejecución en el menú de fuentes.
-2. Haz clic en el botón de inicio y reproduce algo. La primera vez, permite la grabación del audio del sistema cuando macOS lo pida.
+1. Abre Separatit. La primera vez, permite la grabación del audio del sistema cuando macOS lo pida. La fuente predeterminada es **Audio del sistema**; también puedes elegir una app en ejecución en el menú de fuentes.
+2. Haz clic en el botón de inicio y reproduce algo.
 3. Ajusta las cuatro pistas. La mezcla suena por la salida seleccionada, que al principio sigue la salida predeterminada de macOS.
 
 Al detener la separación o salir de la app, la fuente vuelve a sonar con normalidad.

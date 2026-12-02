@@ -36,7 +36,7 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
 
 - **N’importe quelle source.** Séparez toute la sortie du système, ou choisissez une app en cours d’exécution.
 - **Quatre pistes.** Voix, basse, batterie et autres, chacune avec son volume, sa coupure du son et son indicateur de niveau (−48 à 0 dBFS). Double-cliquez sur un curseur pour le ramener à 100 %.
-- **Faible latence.** Le modèle ajoute un retard fixe d’environ 337 ms ; votre périphérique de sortie peut en ajouter un peu.
+- **Latence au choix.** Dans **Réglages**, choisissez **Faible latence** (environ 337 ms ; conseillé sur un Mac avec M4 ou ultérieur), **Standard** (environ 417 ms, par défaut, avec environ deux fois moins de travail GPU) ou **Économie d’énergie** (environ 497 ms). Votre périphérique de sortie peut en ajouter un peu.
 - **Jam.** Jouez par-dessus avec l’entrée d’une interface audio, un clavier MIDI ou le clavier de l’ordinateur. Le MIDI utilise un piano intégré, ou un instrument AU, VST3 ou VST2 installé sur votre ordinateur.
 - **Enregistrement.** Enregistrez la source d’origine ou le mix séparé, avec votre jeu en Jam, dans un fichier WAV.
 - **Envoi vers d’autres apps.** Envoyez le mix vers une sortie virtuelle mono (macOS) ou vers VB-CABLE (Windows), par exemple pour l’utiliser dans OBS.
@@ -51,8 +51,8 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
   </picture>
 </p>
 
-1. Ouvrez Separatit. La source par défaut est **Audio du système** ; vous pouvez aussi choisir une app en cours d’exécution dans le menu des sources.
-2. Cliquez sur le bouton de démarrage et lancez la lecture. La première fois, autorisez l’enregistrement de l’audio du système lorsque macOS le demande.
+1. Ouvrez Separatit. La première fois, autorisez l’enregistrement de l’audio du système lorsque macOS le demande. La source par défaut est **Audio du système** ; vous pouvez aussi choisir une app en cours d’exécution dans le menu des sources.
+2. Cliquez sur le bouton de démarrage et lancez la lecture.
 3. Réglez les quatre pistes. Le mix est joué sur la sortie sélectionnée, qui suit au départ la sortie par défaut de macOS.
 
 Arrêter la séparation ou quitter l’app rétablit la lecture normale de la source.

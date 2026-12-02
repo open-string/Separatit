@@ -31,6 +31,14 @@ srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, si
 // S' Balanced on an explicit backend: "metal" | "gpu" (a discrete GPU, never an integrated one) | "cpu" |
 // "dev:<ggml device name>" (e.g. "dev:Vulkan0", for tests).
 srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char* backend, char* err, size_t err_len);
+// S' at one of three streaming tiers.  A step takes S new 40 ms tokens and recomputes R; the latency grows by 40 ms for
+// each token per step, and the work per second of audio shrinks as steps get fewer.
+//   SRF_TIER_LOW_LATENCY   S/A/R = 2/1/7, 337 ms: S' Balanced, the heaviest
+//   SRF_TIER_STANDARD      S/A/R = 4/1/7, 417 ms: about half the work
+//   SRF_TIER_POWER_SAVING  S/A/R = 6/1/9, 497 ms: the least work
+// backend: as for srf_stream_open_sprime_balanced_on, or NULL for the platform's default.
+enum { SRF_TIER_POWER_SAVING = 0, SRF_TIER_STANDARD = 1, SRF_TIER_LOW_LATENCY = 2 };
+srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const char* backend, char* err, size_t err_len);
 // 1 when this build can run on a discrete GPU, with its description written to name; 0 otherwise.
 int srf_stream_discrete_gpu(char* name, size_t name_len);
 void srf_stream_close(srf_stream*);
@@ -58,6 +66,7 @@ long long srf_stream_out_samples(const srf_stream*);     // samples emitted per 
 long long srf_stream_starved(const srf_stream*);         // slots that were zero-filled
 long long srf_stream_steps(const srf_stream*);           // engine steps run
 double srf_stream_step_ms_p95(const srf_stream*);        // engine step wall time p95
+double srf_stream_step_ms_total(const srf_stream*);      // engine step wall time, summed since open
 
 #ifdef __cplusplus
 }

@@ -32,6 +32,10 @@
 "discardRecording" = "Supprimer";
 "discardRecordingQuestion" = "Supprimer cet enregistrement ?";
 "keepRecording" = "Conserver la prise";
+"quitUnsavedQuestion" = "Sauvegarder la prise avant de quitter ?";
+"quitUnsavedNote" = "Si vous ne la sauvegardez pas, la prise sera perdue.";
+"dontSave" = "Ne pas sauvegarder";
+"cancel" = "Annuler";
 "computerKeyboard" = "Clavier de l’ordinateur";
 "musicalTyping" = "Saisie musicale";
 "typingOctave" = "Octave %d";

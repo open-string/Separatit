@@ -1,6 +1,6 @@
 // srf_compare: run S' Balanced on one backend over a music file, and compare the stems two runs produce.
 //
-//   srf_compare run  <model.gguf> <input.f32> <backend> <stems.f32> [pace]
+//   srf_compare run  <model.gguf> <input.f32> <backend> <stems.f32> [pace] [tier]
 //   srf_compare diff <a.f32> <b.f32>
 //   srf_compare gpu
 //
@@ -8,6 +8,7 @@
 //   ffmpeg -i song.wav -f f32le -ac 2 -ar 48000 input.f32
 // The input is fed in 20 ms blocks, as the apps do.  pace 1 feeds it in real time (the default); larger values feed it
 // more slowly, so a backend that is too slow for real time still produces complete stems to compare.
+// tier is 0 (power saving), 1 (standard) or 2 (low latency, S' Balanced: the default).
 // stems.f32 holds the eight output channels (vocals L/R, bass, drums, other) one after another, aligned with the input.
 #include "srf_stream.h"
 
@@ -36,7 +37,7 @@ bool load(const char* path, std::vector<float>& v) {
 
 int usage() {
     std::fprintf(stderr,
-                 "usage: srf_compare run <model.gguf> <input.f32> <backend> <stems.f32> [pace]\n"
+                 "usage: srf_compare run <model.gguf> <input.f32> <backend> <stems.f32> [pace] [tier]\n"
                  "       srf_compare diff <a.f32> <b.f32>\n"
                  "       srf_compare gpu\n"
                  "backend: cpu | metal | gpu | dev:<ggml device name>, e.g. dev:Vulkan0\n");
@@ -83,7 +84,7 @@ int diff(const char* path_a, const char* path_b) {
     return 0;
 }
 
-int run(const char* model, const char* input, const char* backend, const char* output, double pace) {
+int run(const char* model, const char* input, const char* backend, const char* output, double pace, int tier) {
     std::vector<float> in;
     if (!load(input, in) || in.size() < 2) {
         std::fprintf(stderr, "cannot read %s\n", input);
@@ -92,7 +93,7 @@ int run(const char* model, const char* input, const char* backend, const char* o
     const size_t frames = in.size() / 2;
     char error[512] = {0};
     const auto t0 = std::chrono::steady_clock::now();
-    srf_stream* s = srf_stream_open_sprime_balanced_on(model, backend, error, sizeof error);
+    srf_stream* s = srf_stream_open_sprime_tier(model, tier, backend, error, sizeof error);
     if (!s) {
         std::fprintf(stderr, "open failed: %s\n", error);
         return 1;
@@ -131,8 +132,10 @@ int run(const char* model, const char* input, const char* backend, const char* o
     std::ofstream(output, std::ios::binary)
         .write(reinterpret_cast<const char*>(stems.data()), static_cast<std::streamsize>(stems.size() * sizeof(float)));
 
-    std::printf("steps %lld, starved samples %lld, step p95 %.2f ms\n", srf_stream_steps(s), srf_stream_starved(s),
-                srf_stream_step_ms_p95(s));
+    // The share of the audio's duration that the engine spent in steps: how busy it keeps the GPU.
+    const double busy = srf_stream_step_ms_total(s) / (1000.0 * frames / 48000);
+    std::printf("steps %lld, starved samples %lld, step p95 %.2f ms, busy %.0f%%\n", srf_stream_steps(s),
+                srf_stream_starved(s), srf_stream_step_ms_p95(s), 100 * busy);
     const char* failure = srf_stream_error(s);
     const int status = failure ? 1 : 0;
     if (failure) std::fprintf(stderr, "stream error: %s\n", failure);
@@ -145,10 +148,11 @@ int run(const char* model, const char* input, const char* backend, const char* o
 int main(int argc, char** argv) {
     if (argc == 2 && !std::strcmp(argv[1], "gpu")) return gpu();
     if (argc == 4 && !std::strcmp(argv[1], "diff")) return diff(argv[2], argv[3]);
-    if ((argc == 6 || argc == 7) && !std::strcmp(argv[1], "run")) {
-        const double pace = argc == 7 ? std::atof(argv[6]) : 1.0;
+    if (argc >= 6 && argc <= 8 && !std::strcmp(argv[1], "run")) {
+        const double pace = argc >= 7 ? std::atof(argv[6]) : 1.0;
+        const int tier = argc == 8 ? std::atoi(argv[7]) : SRF_TIER_LOW_LATENCY;
         if (!(pace >= 1.0)) return usage();
-        return run(argv[2], argv[3], argv[4], argv[5], pace);
+        return run(argv[2], argv[3], argv[4], argv[5], pace, tier);
     }
     return usage();
 }
