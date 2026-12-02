@@ -36,7 +36,7 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
 
 - **Cualquier fuente.** Separa toda la salida del sistema o elige una app en ejecución.
 - **Cuatro pistas.** Voces, bajo, batería y otros, cada una con su volumen, su silencio y su medidor de nivel (−48 a 0 dBFS). Haz doble clic en un regulador para volver al 100 %.
-- **Elige la latencia.** En **Ajustes**, elige **Baja latencia** (unos 337 ms; recomendado en un Mac con M4 o posterior), **Estándar** (unos 417 ms, la opción predeterminada, con la mitad de carga de GPU aproximadamente) o **Ahorro de energía** (unos 497 ms). Tu dispositivo de salida puede añadir algo más.
+- **Elige la latencia.** En **Ajustes**, elige **Baja latencia** (unos 337 ms; recomendado en un Mac con M4 o posterior), **Estándar** (unos 417 ms, con la mitad de carga de GPU aproximadamente) o **Ahorro de energía** (unos 497 ms, la opción predeterminada, con un tercio aproximadamente). Tu dispositivo de salida puede añadir algo más.
 - **Jam.** Toca encima con la entrada de una interfaz de audio, un teclado MIDI o el teclado del ordenador. El MIDI usa un piano integrado o un instrumento AU, VST3 o VST2 instalado en tu ordenador.
 - **Grabación.** Guarda la fuente original o la mezcla separada, junto con lo que toques en Jam, en un archivo WAV.
 - **Envío a otras apps.** Envía la mezcla a una salida virtual mono (macOS) o a VB-CABLE (Windows), por ejemplo para usarla en OBS.

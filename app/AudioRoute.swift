@@ -128,13 +128,13 @@ struct RouteRequest: Equatable {
     let tier: SeparationTier
 
     init(source: CaptureSource, output: AudioEndpoint, practice: PracticeInput?, separate: Bool = true,
-         tier: SeparationTier = .standard) {
+         tier: SeparationTier = .powerSaving) {
         self.source = source
         self.output = output
         self.practice = practice
         self.separate = separate
         // Without separation the tier changes nothing, so it must not restart the route.
-        self.tier = separate ? tier : .standard
+        self.tier = separate ? tier : .powerSaving
     }
 }
 

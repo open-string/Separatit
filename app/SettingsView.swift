@@ -7,7 +7,7 @@ struct SettingsView: View {
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     @AppStorage(MenuBar.key) private var showInMenuBar = true
     @AppStorage(AppLanguage.key) private var language = AppLanguage.english
-    @AppStorage(SeparationTier.key) private var tier = SeparationTier.standard
+    @AppStorage(SeparationTier.key) private var tier = SeparationTier.powerSaving
 
     var body: some View {
         let strings = language.strings

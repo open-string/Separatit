@@ -152,9 +152,9 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
 
     static let key = "separationTier"
 
-    /// Standard by default: Low Latency needs about twice the work, which keeps an older Mac's GPU busy.
+    /// Power Saving by default: the lightest load, which suits any Mac. Low Latency needs nearly three times the work.
     static var saved: SeparationTier {
-        (UserDefaults.standard.object(forKey: key) as? Int).flatMap(SeparationTier.init) ?? .standard
+        (UserDefaults.standard.object(forKey: key) as? Int).flatMap(SeparationTier.init) ?? .powerSaving
     }
 
     var id: Self { self }
