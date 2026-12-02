@@ -57,7 +57,7 @@ Download the latest build from [Releases](https://github.com/open-string/Separat
 
 Stopping separation or quitting restores normal playback of the source.
 
-**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon to show or hide the window; right-click it to start, stop or quit. Closing the window quits the app. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
+**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the start button and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window quits the app. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
 
 **Output.** Choose the output device at the bottom of the window. **Add Mono Virtual Output** creates `Separatit Mono`, which other apps can use as an input. Installing the driver asks for administrator approval and restarts the macOS audio service.
 

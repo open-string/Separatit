@@ -58,17 +58,8 @@ struct MixerView: View {
                 .frame(height: 40)
             recordButton
                 .frame(width: Column.volume)
-            Button(action: model.toggle) {
-                SplitMark(lineWidth: 1.5)
-                    .frame(width: 20, height: 16.5)
-            }
-            .buttonStyle(RoundButtonStyle(
-                foreground: Color(model.enabled ? Palette.active : Palette.ground),
-                background: Color(Palette.ink)
-            ))
-            .help("\(model.enabled ? strings.stopHelp : strings.startHelp) (⌘↩)")
-            .accessibilityLabel(model.enabled ? strings.stop : strings.start)
-            .frame(width: Column.mute)
+            StartButton(model: model, strings: strings)
+                .frame(width: Column.mute)
         }
     }
 
@@ -154,7 +145,7 @@ struct MixerView: View {
 
     private var separationIndicator: some View {
         let active = model.enabled
-        let status = strings.status(separationStatus)
+        let status = strings.status(model.separationStatus(strings))
         let help = switch model.phase {
         case .mixing(let latency) where active: "\(status) · \(strings.latency(latency))"
         default: status
@@ -167,65 +158,12 @@ struct MixerView: View {
             .accessibilityLabel(status)
     }
 
-    private var separationStatus: String {
-        guard model.enabled else { return strings.stopped }
-        return switch model.phase {
-        case .idle, .starting: strings.connecting
-        case .waitingForApplication, .waiting: strings.waiting
-        case .mixing: strings.separating
-        case .failed(let error): strings.message(error)
-        }
-    }
-
     private func stemRow(_ stem: Stem) -> some View {
-        trackRow(strings.name(stem), level: model.levels[stem.rawValue], shortcut: stem.shortcut, running: model.enabled,
-                 setVolume: { model.setVolume($0, for: stem) }, toggleMute: { model.toggleMute(stem) },
-                 takePeak: { model.takePeak(stem) })
+        TrackRow(stem: stem, model: model, strings: strings)
     }
 
     private var jamRow: some View {
-        trackRow(language.practiceText("jamTrack"), level: model.jamLevel, shortcut: "5", running: model.monitoringInstrument,
-                 setVolume: model.setJamVolume, toggleMute: model.toggleJamMute, takePeak: model.takeJamPeak)
-    }
-
-    private func trackRow(_ name: String, level: StemLevel, shortcut: Character, running: Bool,
-                          setVolume: @escaping (Double) -> Void, toggleMute: @escaping () -> Void,
-                          takePeak: @escaping () -> Float) -> some View {
-        HStack(spacing: 0) {
-            Text(name)
-                .lineLimit(1)
-                .font(.system(size: 13))
-                .foregroundStyle(Color(level.muted ? Palette.secondary : Palette.ink))
-                .frame(width: Column.name, alignment: .leading)
-                .accessibilityHidden(true)
-            StemSlider(label: strings.volume(name), level: level, setVolume: setVolume)
-            .frame(height: 24)
-            .help(strings.sliderHelp)
-            .overlay(alignment: .bottom) {
-                LevelMeter(running: running, takePeak: takePeak)
-                    .frame(height: 4)
-                    .offset(y: 5)
-                    .accessibilityHidden(true)
-            }
-            Text("\(level.volume)%")
-                .font(.system(size: 12).monospacedDigit())
-                .foregroundStyle(Color(Palette.secondary))
-                // Lines up the percent signs, and keeps 100% centered under the record button.
-                .frame(width: 34, alignment: .trailing)
-                .frame(width: Column.volume)
-                .accessibilityHidden(true)
-            Button(action: toggleMute) {
-                Image(systemName: level.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .buttonStyle(IconButtonStyle(emphasized: level.muted))
-            .help("\(level.muted ? strings.unmute(name) : strings.mute(name)) (⌘\(String(shortcut)))")
-            .accessibilityRepresentation {
-                Toggle(strings.mute(name), isOn: Binding(get: { level.muted }, set: { _ in toggleMute() }))
-            }
-            .frame(width: Column.mute)
-        }
-        .frame(height: 50)
+        TrackRow(jamOf: model, language: language)
     }
 
     private var footer: some View {
@@ -531,6 +469,105 @@ struct MixerView: View {
     private func channelSymbol(_ index: Int) -> String { index < 50 ? "\(index + 1).circle" : "number.circle" }
 }
 
+/// A track's name, volume slider over its level meter, volume and mute button. The window and the menu bar panel share it.
+struct TrackRow: View {
+    let name: String
+    let level: StemLevel
+    let shortcut: Character
+    let running: Bool
+    let strings: Strings
+    let setVolume: (Double) -> Void
+    let toggleMute: () -> Void
+    let takePeak: () -> Float
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(name)
+                .lineLimit(1)
+                .font(.system(size: 13))
+                .foregroundStyle(Color(level.muted ? Palette.secondary : Palette.ink))
+                .frame(width: Column.name, alignment: .leading)
+                .accessibilityHidden(true)
+            StemSlider(label: strings.volume(name), level: level, setVolume: setVolume)
+            .frame(height: 24)
+            .help(strings.sliderHelp)
+            .overlay(alignment: .bottom) {
+                LevelMeter(running: running, takePeak: takePeak)
+                    .frame(height: 4)
+                    .offset(y: 5)
+                    .accessibilityHidden(true)
+            }
+            Text("\(level.volume)%")
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(Color(Palette.secondary))
+                // Lines up the percent signs, and keeps 100% centered under the record button.
+                .frame(width: 34, alignment: .trailing)
+                .frame(width: Column.volume)
+                .accessibilityHidden(true)
+            Button(action: toggleMute) {
+                Image(systemName: level.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(IconButtonStyle(emphasized: level.muted))
+            .help("\(level.muted ? strings.unmute(name) : strings.mute(name)) (⌘\(String(shortcut)))")
+            .accessibilityRepresentation {
+                Toggle(strings.mute(name), isOn: Binding(get: { level.muted }, set: { _ in toggleMute() }))
+            }
+            .frame(width: Column.mute)
+        }
+        .frame(height: 50)
+    }
+}
+
+extension TrackRow {
+    init(stem: Stem, model: MixerModel, strings: Strings) {
+        self.init(
+            name: strings.name(stem), level: model.levels[stem.rawValue], shortcut: stem.shortcut, running: model.enabled,
+            strings: strings, setVolume: { model.setVolume($0, for: stem) }, toggleMute: { model.toggleMute(stem) },
+            takePeak: { model.takePeak(stem) }
+        )
+    }
+
+    init(jamOf model: MixerModel, language: AppLanguage) {
+        self.init(
+            name: language.practiceText("jamTrack"), level: model.jamLevel, shortcut: "5", running: model.monitoringInstrument,
+            strings: language.strings, setVolume: model.setJamVolume, toggleMute: model.toggleJamMute, takePeak: model.takeJamPeak
+        )
+    }
+}
+
+/// Starts and stops separation. It shows the app icon's mark, in green while separation runs.
+struct StartButton: View {
+    @ObservedObject var model: MixerModel
+    let strings: Strings
+
+    var body: some View {
+        Button(action: model.toggle) {
+            SplitMark(lineWidth: 1.5)
+                .frame(width: 20, height: 16.5)
+        }
+        .buttonStyle(RoundButtonStyle(
+            foreground: Color(model.enabled ? Palette.active : Palette.ground),
+            background: Color(Palette.ink)
+        ))
+        .help("\(model.enabled ? strings.stopHelp : strings.startHelp) (⌘↩)")
+        .accessibilityLabel(model.enabled ? strings.stop : strings.start)
+    }
+}
+
+extension MixerModel {
+    /// What separation is doing, in words.
+    func separationStatus(_ strings: Strings) -> String {
+        guard enabled else { return strings.stopped }
+        return switch phase {
+        case .idle, .starting: strings.connecting
+        case .waitingForApplication, .waiting: strings.waiting
+        case .mixing: strings.separating
+        case .failed(let error): strings.message(error)
+        }
+    }
+}
+
 /// Give the input title and the compact output selector their own text hierarchy.
 private struct RouteLabel: View {
     let name: String
@@ -580,14 +617,14 @@ private struct PickerLabel: View {
     }
 }
 
-private enum Column {
+enum Column {
     // Fits the longest name, and leaves the slider a width that its meter's segments fill exactly.
     static let name: CGFloat = 86
     static let volume: CGFloat = 56
     static let mute: CGFloat = 40
 }
 
-private struct IconButtonStyle: ButtonStyle {
+struct IconButtonStyle: ButtonStyle {
     var emphasized = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -616,7 +653,7 @@ private struct IconButtonStyle: ButtonStyle {
 }
 
 /// The large record and play buttons.
-private struct RoundButtonStyle: ButtonStyle {
+struct RoundButtonStyle: ButtonStyle {
     let foreground: Color
     let background: Color
 

@@ -57,7 +57,7 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
 
 Al detener la separación o salir de la app, la fuente vuelve a sonar con normalidad.
 
-**Barra de menús.** El icono de la barra de menús está activado por defecto. Al minimizar, la ventana y el icono del Dock se ocultan y la separación sigue en marcha. Haz clic en el icono para mostrar u ocultar la ventana; haz clic derecho para iniciar o detener la separación, o para salir. Cerrar la ventana cierra la app. Si desactivas el icono en **Ajustes** (⌘,), la ventana se minimizará al Dock.
+**Barra de menús.** El icono de la barra de menús está activado por defecto. Al minimizar, la ventana y el icono del Dock se ocultan y la separación sigue en marcha. Haz clic en el icono para abrir un panel con el botón de inicio y el volumen de cada pista, desde el que también puedes volver a abrir la ventana; haz clic derecho para iniciar o detener la separación, o para salir. Cerrar la ventana cierra la app. Si desactivas el icono en **Ajustes** (⌘,), la ventana se minimizará al Dock.
 
 **Salida.** Elige el dispositivo de salida en la parte inferior de la ventana. **Añadir salida virtual mono…** crea `Separatit Mono`, que otras apps pueden usar como entrada. La instalación del controlador pide la aprobación de un administrador y reinicia el servicio de audio de macOS.
 

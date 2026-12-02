@@ -2,7 +2,8 @@ import Combine
 import SwiftUI
 
 /// Keeps the mixer within reach in the menu bar. Minimizing hides the window there instead of in the Dock.
-@MainActor final class MenuBar: NSObject {
+/// Clicking the icon opens a panel with the start button and the tracks. Right-clicking it opens a menu.
+@MainActor final class MenuBar: NSObject, NSPopoverDelegate {
     static let key = "showInMenuBar"
 
     static var isEnabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
@@ -15,6 +16,18 @@ import SwiftUI
     private var item: NSStatusItem?
     private var activity: NSObjectProtocol?
     private var subscriptions: Set<AnyCancellable> = []
+    private lazy var panel: NSPopover = {
+        let panel = NSPopover()
+        panel.behavior = .transient
+        // Always dark grey and translucent, in light mode too. The panel's colors resolve to their dark variants.
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.delegate = self
+        let content = NSHostingController(rootView: MenuBarPanel(model: mixer) { [weak self] in self?.openWindow() })
+        // The panel grows and shrinks with its content, such as the Jam Track.
+        content.sizingOptions = .preferredContentSize
+        panel.contentViewController = content
+        return panel
+    }()
 
     init(mixer: MixerModel) {
         self.mixer = mixer
@@ -46,6 +59,7 @@ import SwiftUI
 
     func setVisible(_ visible: Bool) {
         if !visible {
+            closePanel()
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
             // Without the icon, there would be no way back to a hidden window.
@@ -86,13 +100,41 @@ import SwiftUI
     @objc private func clicked() {
         let event = NSApp.currentEvent
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            closePanel()
             showMenu()
-        } else if NSApp.isActive, window?.isVisible == true {
-            hide()
+        } else if panel.isShown {
+            closePanel()
         } else {
-            show()
+            showPanel()
         }
     }
+
+    private func showPanel() {
+        guard let button = item?.button else { return }
+        // The panel takes keys, and closes on a click elsewhere, only while the app is active.
+        NSApp.activate()
+        panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        button.highlight(true)
+    }
+
+    private func closePanel() {
+        guard panel.isShown else { return }
+        panel.close()
+        item?.button?.highlight(false)
+    }
+
+    private func openWindow() {
+        closePanel()
+        show()
+    }
+
+    /// A click on the icon closes the panel in clicked(). Closing it here as well would open it again on the same click.
+    func popoverShouldClose(_ popover: NSPopover) -> Bool {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseDown || event.type == .rightMouseDown else { return true }
+        return event.window !== item?.button?.window
+    }
+
+    func popoverDidClose(_ notification: Notification) { item?.button?.highlight(false) }
 
     private func showMenu() {
         item?.menu = makeMenu()
