@@ -3,14 +3,17 @@ using System.Runtime.InteropServices;
 using System.Text;
 using NAudio.Wave;
 
-namespace Seperatit;
+namespace Separatit;
 
 internal static class NativeAudio
 {
-    private const string Dll = "seperatit_native.dll";
+    private const string Dll = "separatit_native.dll";
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr sep_split_open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte[] error, int length);
+    private static extern IntPtr sep_split_open_on([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string backend, byte[] error, int length);
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sep_gpu_name(byte[] name, int length);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void sep_split_close(IntPtr stream);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
@@ -27,11 +30,21 @@ internal static class NativeAudio
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int sep_capture_read(IntPtr capture, [Out] float[] destination, int frames);
 
-    internal static IntPtr OpenSeparator(string path)
+    // The app separates on a discrete GPU only. "cpu" remains for the smoke test on runners without a GPU.
+    internal static IntPtr OpenSeparator(string path, string backend = "gpu")
     {
         if (RuntimeInformation.ProcessArchitecture == Architecture.X64 && !System.Runtime.Intrinsics.X86.Avx2.IsSupported)
             throw new PlatformNotSupportedException("Balanced separation on Windows x64 requires AVX2.");
-        return Open(error => sep_split_open(path, error, error.Length));
+        return Open(error => sep_split_open_on(path, backend, error, error.Length));
+    }
+
+    // The name of the discrete GPU the separator will use, or null when this PC has none.
+    internal static string? DiscreteGpu()
+    {
+        var name = new byte[256];
+        if (sep_gpu_name(name, name.Length) != 1) return null;
+        var terminator = Array.IndexOf(name, (byte)0);
+        return Encoding.UTF8.GetString(name, 0, terminator < 0 ? name.Length : terminator);
     }
 
     internal static IntPtr OpenCapture(uint pid) =>

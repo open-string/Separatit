@@ -3,7 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace Seperatit;
+namespace Separatit;
 
 internal sealed class Typing(Action<int, int> play, Action<uint> send)
 {

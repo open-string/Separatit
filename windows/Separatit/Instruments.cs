@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Seperatit;
+namespace Separatit;
 
 internal record Instrument(string Path, string Id, string Name)
 {
@@ -36,7 +36,7 @@ internal sealed class VstInstrument : IDisposable
     internal void RemoveEditor() => sm_vst_remove_editor(handle);
     public void Dispose() => sm_vst_close(handle);
 
-    private const string Library = "seperatit_native.dll";
+    private const string Library = "separatit_native.dll";
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr sm_vst_open([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string id, double rate, byte[] error, int errorSize);
@@ -85,7 +85,7 @@ internal static class InstrumentScan
 
     internal static async Task<Instrument[]> Probe(string path)
     {
-        var result = Path.Combine(Path.GetTempPath(), $"Seperatit-plugin-{Guid.NewGuid():N}.json");
+        var result = Path.Combine(Path.GetTempPath(), $"Separatit-plugin-{Guid.NewGuid():N}.json");
         try
         {
             var start = new ProcessStartInfo(Environment.ProcessPath!)

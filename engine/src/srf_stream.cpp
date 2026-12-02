@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "dsp.hpp"
+#include "ggml-backend.h"
 #include "net.hpp"
 
 using namespace srf;
@@ -221,12 +222,31 @@ srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, i
     return open_stream(gguf_path, {S, A, R, N, W}, analysis_half_ms, synth_half_ms, backend, delay_ms, err, err_len);
 }
 
+srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char* backend, char* err, size_t err_len) {
+    const std::string name = backend && *backend ? backend : "auto";
+    // the optimized Balanced layout (trimmed heads, emitted-frame readback) pays off on accelerators; CPU keeps the
+    // reference layout
+    const bool optimize = name != "cpu";
+    return open_stream(gguf_path, {2, 1, 7, 50, 12, optimize}, 62, 16, name.c_str(), 0, err, err_len);
+}
+
 srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, size_t err_len) {
 #if defined(SRF_HAVE_METAL)
-    return open_stream(gguf_path, {2, 1, 7, 50, 12, true}, 62, 16, "metal", 0, err, err_len);
+    return srf_stream_open_sprime_balanced_on(gguf_path, "metal", err, err_len);
 #else
-    return open_stream(gguf_path, {2, 1, 7, 50, 12}, 62, 16, "cpu", 0, err, err_len);
+    return srf_stream_open_sprime_balanced_on(gguf_path, "gpu", err, err_len);
 #endif
+}
+
+int srf_stream_discrete_gpu(char* name, size_t name_len) {
+    try {
+        ggml_backend_dev_t dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
+        if (!dev) return 0;
+        if (name && name_len) std::snprintf(name, name_len, "%s", ggml_backend_dev_description(dev));
+        return 1;
+    } catch (...) {
+        return 0;
+    }
 }
 
 void srf_stream_close(srf_stream* e) {

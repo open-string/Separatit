@@ -148,7 +148,7 @@ private final class RouteWorker: @unchecked Sendable {
             onRecordingFinished = pending.finished
             DispatchQueue.main.async { pending.started(true) }
         } catch {
-            NSLog("Seperatit recording: %@", String(describing: error))
+            NSLog("Separatit recording: %@", String(describing: error))
             DispatchQueue.main.async { pending.started(false) }
         }
     }
@@ -370,7 +370,7 @@ private final class RouteWorker: @unchecked Sendable {
     func addVirtualOutput() {
         guard virtualStatus != .creating else { return }
         if VirtualOutput.driverID == nil {
-            guard let installer = Bundle.main.url(forResource: "Seperatit Virtual Audio", withExtension: "pkg"),
+            guard let installer = Bundle.main.url(forResource: "Separatit Virtual Audio", withExtension: "pkg"),
                   NSWorkspace.shared.open(installer) else {
                 virtualStatus = .failed
                 return
@@ -465,7 +465,7 @@ private final class RouteWorker: @unchecked Sendable {
                     try take.save(to: destination)
                     saved = true
                 } catch {
-                    NSLog("Seperatit save recording: %@", error.localizedDescription)
+                    NSLog("Separatit save recording: %@", error.localizedDescription)
                     saved = false
                 }
                 DispatchQueue.main.async {

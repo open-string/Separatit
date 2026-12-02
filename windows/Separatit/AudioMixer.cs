@@ -8,7 +8,7 @@ using NAudio.Midi;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
-namespace Seperatit;
+namespace Separatit;
 
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
     bool Record, bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable)
@@ -412,7 +412,7 @@ internal sealed class Piano
 
 internal sealed class Recording
 {
-    internal string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Seperatit-{Guid.NewGuid():N}.wav");
+    internal string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Separatit-{Guid.NewGuid():N}.wav");
     private readonly DateTime when = DateTime.Now;
     private readonly WaveFileWriter writer;
     private readonly float[]? mono;

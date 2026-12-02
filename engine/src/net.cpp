@@ -241,6 +241,87 @@ struct B {
     }
 };
 
+// ---------------------------------------------------------------------------------------------- standard-op path
+// The fused GGML_OP_SRF_* kernels exist only in the CPU and Metal backends.  On any other backend (Vulkan, CUDA, ...)
+// the same functions are composed from standard ggml ops; the definitions below follow ggml.h (ggml_srf_*) and the CPU
+// kernels in ggml-cpu/ops.cpp term by term.  All of them return contiguous F32 tensors.
+ggml_tensor* cast_to(ggml_context* c, ggml_tensor* t, ggml_type ty) { return ty == t->type ? t : ggml_cast(c, t, ty); }
+
+ggml_tensor* std_add3(ggml_context* c, ggml_tensor* a, ggml_tensor* b, ggml_tensor* x, ggml_type ty) {
+    return cast_to(c, ggml_add(c, ggml_add(c, a, b), x), ty);
+}
+
+ggml_tensor* std_rms(ggml_context* c, ggml_tensor* x, ggml_tensor* scale, ggml_tensor* bias, float eps, ggml_type ty) {
+    ggml_tensor* v = bias ? ggml_add(c, x, bias) : x;
+    return cast_to(c, ggml_mul(c, ggml_rms_norm(c, v, eps), scale), ty);
+}
+
+ggml_tensor* std_swiglu(ggml_context* c, ggml_tensor* x, ggml_tensor* bias, ggml_type ty) {
+    return cast_to(c, ggml_swiglu(c, ggml_add(c, x, bias)), ty);   // silu(x[:ff] + b[:ff]) * (x[ff:] + b[ff:])
+}
+
+// RoPE through the standard kernel.  rope.w is the plain RoPE table (pairs (2j, 2j+1), theta_j = p * 10000^(-j/16))
+// rounded to fp16 (check_rope_table), so normal-mode ggml_rope_ext reproduces ggml_srf_rope to fp16 precision, negative
+// positions included.  x (32*nh, n1, n2, n3) contiguous; pos I32 [n1].
+constexpr float kRopeBase = 10000.0f;
+
+ggml_tensor* std_rope(ggml_context* c, ggml_tensor* x, ggml_tensor* pos) {
+    if (!ggml_is_contiguous(x)) x = ggml_cont(c, x);
+    ggml_tensor* x4 = ggml_reshape_4d(c, x, 32, x->ne[0] / 32, x->ne[1], x->ne[2] * x->ne[3]);   // positions on dim 2
+    ggml_tensor* r = ggml_rope_ext(c, x4, pos, nullptr, 32, 0, 0, kRopeBase, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+    return ggml_reshape_4d(c, r, x->ne[0], x->ne[1], x->ne[2], x->ne[3]);
+}
+
+// The standard-op path relies on rope.w being the base-10000 table; refuse a model whose table is anything else.
+void check_rope_table(const std::vector<float>& t) {
+    double worst = 0.0;
+    for (int p = 0; p < (int)(t.size() / 32); ++p) {
+        for (int j = 0; j < 16; ++j) {
+            const double a = p * std::pow((double)kRopeBase, -j / 16.0);
+            worst = std::max(worst, std::fabs(std::cos(a) - t[(size_t)32 * p + 2 * j]) + std::fabs(std::sin(a) - t[(size_t)32 * p + 2 * j + 1]));
+        }
+    }
+    if (worst > 4e-3) throw std::runtime_error("net: rope.w is not the base-10000 RoPE table the standard-op path assumes");
+}
+
+// ggml_srf_nrrope: qkv bias, QK RMSNorm * scale over the whole d, RoPE (position pos[i1]) and v bias.  The k / v
+// section of the output is (head, is_v, dim)-ordered.  w = [qkv bias (3d) | q norm scale (d) | k norm scale (d)].
+ggml_tensor* std_nrrope(ggml_context* c, ggml_tensor* x, ggml_tensor* pos, ggml_tensor* w, float eps) {
+    const int64_t d = x->ne[0] / 3, n1 = x->ne[1], n2 = x->ne[2], n3 = x->ne[3], nh = d / 32, rows = n1 * n2 * n3;
+    ggml_tensor* xb = ggml_add(c, x, ggml_view_1d(c, w, 3 * d, 0));
+    auto part = [&](int i) { return ggml_view_4d(c, xb, d, n1, n2, n3, xb->nb[1], xb->nb[2], xb->nb[3], (size_t)i * d * 4); };
+    ggml_tensor* q = ggml_mul(c, ggml_rms_norm(c, part(0), eps), ggml_view_1d(c, w, d, (size_t)3 * d * 4));
+    ggml_tensor* k = ggml_mul(c, ggml_rms_norm(c, part(1), eps), ggml_view_1d(c, w, d, (size_t)4 * d * 4));
+    q = std_rope(c, q, pos);
+    k = std_rope(c, k, pos);
+    ggml_tensor* v = ggml_cont(c, part(2));
+    ggml_tensor* kv = ggml_concat(c, ggml_reshape_4d(c, k, 32, 1, nh, rows), ggml_reshape_4d(c, v, 32, 1, nh, rows), 1);
+    ggml_tensor* y = ggml_concat(c, ggml_reshape_2d(c, q, d, rows), ggml_reshape_2d(c, kv, 2 * d, rows), 0);
+    return ggml_reshape_4d(c, y, 3 * d, n1, n2, n3);
+}
+
+// ggml_srf_attn: softmax(scale * q k^T + mask) v independently per (head, batch).  q (D, H, Q, B); k, v (D, H, KV, B);
+// mask f32 [KV] or NULL.  Returns (D, H, Q, B).
+ggml_tensor* std_attn(ggml_context* c, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, ggml_tensor* mask, float scale, ggml_type ty) {
+    ggml_tensor* kq = ggml_mul_mat(c, ggml_permute(c, k, 0, 2, 1, 3), ggml_permute(c, q, 0, 2, 1, 3));   // [KV, Q, H, B]
+    ggml_mul_mat_set_prec(kq, GGML_PREC_F32);
+    ggml_tensor* m = mask ? ggml_repeat_4d(c, mask, mask->ne[0], kq->ne[1], 1, 1) : nullptr;
+    kq = ggml_soft_max_ext(c, kq, m, scale, 0.0f);
+    ggml_tensor* vt = ggml_cont(c, ggml_permute(c, v, 1, 2, 0, 3));                                      // [KV, D, H, B]
+    ggml_tensor* o = ggml_mul_mat(c, vt, kq);                                                            // [D, Q, H, B]
+    ggml_mul_mat_set_prec(o, GGML_PREC_F32);
+    return cast_to(c, ggml_cont(c, ggml_permute(c, o, 0, 2, 1, 3)), ty);
+}
+
+// The same attention as one ggml_flash_attn_ext (used when the backend supports it for these shapes and types).
+ggml_tensor* std_attn_fa(ggml_context* c, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, ggml_tensor* mask, float scale) {
+    ggml_tensor* m = mask ? ggml_cast(c, ggml_repeat_4d(c, mask, mask->ne[0], q->ne[2], 1, 1), GGML_TYPE_F16) : nullptr;
+    ggml_tensor* o = ggml_flash_attn_ext(c, ggml_permute(c, q, 0, 2, 1, 3), ggml_permute(c, k, 0, 2, 1, 3),
+                                         ggml_permute(c, v, 0, 2, 1, 3), m, scale, 0.0f, 0.0f);   // (D, H, Q, B)
+    ggml_flash_attn_ext_set_prec(o, GGML_PREC_F32);
+    return o;
+}
+
 }  // namespace
 
 // ==================================================================================================
@@ -248,6 +329,7 @@ struct SubRoFormerNet::Impl {
     // config / modes
     StreamConfig cfg;
     bool is_metal = false, f32w = false, capture = true;
+    bool std_ops = false;                            // compose the SRF ops from standard ggml ops (non CPU / Metal backends)
     int abl_attn = 0, abl_gemm = 0, bug_slot_shift = 0, debug = 0;
     int stop_layer = -1, skip_attn = 0;
     ggml_type wtype = GGML_TYPE_F32, imtype = GGML_TYPE_F32, kvtype = GGML_TYPE_F32;
@@ -273,6 +355,7 @@ struct SubRoFormerNet::Impl {
     ggml_tensor* mask_in = nullptr;                   // F32 [Np] additive attention mask over the ring slots
     ggml_tensor* tokmask_in = nullptr;                // F32 [576, R]  0 for padding tokens (every row = token mask)
     ggml_tensor* band_pos = nullptr;                  // I32 [128] = 0..127
+    ggml_tensor* rebase_pos = nullptr;                // I32 [Np] = -shift (standard-op RoPE re-basing)
     ggml_tensor* kdown = nullptr;                     // im2col kernel shapes (data never read)
     ggml_tensor* kmix = nullptr;
     ggml_tensor* abl_zeros = nullptr;                 // benchmark ablations
@@ -349,12 +432,18 @@ void SubRoFormerNet::Impl::init(const std::string& gguf, const StreamConfig& c, 
     bug_slot_shift = env_int("SRF_NET_BUG_SLOT_SHIFT", 0);
     debug = env_int("SRF_NET_DEBUG", 0);            // capture TimeMix internals as dbg_<pre|post>_* (verification aid)
     init_backend(backend_name);
-    is_metal = ggml_backend_dev_type(ggml_backend_get_device(backend)) == GGML_BACKEND_DEVICE_TYPE_GPU;
+#if defined(SRF_HAVE_METAL)
+    is_metal = ggml_backend_is_metal(backend);
+#endif
+    // SRF_NET_STD_OPS=1 forces the standard-op path on CPU / Metal too (verification of that path against the fused ops)
+    std_ops = (!is_metal && !ggml_backend_is_cpu(backend)) || env_int("SRF_NET_STD_OPS", 0) != 0;
     // im2col output type: F16 on Metal (the depthwise / patch GEMMs then take the fast f16-activation mul_mm path;
     // mul_mm stages f32 activations through half internally anyway, so the numbers do not change).  The elementwise
-    // ops after those GEMMs are f32 (ggml_metal_op_bin only accepts f32 operands).
-    imtype = (is_metal && !f32w && (env_int("SRF_NET_HACT", 6) & 4)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
-    kvtype = (is_metal && !f32w && env_int("SRF_NET_KV_F16", 1)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
+    // ops after those GEMMs are f32 (ggml_metal_op_bin only accepts f32 operands).  The standard-op path stays F32.
+    // The K/V rings are F16 on every accelerator.
+    const bool f16_acts = is_metal && !f32w && !std_ops;
+    imtype = (f16_acts && (env_int("SRF_NET_HACT", 6) & 4)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
+    kvtype = (!ggml_backend_is_cpu(backend) && !f32w && env_int("SRF_NET_KV_F16", 1)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
     load_weights(gguf);
     init_data();
     reset_state();
@@ -372,8 +461,18 @@ void SubRoFormerNet::Impl::init_backend(const std::string& name) {
     } else if (name == "auto") {
         ggml_backend_dev_t dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
         backend = dev ? ggml_backend_dev_init(dev, nullptr) : ggml_backend_cpu_init();
+    } else if (name == "gpu") {
+        // a dedicated GPU only: integrated GPUs register as GGML_BACKEND_DEVICE_TYPE_IGPU
+        ggml_backend_dev_t dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
+        if (!dev) throw std::runtime_error("net: no discrete GPU");
+        backend = ggml_backend_dev_init(dev, nullptr);
+    } else if (name.rfind("dev:", 0) == 0) {
+        // one ggml device by name, e.g. "dev:Vulkan0" (tests and diagnostics)
+        ggml_backend_dev_t dev = ggml_backend_dev_by_name(name.c_str() + 4);
+        if (!dev) throw std::runtime_error("net: no device " + name.substr(4));
+        backend = ggml_backend_dev_init(dev, nullptr);
     } else {
-        throw std::runtime_error("net: unknown backend '" + name + "' (cpu | metal | auto)");
+        throw std::runtime_error("net: unknown backend '" + name + "' (cpu | metal | gpu | auto | dev:<name>)");
     }
     if (!backend) throw std::runtime_error("net: cannot create backend " + name);
 #if defined(_WIN32)
@@ -563,7 +662,11 @@ void SubRoFormerNet::Impl::load_weights(const std::string& path) {
     }
     // RoPE table: GGUF rope.w [2, 16, 8192] (cos | sin, pair, position); the fp16 rounding is part of the reference
     w.rope = mk_w({2, 16, 8192}, GGML_TYPE_F32);
-    upload(w.rope, to_f32(g.need("rope.w", 2 * 16 * 8192)));
+    {
+        std::vector<float> table = to_f32(g.need("rope.w", 2 * 16 * 8192));
+        if (std_ops) check_rope_table(table);
+        upload(w.rope, table);
+    }
 
     wbuf = ggml_backend_alloc_ctx_tensors(wctx, backend);
     if (!wbuf) throw std::runtime_error("net: cannot allocate the weight buffer");
@@ -601,6 +704,7 @@ void SubRoFormerNet::Impl::init_data() {
     mask_in = mk_d({Np}, GGML_TYPE_F32);
     tokmask_in = mk_d({D, R}, GGML_TYPE_F32);
     band_pos = mk_d({Bn}, GGML_TYPE_I32);
+    rebase_pos = mk_d({Np}, GGML_TYPE_I32);
     kdown = mk_d({kFD, 4}, GGML_TYPE_F32);
     kmix = mk_d({kFD, 7}, GGML_TYPE_F32);
     abl_zeros = mk_d({4096, 1}, GGML_TYPE_F32);
@@ -713,7 +817,12 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     };
     // benchmark ablations: a GEMM becomes a zero fill of the same output shape, attention a copy of q
     auto mm = [&](ggml_tensor* wgt, ggml_tensor* x) -> ggml_tensor* {
-        if (!abl_gemm) return ggml_mul_mat(ctx, wgt, x);
+        if (!abl_gemm) {
+            ggml_tensor* r = ggml_mul_mat(ctx, wgt, x);
+            // Vulkan defaults to fp16 accumulation; this network's activations reach the fp16 limit (see below)
+            if (std_ops) ggml_mul_mat_set_prec(r, GGML_PREC_F32);
+            return r;
+        }
         const int64_t n0 = wgt->ne[1], rows = ggml_nrows(x);
         ggml_tensor* z = ggml_get_rows(ctx, ggml_view_2d(ctx, abl_zeros, n0, 1, n0 * 4, 0), ggml_view_1d(ctx, abl_idx, rows, 0));
         const int64_t ne[4] = {n0, x->ne[1], x->ne[2], x->ne[3]};
@@ -726,7 +835,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     // saturates at +-65504 and poisons the stream (verified: test_net rel ~270 at s27 upin).  Safe (0 test
     // failures): the attention output and the im2col output.  Bits (bisection aid): 1 = f16 rms, 2 = f16 attention
     // output, 4 = f16 im2col, 8 = f16 add3, 16 = f16 swiglu.
-    const ggml_type ot = (is_metal && !f32w) ? GGML_TYPE_F16 : GGML_TYPE_F32;
+    const ggml_type ot = (is_metal && !f32w && !std_ops) ? GGML_TYPE_F16 : GGML_TYPE_F32;
     const int hact = env_int("SRF_NET_HACT", 6);
     const ggml_type rt = (hact & 1) ? ot : GGML_TYPE_F32;  // residual / activation stream (rms outputs)
     const ggml_type at = (hact & 2) ? ot : GGML_TYPE_F32;  // attention output
@@ -734,7 +843,33 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     const ggml_type swt = (hact & 16) ? ot : GGML_TYPE_F32; // swiglu outputs
     const size_t es = ggml_type_size(a3t);
     auto attn = [&](ggml_tensor* q4, ggml_tensor* k4, ggml_tensor* v4, ggml_tensor* msk) -> ggml_tensor* {
-        return abl_attn ? ggml_cont(ctx, q4) : ggml_srf_attn(ctx, q4, k4, v4, msk, attn_scale, at);
+        if (abl_attn) return ggml_cont(ctx, q4);
+        if (!std_ops) return ggml_srf_attn(ctx, q4, k4, v4, msk, attn_scale, at);
+        if (env_int("SRF_NET_STD_FA", 1)) {
+            ggml_tensor* o = std_attn_fa(ctx, q4, k4, v4, msk, attn_scale);
+            if (ggml_backend_supports_op(backend, o)) return cast_to(ctx, o, at);
+        }
+        return std_attn(ctx, q4, k4, v4, msk, attn_scale, at);
+    };
+    // the fused SRF ops, or their standard-op compositions (std_ops)
+    auto rms = [&](ggml_tensor* x, ggml_tensor* s, ggml_tensor* bias, float eps, ggml_type ty) -> ggml_tensor* {
+        return std_ops ? std_rms(ctx, x, s, bias, eps, ty) : ggml_srf_rms(ctx, x, s, bias, eps, ty);
+    };
+    auto swiglu = [&](ggml_tensor* x, ggml_tensor* bias, ggml_type ty) -> ggml_tensor* {
+        return std_ops ? std_swiglu(ctx, x, bias, ty) : ggml_srf_swiglu(ctx, x, bias, ty);
+    };
+    auto add3 = [&](ggml_tensor* a, ggml_tensor* bias, ggml_tensor* x, ggml_type ty) -> ggml_tensor* {
+        return std_ops ? std_add3(ctx, a, bias, x, ty) : ggml_srf_add3(ctx, a, bias, x, ty);
+    };
+    auto nrrope = [&](ggml_tensor* x, ggml_tensor* pos, ggml_tensor* table, ggml_tensor* wv, float eps) -> ggml_tensor* {
+        return std_ops ? std_nrrope(ctx, x, pos, wv, eps) : ggml_srf_nrrope(ctx, x, pos, table, wv, eps);
+    };
+    // GEMM over a contiguous [n0, a, 1, c] activation: Metal prefers the 4-D form (see the up GEMM below), the other
+    // backends the plain 2-D one (Vulkan's mul_mat does not broadcast over dim 3)
+    auto mm_rows = [&](ggml_tensor* wgt, ggml_tensor* x, int64_t n0, int64_t a, int64_t c) -> ggml_tensor* {
+        const size_t xes = ggml_type_size(x->type);
+        if (is_metal) return mm(wgt, b.vw4(x, n0, a, 1, c, n0 * xes, 0, n0 * xes * (size_t)a, 0));
+        return mm(wgt, ggml_view_2d(ctx, x, n0, a * c, n0 * xes, 0));
     };
 
     // TimeMixBlock over the frames of x (channel | frame, band), for every band.  Its GRN statistic is a per-channel L2
@@ -752,7 +887,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         dbgc(tag, "pw", b.r3(h, kFD, Cx, Bn));                                                       // (band, frame, dim)
         dbgc(tag, "im", ggml_reshape_4d(ctx, im, kFD * 7, 1, Cx, Bn));                               // [896 (tap, ch), 1, frame, band]
         dbgc(tag, "xp", xp);                                                                         // [128, frame + 6, band]
-        ggml_tensor* hid = ggml_srf_swiglu(ctx, mm(wm.pj.w, ggml_srf_rms(ctx, h, wm.norm, nullptr, kRmsEps, GGML_TYPE_F32)), wm.pj.b, GGML_TYPE_F32);   // [341, Cx * B]  (bias fused into the SwiGLU)
+        ggml_tensor* hid = swiglu(mm(wm.pj.w, rms(h, wm.norm, nullptr, kRmsEps, GGML_TYPE_F32)), wm.pj.b, GGML_TYPE_F32);   // [341, Cx * B]  (bias fused into the SwiGLU)
         dbgc(tag, "hid", b.r3(hid, kFFS, Cx, Bn));                                                   // (band, frame, hidden)
         ggml_tensor* hv = b.vw3(hid, kFFS, n_valid, Bn, f4(kFFS), f4(Cx * kFFS), f4((Cx - n_valid) * kFFS));
         ggml_tensor* g2 = ggml_sqrt(ctx, ggml_sum_rows(ctx, ggml_sqr(ctx, ggml_cont(ctx, ggml_permute(ctx, hv, 1, 0, 2, 3)))));   // [1, 341, B] = Gx
@@ -772,24 +907,23 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     // block feeds the f32-only im2col input path).
     auto band_block = [&](ggml_tensor* x, const BlockW& wb, int dim, int heads, int ntok, ggml_type out_ty) -> ggml_tensor* {
         const size_t r3 = f4(3 * dim);
-        ggml_tensor* hn = ggml_srf_rms(ctx, x, wb.n1, nullptr, kRmsEps, rt);                          // [dim, 128, ntok]
-        ggml_tensor* y = ggml_srf_nrrope(ctx, b.r3(mm(wb.qkv.w, b.r2(hn, dim, Bn * ntok)), 3 * dim, Bn, ntok),
+        ggml_tensor* hn = rms(x, wb.n1, nullptr, kRmsEps, rt);                          // [dim, 128, ntok]
+        ggml_tensor* y = nrrope(b.r3(mm(wb.qkv.w, b.r2(hn, dim, Bn * ntok)), 3 * dim, Bn, ntok),
                                          band_pos, w.rope, wb.nrw, kRmsEps);                         // [3*dim, 128, ntok]
         ggml_tensor* o = attn(b.vw4(y, kDH, heads, Bn, ntok, f4(kDH), r3, r3 * (size_t)Bn, 0),
                               b.vw4(y, kDH, heads, Bn, ntok, f4(2 * kDH), r3, r3 * (size_t)Bn, f4(dim)),
                               b.vw4(y, kDH, heads, Bn, ntok, f4(2 * kDH), r3, r3 * (size_t)Bn, f4(dim + kDH)), nullptr);  // [32, heads, 128, ntok]
-        const size_t oes = ggml_type_size(o->type);                   // element size of the attention output
-        ggml_tensor* proj = mm(wb.proj.w, b.vw4(o, dim, Bn, 1, ntok, dim * oes, 0, dim * oes * (size_t)Bn, 0));
-        ggml_tensor* h1 = ggml_srf_add3(ctx, b.r3(proj, dim, Bn, ntok), wb.proj.b, x, a3t);
+        ggml_tensor* proj = mm_rows(wb.proj.w, o, dim, Bn, ntok);
+        ggml_tensor* h1 = add3(b.r3(proj, dim, Bn, ntok), wb.proj.b, x, a3t);
         static bool dbg_once = false; if (debug && !dbg_once) { dbg_once = true; cap("dbg_bb_hn", ggml_cont(ctx, hn)); cap("dbg_bb_o", ggml_cont(ctx, o)); cap("dbg_bb_h1", ggml_cont(ctx, h1)); }
-        ggml_tensor* f = ggml_srf_swiglu(ctx, mm(wb.gu.w, b.r2(ggml_srf_rms(ctx, h1, wb.n2, nullptr, kRmsEps, rt), dim, Bn * ntok)), wb.gu.b, swt);
+        ggml_tensor* f = swiglu(mm(wb.gu.w, b.r2(rms(h1, wb.n2, nullptr, kRmsEps, rt), dim, Bn * ntok)), wb.gu.b, swt);
         static int dbg_i = 0;                                 // SRF_NET_DEBUG: capture the first band_block's internals
         if (debug && dbg_i < 2) {
             if (dbg_i == 0) cap("dbg_bb_dn", mm(wb.dn.w, f));
             else cap("dbg_bb_f", ggml_cont(ctx, f));
             ++dbg_i;
         }
-        return ggml_srf_add3(ctx, b.r3(mm(wb.dn.w, f), dim, Bn, ntok), wb.dn.b, h1, out_ty);   // [dim, 128, ntok]
+        return add3(b.r3(mm(wb.dn.w, f), dim, Bn, ntok), wb.dn.b, h1, out_ty);   // [dim, 128, ntok]
     };
 
     // ---------------------------------------------------------------- raw ring + pre block
@@ -829,16 +963,16 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         ggml_tensor* hin = x;
         cap(lname(l, "hin"), ggml_cont(ctx, hin));                    // [D, R, B] = reference (band, token, d)
         // ---- time attention (per band): the stream is (d | token, band)
-        ggml_tensor* hn = ggml_srf_rms(ctx, hin, wt.n1, nullptr, kRmsEps, rt);
+        ggml_tensor* hn = rms(hin, wt.n1, nullptr, kRmsEps, rt);
         ggml_tensor* qkvr = mm(wt.qkv.w, b.r2(hn, D, nR * Bn));      // raw qkv GEMM output [3D, R*B]
-        ggml_tensor* y = ggml_srf_nrrope(ctx, b.r3(qkvr, 3 * D, nR, Bn),
+        ggml_tensor* y = nrrope(b.r3(qkvr, 3 * D, nR, Bn),
                                          pos_in, w.rope, wt.nrw, kRmsEps);   // [3D, R, B]: qr | (k, v interleaved by head)
         if (l == 0 && capture) {
             // reference intermediates: q0/k0 recomputed from the raw GEMM output (capture-only), q1/k1/v views of y
             ggml_tensor* kq4 = b.vw4(y, kDH, H, nR, Bn, f4(2 * kDH), r3, r3 * (size_t)nR, f4(D));
             ggml_tensor* vv4 = b.vw4(y, kDH, H, nR, Bn, f4(2 * kDH), r3, r3 * (size_t)nR, f4(D + kDH));
-            cap("l00_q0", ggml_srf_rms(ctx, b.vw3(qkvr, D, nR, Bn, r3, r3 * (size_t)nR, 0), wt.nq, ggml_view_1d(ctx, wt.nrw, D, 0), kRmsEps, GGML_TYPE_F32));
-            cap("l00_k0", ggml_srf_rms(ctx, b.vw3(qkvr, D, nR, Bn, r3, r3 * (size_t)nR, f4(D)), wt.nk, ggml_view_1d(ctx, wt.nrw, D, f4(D)), kRmsEps, GGML_TYPE_F32));
+            cap("l00_q0", rms(b.vw3(qkvr, D, nR, Bn, r3, r3 * (size_t)nR, 0), wt.nq, ggml_view_1d(ctx, wt.nrw, D, 0), kRmsEps, GGML_TYPE_F32));
+            cap("l00_k0", rms(b.vw3(qkvr, D, nR, Bn, r3, r3 * (size_t)nR, f4(D)), wt.nk, ggml_view_1d(ctx, wt.nrw, D, f4(D)), kRmsEps, GGML_TYPE_F32));
             cap("l00_q1", ggml_cont(ctx, b.vw3(y, D, nR, Bn, r3, r3 * (size_t)nR, 0)));
             cap("l00_k1", b.r3(ggml_cont(ctx, kq4), D, nR, Bn));
             cap("l00_v", b.r3(ggml_cont(ctx, vv4), D, nR, Bn));
@@ -854,9 +988,9 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
                               ggml_permute(ctx, b.vw4(kv_after, kDH, Np, H, Bn, rs, rs * Np, rs * Np * H, 0), 0, 2, 1, 3),
                               ggml_permute(ctx, b.vw4(kv_after, kDH, Np, H, Bn, rs, rs * Np, rs * Np * H, kDH * ts), 0, 2, 1, 3), mask_in);   // [32, H, R, B]
         ggml_tensor* proj = mm(wt.proj.w, b.r2(o, D, nR * Bn));       // o memory (band, token, d')
-        ggml_tensor* h1 = ggml_srf_add3(ctx, b.r3(proj, D, nR, Bn), wt.proj.b, hin, a3t);
-        ggml_tensor* f = ggml_srf_swiglu(ctx, mm(wt.gu.w, b.r2(ggml_srf_rms(ctx, h1, wt.n2, nullptr, kRmsEps, rt), D, nR * Bn)), wt.gu.b, swt);
-        ggml_tensor* ta = ggml_srf_add3(ctx, b.r3(mm(wt.dn.w, f), D, nR, Bn), wt.dn.b, h1, a3t);
+        ggml_tensor* h1 = add3(b.r3(proj, D, nR, Bn), wt.proj.b, hin, a3t);
+        ggml_tensor* f = swiglu(mm(wt.gu.w, b.r2(rms(h1, wt.n2, nullptr, kRmsEps, rt), D, nR * Bn)), wt.gu.b, swt);
+        ggml_tensor* ta = add3(b.r3(mm(wt.dn.w, f), D, nR, Bn), wt.dn.b, h1, a3t);
         cap(lname(l, "ta"), ggml_cont(ctx, ta));
         if (pm_tt) ta = b.mul(ggml_cpy(ctx, ta, ggml_new_tensor(ctx, GGML_TYPE_F32, GGML_MAX_DIMS, ta->ne)), pm_tt);
         // ---- band attention (per token): the same tensor read as (d | band, token)
@@ -887,7 +1021,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         ggml_tensor* nd = b.mul(ggml_l2_norm(ctx, xu, kL2Eps), w.fnd);
         ggml_tensor* ne = b.mul(ggml_l2_norm(ctx, xenc, kL2Eps), w.fne);
         ggml_tensor* gv = mm(w.fi.w, b.r2(ggml_concat(ctx, nd, ne, 0), 2 * kFD, 4 * nU * Bn));  // [512, rows], bias fused below
-        ggml_tensor* fused = ggml_srf_add3(ctx, b.r3(mm(w.fo.w, ggml_srf_swiglu(ctx, gv, w.fi.b, GGML_TYPE_F32)), kFD, 4 * nU, Bn), w.fo.b, xu, GGML_TYPE_F32);
+        ggml_tensor* fused = add3(b.r3(mm(w.fo.w, swiglu(gv, w.fi.b, GGML_TYPE_F32)), kFD, 4 * nU, Bn), w.fo.b, xu, GGML_TYPE_F32);
         cap_dtf("fused", fused);
         // pf ring: drop the last 4 frames (the previous right-context token), append the fused frames, keep C
         // frames  (torch: cat([pf[:-4], x])[-C:], and cat([pf, x])[-C:] at the first emission when the ring is zero)
@@ -903,8 +1037,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         ggml_tensor* hp_bt = b.vw3(tmp, kFD, Bn, head_frames, f4(nC * kFD), f4(kFD), f4(first_frame * kFD));
         ggml_tensor* hpb = band_block(hp_bt, w.post.fb, kFD, kHS, head_frames, rt);
         cap_dtf_bt("hp", hpb);                                                            // reference (d, frame, band)
-        const size_t hes = ggml_type_size(hpb->type);
-        ggml_tensor* heads = b.add(b.r3(mm(w.heads.w, b.vw4(hpb, kFD, Bn, 1, head_frames, kFD * hes, 0, kFD * hes * (size_t)Bn, 0)), kStems * kFD, Bn, head_frames), w.heads.b);
+        ggml_tensor* heads = b.add(b.r3(mm_rows(w.heads.w, hpb, kFD, Bn, head_frames), kStems * kFD, Bn, head_frames), w.heads.b);
         g->heads = heads;                                                                 // [512, B, L], memory (frame, band, stem|ch)
         cap("heads", ggml_cont(ctx, ggml_permute(ctx, heads, 2, 0, 1, 3)));                  // (band | frame, stem|ch) = reference (stem, ch, frame, band)
         final = heads;
@@ -950,7 +1083,7 @@ void SubRoFormerNet::Impl::rebase(int shift) {
             ggml_tensor* kview = ggml_view_4d(ctx, kv, kDH, Np, H, kBands, 2 * kDH * ts, 2 * (size_t)kDH * Np * ts,
                                               2 * (size_t)kDH * Np * H * ts, 0);        // the k half of every row
             ggml_tensor* t = ggml_cpy(ctx, kview, kv_tmp[(size_t)l]);                   // k half -> f32 scratch
-            ggml_tensor* r = ggml_srf_rope(ctx, t, nullptr, w.rope, 2, -shift);         // (v is never rotated)
+            ggml_tensor* r = std_ops ? std_rope(ctx, t, rebase_pos) : ggml_srf_rope(ctx, t, nullptr, w.rope, 2, -shift);         // (v is never rotated)
             roots.push_back(ggml_cpy(ctx, r, kview));                                   // scratch -> k half
         }
         g->gf = ggml_new_graph_custom(ctx, 1024, false);
@@ -962,6 +1095,10 @@ void SubRoFormerNet::Impl::rebase(int shift) {
         g->galloc = ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend));
         rebase_graph = std::move(g);
         rebase_shift = shift;
+    }
+    if (std_ops) {
+        const std::vector<int32_t> pos((size_t)Np, -shift);
+        ggml_backend_tensor_set(rebase_pos, pos.data(), 0, pos.size() * sizeof(int32_t));
     }
     compute(rebase_graph.get());
 }

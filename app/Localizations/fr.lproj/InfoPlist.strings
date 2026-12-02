@@ -1,2 +1,2 @@
-"NSAudioCaptureUsageDescription" = "Seperatit écoute la source choisie, sépare sur ce Mac les voix, la basse, la batterie et les autres instruments, puis envoie le mixage vers la sortie du système.";
-"NSMicrophoneUsageDescription" = "En mode Pratique, Seperatit permet d’écouter l’entrée audio sélectionnée.";
+"NSAudioCaptureUsageDescription" = "Separatit écoute la source choisie, sépare sur ce Mac les voix, la basse, la batterie et les autres instruments, puis envoie le mixage vers la sortie du système.";
+"NSMicrophoneUsageDescription" = "En mode Pratique, Separatit permet d’écouter l’entrée audio sélectionnée.";

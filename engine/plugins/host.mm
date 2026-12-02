@@ -328,7 +328,7 @@ struct Host : IHostApplication, IComponentHandler, IPlugFrame {
     uint32 PLUGIN_API addRef() override { return 1; }
     uint32 PLUGIN_API release() override { return 1; }
     tresult PLUGIN_API getName(String128 name) override {
-        constexpr char16_t text[] = u"Seperatit";
+        constexpr char16_t text[] = u"Separatit";
         std::copy(std::begin(text), std::end(text), name);
         return kResultOk;
     }
@@ -834,7 +834,7 @@ struct VST2 : SMVST {
         case Vendor:
         case Product:
             if (!ptr) return 0;
-            std::strcpy(static_cast<char*>(ptr), "Seperatit");
+            std::strcpy(static_cast<char*>(ptr), "Separatit");
             return 1;
         case Capability:
             if (!ptr) return 0;
@@ -894,9 +894,9 @@ struct VST2 : SMVST {
         call(EditorRect, 0, 0, &bounds);
         if (bounds && bounds->right > bounds->left && bounds->bottom > bounds->top)
             resizeEditor(container, bounds->right - bounds->left, bounds->bottom - bounds->top);
-        SetPropW(container, L"SeperatitVst2Host", this);
+        SetPropW(container, L"SeparatitVst2Host", this);
         SetTimer(container, 1, 33, [](HWND handle, UINT, UINT_PTR, DWORD) {
-            if (auto* instance = static_cast<VST2*>(GetPropW(handle, L"SeperatitVst2Host"))) instance->call(EditorIdle);
+            if (auto* instance = static_cast<VST2*>(GetPropW(handle, L"SeparatitVst2Host"))) instance->call(EditorIdle);
         });
         return container;
     }
@@ -904,7 +904,7 @@ struct VST2 : SMVST {
     void removeEditor() override {
         if (!container) return;
         KillTimer(container, 1);
-        RemovePropW(container, L"SeperatitVst2Host");
+        RemovePropW(container, L"SeparatitVst2Host");
         call(EditorClose);
         DestroyWindow(container);
         container = nullptr;

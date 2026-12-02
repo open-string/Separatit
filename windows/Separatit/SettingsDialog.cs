@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
-namespace Seperatit;
+namespace Separatit;
 
 internal sealed class SettingsDialog : Window
 {

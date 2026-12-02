@@ -6,3 +6,4 @@ dist/
 
 windows/**/bin/
 windows/**/obj/
+.lfs-assets-id

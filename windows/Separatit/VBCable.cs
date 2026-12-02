@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using NAudio.CoreAudioApi;
 
-namespace Seperatit;
+namespace Separatit;
 
 internal static class VBCable
 {
@@ -20,7 +20,7 @@ internal static class VBCable
 
     internal static Package OfficialPackage()
     {
-        using var stream = typeof(VBCable).Assembly.GetManifestResourceStream("Seperatit.Assets.VBCable.json")!;
+        using var stream = typeof(VBCable).Assembly.GetManifestResourceStream("Separatit.Assets.VBCable.json")!;
         return JsonSerializer.Deserialize<Package>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
     }
 
@@ -37,7 +37,7 @@ internal static class VBCable
         }
         if (!VerifyArchive(bytes, package)) throw new InvalidDataException("The VB-Audio download did not match its expected SHA-256.");
 
-        var staging = Directory.CreateTempSubdirectory("Seperatit-VBCable-");
+        var staging = Directory.CreateTempSubdirectory("Separatit-VBCable-");
         try
         {
             await Task.Run(() =>

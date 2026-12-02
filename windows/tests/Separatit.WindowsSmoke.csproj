@@ -6,9 +6,9 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>Seperatit.WindowsSmoke</AssemblyName>
+    <AssemblyName>Separatit.WindowsSmoke</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Seperatit/Seperatit.csproj" />
+    <ProjectReference Include="../Separatit/Separatit.csproj" />
   </ItemGroup>
 </Project>

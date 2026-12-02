@@ -1,2 +1,2 @@
-"NSAudioCaptureUsageDescription" = "Seperatitは選択した音源を読み取り、このMac上でボーカル、ベース、ドラム、その他の楽器に分離して、ミックスをシステムの出力に送ります。";
-"NSMicrophoneUsageDescription" = "Seperatit は練習モードで選択したオーディオ入力をモニターします。";
+"NSAudioCaptureUsageDescription" = "Separatitは選択した音源を読み取り、このMac上でボーカル、ベース、ドラム、その他の楽器に分離して、ミックスをシステムの出力に送ります。";
+"NSMicrophoneUsageDescription" = "Separatit は練習モードで選択したオーディオ入力をモニターします。";

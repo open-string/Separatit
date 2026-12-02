@@ -13,11 +13,11 @@ using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
-namespace Seperatit;
+namespace Separatit;
 
 internal static class Program
 {
-    private const string Library = "seperatit_native.dll";
+    private const string Library = "separatit_native.dll";
     private const int Step = 3840;
     private const int Rate = AudioMixer.Rate;
 
@@ -46,6 +46,7 @@ internal static class Program
             Console.WriteLine($"{name}: {JsonSerializer.Serialize(report[name])}");
         }
 
+        Stage("gpu", () => new { status = "passed", discreteGpu = NativeAudio.DiscreteGpu() });
         Stage("wav", VerifyWave);
         Stage("vbCable", () => VerifyCable(args[2]));
         Stage("balanced", () => VerifyBalanced(args[0]));
@@ -111,7 +112,9 @@ internal static class Program
         int latencyFrames;
         double pacedP95;
         long pacedStarved;
-        IntPtr engine = NativeAudio.OpenSeparator(path);
+        // The app requires a discrete GPU; hosted runners have none, so the engine is checked on the CPU there.
+        string backend = NativeAudio.DiscreteGpu() is null ? "cpu" : "gpu";
+        IntPtr engine = NativeAudio.OpenSeparator(path, backend);
         try
         {
             latencyFrames = NativeAudio.sep_split_delay(engine);
@@ -133,7 +136,7 @@ internal static class Program
         }
         finally { NativeAudio.sep_split_close(engine); }
 
-        engine = NativeAudio.OpenSeparator(path);
+        engine = NativeAudio.OpenSeparator(path, backend);
         try
         {
             var clock = Stopwatch.StartNew();
@@ -148,7 +151,7 @@ internal static class Program
             long expectedFrames = 60 * Step - latencyFrames;
             return new
             {
-                status = "passed", latencyFrames, offlineP95Ms = Math.Round(pacedP95, 2), offlineStarvedFrames = pacedStarved,
+                status = "passed", backend, latencyFrames, offlineP95Ms = Math.Round(pacedP95, 2), offlineStarvedFrames = pacedStarved,
                 perStemSignal = energy, realTimeStarvedFrames = realTimeStarved,
                 realTimeStarvedFraction = Math.Round((double)realTimeStarved / expectedFrames, 4),
                 realTimeP95Ms = Math.Round(sep_split_p95_ms(engine), 2),
@@ -228,7 +231,7 @@ internal static class Program
             window.Show();
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             window.UpdateLayout();
-            Check(window.IsLoaded && window.Title == "Seperatit", "The native window did not load.");
+            Check(window.IsLoaded && window.Title == "Separatit", "The native window did not load.");
             var tracks = window.FindName("Tracks") as StackPanel;
             Check(tracks?.Children.OfType<Grid>().Count(item => item.IsVisible) == 4, "Four stem rows must be visible at startup.");
             Check(window.FindName("RecordButton") is Button && window.FindName("SeparateButton") is Button &&

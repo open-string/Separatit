@@ -1,9 +1,10 @@
-name: Windows smoke test
+name: Windows
 
 on:
   push:
-    branches: [codex/windows-ci]
+    branches: [main]
     tags: ['v*']
+  pull_request:
   workflow_dispatch:
     inputs:
       release_tag:
@@ -18,35 +19,39 @@ permissions:
 
 jobs:
   windows:
-    name: Windows ${{ matrix.arch }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runner: windows-2025
-          - arch: arm64
-            runner: windows-11-arm
-            generator: Visual Studio 18 2026
-            toolset: ClangCL
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    env:
-      ARCH: ${{ matrix.arch }}
+    name: Windows x64 (beta)
+    runs-on: windows-2025
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
-          lfs: true
           ref: ${{ (inputs.release_tag && format('refs/tags/{0}', inputs.release_tag)) || github.ref }}
+      - name: List the Git LFS objects
+        shell: pwsh
+        run: git lfs ls-files -l | ForEach-Object { $_.Split(' ')[0] } | Sort-Object | Set-Content .lfs-assets-id
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-assets-id') }}
+      - name: Fetch the model
+        run: git lfs pull
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Install the Vulkan SDK
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk.exe'
+          Invoke-WebRequest -Uri 'https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-sdk.exe' -OutFile $installer
+          $root = 'C:\VulkanSDK\ci'
+          Start-Process -FilePath $installer -Wait -NoNewWindow -ArgumentList @(
+            '--root', $root, '--accept-licenses', '--default-answer', '--confirm-command', 'install')
+          if (!(Test-Path (Join-Path $root 'Bin\glslc.exe'))) { throw 'The Vulkan SDK did not install glslc.' }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$root"
+          Add-Content $env:GITHUB_PATH (Join-Path $root 'Bin')
       - name: Build the Windows application and native audio library
         shell: pwsh
-        env:
-          CMAKE_GENERATOR: ${{ matrix.generator }}
-          CMAKE_GENERATOR_TOOLSET: ${{ matrix.toolset }}
-        run: ./windows/publish.ps1 -Architecture $env:ARCH
+        run: ./windows/publish.ps1 -Architecture x64
       - name: Start Windows Audio services for endpoint discovery
         shell: pwsh
         run: |
@@ -62,20 +67,21 @@ jobs:
             }
           }
           Get-Service -Name AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType
+      # Hosted runners have no GPU: the smoke test confirms the GPU check fails cleanly and runs the engine on the CPU.
       - name: Build and run the smoke harness
         shell: pwsh
         run: |
-          $native = Join-Path $PWD "build/windows-$env:ARCH/Release/seperatit_native.dll"
-          dotnet publish windows/tests/Seperatit.WindowsSmoke.csproj -c Release -r "win-$env:ARCH" --self-contained true -o build/windows-smoke "-p:SeperatitNativeDll=$native"
+          $native = Join-Path $PWD "build/windows-x64/Release/separatit_native.dll"
+          dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o build/windows-smoke "-p:SeparatitNativeDll=$native"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $cable = "./dist/Seperatit-Windows-$env:ARCH/drivers/VB-CABLE.zip"
+          $cable = "./dist/Separatit-Windows-x64/drivers/VB-CABLE.zip"
           Expand-Archive -LiteralPath $cable -DestinationPath build/vbcable-signature -Force
           $setup = Get-AuthenticodeSignature build/vbcable-signature/VBCABLE_Setup_x64.exe
           $catalog = Get-AuthenticodeSignature build/vbcable-signature/vbaudio_cable64_win10.cat
           Write-Host "VB-CABLE setup: $($setup.Status) $($setup.SignerCertificate.Subject)"
           Write-Host "VB-CABLE catalog: $($catalog.Status) $($catalog.SignerCertificate.Subject)"
           if ($setup.Status -ne 'Valid' -or $catalog.Status -ne 'Valid') { throw 'VB-CABLE signature verification failed.' }
-          & ./build/windows-smoke/Seperatit.WindowsSmoke.exe ./models/sprime_k13000ema_f16.gguf ./build/windows-evidence $cable
+          & ./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/sprime_k13000ema_f16.gguf ./build/windows-evidence $cable
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Summarize the native results
         if: always()
@@ -89,15 +95,15 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-smoke-${{ matrix.arch }}
+          name: windows-smoke-x64
           path: build/windows-evidence/
           if-no-files-found: warn
           retention-days: 14
       - name: Attach the tested Windows package
         uses: actions/upload-artifact@v4
         with:
-          name: Seperatit-Windows-${{ matrix.arch }}
-          path: dist/Seperatit-Windows-${{ matrix.arch }}.zip
+          name: Separatit-Windows-x64
+          path: dist/Separatit-Windows-x64.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -110,16 +116,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: Seperatit-Windows-*
-          merge-multiple: true
-      - name: Upload the verified Windows ZIPs to the release
+          name: Separatit-Windows-x64
+      - name: Upload the verified Windows beta ZIP to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           TAG="$RELEASE_TAG"
           test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          for arch in x64 arm64; do
-            mv "Seperatit-Windows-$arch.zip" "Seperatit-${TAG#v}-Windows-$arch.zip"
-          done
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "Seperatit-${TAG#v}-Windows-x64.zip" "Seperatit-${TAG#v}-Windows-arm64.zip"
+          mv Separatit-Windows-x64.zip "Separatit-${TAG#v}-Windows-x64-beta.zip"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "Separatit-${TAG#v}-Windows-x64-beta.zip"

@@ -100,7 +100,7 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
 
         guard let endpoint else { return }
         do {
-            try Self.check(MIDIClientCreate("Seperatit Jam" as CFString, nil, nil, &client))
+            try Self.check(MIDIClientCreate("Separatit Jam" as CFString, nil, nil, &client))
             try Self.check(MIDIInputPortCreateWithProtocol(client, "Jam Input" as CFString, ._1_0, &port) { [notes] events, _ in
                 notes.receive(events)
             })
@@ -119,7 +119,7 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
             let open = {
                 var message = [CChar](repeating: 0, count: 256)
                 let plugin = sm_vst_open(path, classID, rate, &message, Int32(message.count))
-                if plugin == nil { NSLog("Seperatit plug-in: %@", String(cString: message)) }
+                if plugin == nil { NSLog("Separatit plug-in: %@", String(cString: message)) }
                 return plugin
             }
             let plugin = Thread.isMainThread ? open() : DispatchQueue.main.sync(execute: open)
@@ -131,14 +131,14 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
             // Krotos Studio AU 2.7.1 can dereference a null pointer while restoring its
             // startup preset on the main thread. Let the route fall back to the piano.
             if hasKnownStartupCrash(description) {
-                NSLog("Seperatit: Krotos Studio AU 2.7.1 skipped after a reproducible startup crash.")
+                NSLog("Separatit: Krotos Studio AU 2.7.1 skipped after a reproducible startup crash.")
                 throw RouteError.midiInput
             }
             let box = Mutex<AVAudioUnit?>(nil)
             let finished = DispatchSemaphore(value: 0)
             // This waits on the route worker, allowing AU instantiation to use the main run loop.
             AVAudioUnit.instantiate(with: description, options: []) { owner, error in
-                if let error { NSLog("Seperatit Audio Unit: %@", error.localizedDescription) }
+                if let error { NSLog("Separatit Audio Unit: %@", error.localizedDescription) }
                 box.withLock { $0 = owner }
                 finished.signal()
             }
@@ -333,7 +333,7 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
 
     private static func check(_ status: OSStatus) throws {
         guard status == noErr else {
-            NSLog("Seperatit Jam MIDI: %d", status)
+            NSLog("Separatit Jam MIDI: %d", status)
             throw RouteError.midiInput
         }
     }

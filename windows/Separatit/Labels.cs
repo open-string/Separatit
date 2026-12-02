@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 
-namespace Seperatit;
+namespace Separatit;
 
 internal sealed class Labels
 {
@@ -10,6 +10,17 @@ internal sealed class Labels
          ("ko", "한국어"), ("es", "Español"), ("fr", "Français"), ("de", "Deutsch")];
     private static readonly Dictionary<string, Dictionary<string, string>> Translations = Load();
     internal string Code { get; set; } = "en";
+
+    // The saved interface language; before the first launch, the Windows display language when Separatit has it.
+    internal static string Preferred()
+    {
+        if (MixerWindow.SavedLanguage() is { } saved) return saved;
+        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+        var code = culture.TwoLetterISOLanguageName;
+        if (code == "zh")
+            return culture.Name.StartsWith("zh-Hant") || culture.Name is "zh-TW" or "zh-HK" or "zh-MO" ? "zh-Hant" : "zh-Hans";
+        return Languages.Any(language => language.Code == code) ? code : "en";
+    }
 
     internal string Get(string key, params object[] args)
     {
@@ -20,7 +31,7 @@ internal sealed class Labels
 
     private static Dictionary<string, Dictionary<string, string>> Load()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Seperatit.Assets.Strings.json")!;
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Separatit.Assets.Strings.json")!;
         return JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(stream)!;
     }
 }

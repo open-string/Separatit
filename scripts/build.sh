@@ -1,16 +1,16 @@
 #!/bin/bash
-# Assemble a self-contained, locally signed Seperatit.app.
+# Assemble a self-contained, locally signed Separatit.app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 if [[ $(uname -m) != arm64 ]]; then
-    echo "Seperatit requires an Apple Silicon Mac." >&2
+    echo "Separatit requires an Apple Silicon Mac." >&2
     exit 1
 fi
 
 model=models/sprime_k13000ema_f16.gguf
 if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
-    echo "Downloading the Seperatit model from Git LFS…"
+    echo "Downloading the Separatit model from Git LFS…"
     git lfs pull --include="$model" --exclude=""
 fi
 if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
@@ -22,13 +22,13 @@ sources=app
 cache=build
 engine="$cache/engine"
 sign_identity=${STEM_MIXER_SIGN_IDENTITY:--}
-installer_identity=${SEPERATIT_INSTALLER_IDENTITY:-}
-notary_profile=${SEPERATIT_NOTARY_PROFILE:-}
+installer_identity=${SEPARATIT_INSTALLER_IDENTITY:-}
+notary_profile=${SEPARATIT_NOTARY_PROFILE:-}
 sign_flags=(--force --sign "$sign_identity")
 executable_sign_flags=("${sign_flags[@]}")
 package_sign_flags=()
 if [[ -n "$notary_profile" && -z "$installer_identity" ]]; then
-    echo 'Set SEPERATIT_INSTALLER_IDENTITY to a Developer ID Installer identity before notarizing.' >&2
+    echo 'Set SEPARATIT_INSTALLER_IDENTITY to a Developer ID Installer identity before notarizing.' >&2
     exit 1
 fi
 if [[ -n "$installer_identity" ]]; then
@@ -47,14 +47,14 @@ cmake --build "$engine" --target srf_stream --parallel "$(sysctl -n hw.ncpu)"
 
 staging=$(mktemp -d "$cache/staging.XXXXXX")
 trap 'rm -rf "$staging"' EXIT
-bundle="$staging/Seperatit.app/Contents"
+bundle="$staging/Separatit.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources/models"
 cp "$sources/Info.plist" "$bundle/Info.plist"
 cp "$model" "$bundle/Resources/models/"
 # These translate the permission prompt, and tell macOS which languages its own menus can use.
 plutil -lint -s "$sources"/Localizations/*.lproj/InfoPlist.strings
 cp -R "$sources"/Localizations/*.lproj "$bundle/Resources/"
-cp LICENSE "$bundle/Resources/Sonicanvas-LICENSE.txt"
+cp LICENSE "$bundle/Resources/Separatit-LICENSE.txt"
 cp engine/ggml_custom/LICENSE "$bundle/Resources/ggml-LICENSE.txt"
 cp engine/plugins/vendor/vst3/LICENSE.txt "$bundle/Resources/VST3-LICENSE.txt"
 
@@ -76,7 +76,7 @@ cp engine/virtual-audio/Info.plist "$driver/Contents/"
 cp engine/virtual-audio/postinstall "$staging/driver-scripts/"
 codesign "${sign_flags[@]}" "$driver"
 codesign --verify --strict "$driver"
-driver_package="$bundle/Resources/Seperatit Virtual Audio.pkg"
+driver_package="$bundle/Resources/Separatit Virtual Audio.pkg"
 pkgbuild --root "$driverRoot" --scripts "$staging/driver-scripts" --install-location / \
     --identifier app.sonicanvas.stemmixer.virtual-output --version 1.0 \
     ${package_sign_flags[@]+"${package_sign_flags[@]}"} "$driver_package"
@@ -92,17 +92,17 @@ swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
     "$engine/ggml/src/ggml-blas/libggml-blas.a" "$engine/ggml/src/libggml-cpu.a" \
     "$engine/ggml/src/ggml-metal/libggml-metal.a" \
-    -framework Metal -framework CoreGraphics -framework Accelerate -framework CoreAudioKit -lc++ -o "$bundle/MacOS/Seperatit"
+    -framework Metal -framework CoreGraphics -framework Accelerate -framework CoreAudioKit -lc++ -o "$bundle/MacOS/Separatit"
 
-iconset="$staging/Seperatit.iconset"
+iconset="$staging/Separatit.iconset"
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
     "$sources/MakeIcon.swift" "$sources/SplitMark.swift" "$sources/Theme.swift" -o "$staging/make-icon"
 "$staging/make-icon" "$iconset"
-iconutil -c icns "$iconset" -o "$bundle/Resources/Seperatit.icns"
+iconutil -c icns "$iconset" -o "$bundle/Resources/Separatit.icns"
 
-app="$staging/Seperatit.app"
+app="$staging/Separatit.app"
 codesign "${executable_sign_flags[@]}" --entitlements "$sources/StemMixer.entitlements" "$app"
 codesign --verify --strict "$app"
-rm -rf "dist/Seperatit.app"
+rm -rf "dist/Separatit.app"
 mv "$app" dist/
-echo "Built: $(pwd)/dist/Seperatit.app"
+echo "Built: $(pwd)/dist/Separatit.app"

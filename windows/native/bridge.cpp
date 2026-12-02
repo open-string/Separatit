@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <new>
 
@@ -83,8 +84,32 @@ void report(char* text, int length, const char* stage, HRESULT code) {
 
 } // namespace
 
+// vulkan-1.dll ships with the GPU driver and is delay-loaded (windows/native/CMakeLists.txt), so this DLL still loads on
+// PCs without it. Nothing may reach the ggml backend registry, which initializes Vulkan, before this check passes.
+static bool vulkan_loader_present() {
+    static const bool present = LoadLibraryExW(L"vulkan-1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) != nullptr;
+    return present;
+}
+
+// 1 and the adapter name when a discrete GPU can run the separator, else 0.
+API int sep_gpu_name(char* name, int length) {
+    if (name && length > 0) name[0] = 0;
+    if (!vulkan_loader_present()) return 0;
+    return srf_stream_discrete_gpu(name, length > 0 ? static_cast<size_t>(length) : 0);
+}
+
+// backend: "gpu" for the app; the smoke test also uses "cpu" on runners without a GPU.
+API srf_stream* sep_split_open_on(const char* path, const char* backend, char* error, int length) {
+    const size_t size = length > 0 ? static_cast<size_t>(length) : 0;
+    if (backend && std::strcmp(backend, "cpu") != 0 && !vulkan_loader_present()) {
+        if (size) std::snprintf(error, size, "No Vulkan driver is installed.");
+        return nullptr;
+    }
+    return srf_stream_open_sprime_balanced_on(path, backend, error, size);
+}
+
 API srf_stream* sep_split_open(const char* path, char* error, int length) {
-    return srf_stream_open_sprime_balanced(path, error, length > 0 ? static_cast<size_t>(length) : 0);
+    return sep_split_open_on(path, "gpu", error, length);
 }
 
 API void sep_split_close(srf_stream* stream) { srf_stream_close(stream); }

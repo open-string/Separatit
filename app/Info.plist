@@ -5,17 +5,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Seperatit</string>
+	<string>Separatit</string>
 	<key>CFBundleExecutable</key>
-	<string>Seperatit</string>
+	<string>Separatit</string>
 	<key>CFBundleIconFile</key>
-	<string>Seperatit</string>
+	<string>Separatit</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.sonicanvas.stemmixer</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Seperatit</string>
+	<string>Separatit</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -27,9 +27,9 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Seperatit monitors your selected audio input while Practice is enabled.</string>
+	<string>Separatit monitors your selected audio input while Practice is enabled.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Seperatit listens to the source you choose, separates vocals, bass, drums and other instruments on this Mac, and sends the mix to your system output.</string>
+	<string>Separatit listens to the source you choose, separates vocals, bass, drums and other instruments on this Mac, and sends the mix to your system output.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

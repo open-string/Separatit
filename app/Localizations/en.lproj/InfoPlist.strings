@@ -1,2 +1,2 @@
-"NSAudioCaptureUsageDescription" = "Seperatit listens to the source you choose, separates vocals, bass, drums and other instruments on this Mac, and sends the mix to your system output.";
-"NSMicrophoneUsageDescription" = "Seperatit monitors your selected audio input while Practice is enabled.";
+"NSAudioCaptureUsageDescription" = "Separatit listens to the source you choose, separates vocals, bass, drums and other instruments on this Mac, and sends the mix to your system output.";
+"NSMicrophoneUsageDescription" = "Separatit monitors your selected audio input while Practice is enabled.";

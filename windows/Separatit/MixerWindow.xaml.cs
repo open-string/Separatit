@@ -13,7 +13,7 @@ using NAudio.CoreAudioApi;
 using NAudio.Midi;
 using Forms = System.Windows.Forms;
 
-namespace Seperatit;
+namespace Separatit;
 
 public partial class MixerWindow : Window
 {
@@ -215,7 +215,7 @@ public partial class MixerWindow : Window
             Filter = "WAV audio (*.wav)|*.wav"
         };
         if (save.ShowDialog(this) != true) { ShowNotice(Text("unsavedRecording")); return false; }
-        string staging = Path.Combine(Path.GetDirectoryName(save.FileName)!, $".Seperatit-{Guid.NewGuid():N}.wav");
+        string staging = Path.Combine(Path.GetDirectoryName(save.FileName)!, $".Separatit-{Guid.NewGuid():N}.wav");
         try
         {
             File.Copy(pending.Path, staging);
@@ -544,7 +544,7 @@ public partial class MixerWindow : Window
     {
         DisposeTray();
         if (!showInTray) { if (IsLoaded && !IsVisible) RestoreWindow(); return; }
-        notification = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Text = "Seperatit", Visible = true };
+        notification = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Text = "Separatit", Visible = true };
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(Text("openMixer"), null, (_, _) => Dispatcher.Invoke(RestoreWindow));
         var play = menu.Items.Add(Text(separate ? "stop" : "start"), null, (_, _) => Dispatcher.Invoke(() => ToggleSeparate(null, null)));
@@ -730,15 +730,29 @@ public partial class MixerWindow : Window
         foreach (var track in tracks) track.ApplyTheme();
     }
 
-    private static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
+    private static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.json");
+    // Releases up to 0.1.5 used the "Seperatit" spelling for the settings folder.
+    private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
     private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray);
+
+    internal static string? SavedLanguage()
+    {
+        try
+        {
+            string file = File.Exists(SettingsFile) ? SettingsFile : LegacySettingsFile;
+            return File.Exists(file) ? System.Text.Json.JsonSerializer.Deserialize<Preferences>(File.ReadAllText(file))?.Language : null;
+        }
+        catch (IOException) { return null; }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
 
     private void LoadSettings()
     {
         try
         {
-            if (!File.Exists(SettingsFile)) return;
-            var data = System.Text.Json.JsonSerializer.Deserialize<Preferences>(File.ReadAllText(SettingsFile));
+            string file = File.Exists(SettingsFile) ? SettingsFile : LegacySettingsFile;
+            if (!File.Exists(file)) return;
+            var data = System.Text.Json.JsonSerializer.Deserialize<Preferences>(File.ReadAllText(file));
             if (data is null) return;
             appearance = data.Appearance;
             labels.Code = data.Language ?? "en";

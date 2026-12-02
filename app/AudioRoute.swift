@@ -188,7 +188,7 @@ final class AudioRoute {
 
         do {
             var properties: [String: Any] = [
-                kAudioAggregateDeviceNameKey: "Seperatit",
+                kAudioAggregateDeviceNameKey: "Separatit",
                 kAudioAggregateDeviceUIDKey: "app.sonicanvas.stemmixer." + UUID().uuidString,
                 kAudioAggregateDeviceIsPrivateKey: true,
                 kAudioAggregateDeviceIsStackedKey: false,
@@ -208,7 +208,7 @@ final class AudioRoute {
             }
 
             if let description {
-                description.name = "Seperatit"
+                description.name = "Separatit"
                 description.isPrivate = true
                 description.muteBehavior = request.separate ? .mutedWhenTapped : .unmuted
                 try check(AudioHardwareCreateProcessTap(description, &tap), .createCapture, permission: true)
@@ -386,7 +386,7 @@ final class AudioRoute {
 
     private func check(_ status: OSStatus, _ step: RouteError.Step, permission: Bool = false) throws {
         guard status != noErr else { return }
-        NSLog("Seperatit Core Audio: %@ (%d)", step.rawValue, status)
+        NSLog("Separatit Core Audio: %@ (%d)", step.rawValue, status)
         throw RouteError.coreAudio(step, suggestsPermission: permission)
     }
 }

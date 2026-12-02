@@ -1,2 +1,2 @@
-"NSAudioCaptureUsageDescription" = "Seperatit 需要读取所选音源，在本机分离人声、贝斯、鼓和其他乐器，再将混音送回系统输出。";
-"NSMicrophoneUsageDescription" = "Seperatit 在练习模式下监听你选择的音频输入。";
+"NSAudioCaptureUsageDescription" = "Separatit 需要读取所选音源，在本机分离人声、贝斯、鼓和其他乐器，再将混音送回系统输出。";
+"NSMicrophoneUsageDescription" = "Separatit 在练习模式下监听你选择的音频输入。";

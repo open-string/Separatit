@@ -21,13 +21,18 @@ typedef struct srf_stream srf_stream;
 
 // gguf_path: f16 or q8_0 GGUF (B or S').  S/A/R/N/W: engine stream config (net.hpp).
 // analysis_half_ms / synth_half_ms: 93 / 16 for the reference bank, 62 / 16 for low latency.
-// backend: "metal" | "cpu" | "auto".  delay_ms: host-facing latency of the delay line; 0 = auto
+// backend: "metal" | "cpu" | "gpu" | "auto" | "dev:<name>".  delay_ms: host-facing latency of the delay line; 0 = auto
 // (engine latency + margin).  On failure returns NULL and writes a message into err.
 srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, int W,
                             double analysis_half_ms, double synth_half_ms, const char* backend,
                             int delay_ms, char* err, size_t err_len);
-// S' Balanced. Uses the optimized Metal path when available and the same configuration on CPU otherwise.
+// S' Balanced. Uses the optimized Metal path on Apple builds and a discrete GPU ("gpu") otherwise.
 srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, size_t err_len);
+// S' Balanced on an explicit backend: "metal" | "gpu" (a discrete GPU, never an integrated one) | "cpu" |
+// "dev:<ggml device name>" (e.g. "dev:Vulkan0", for tests).
+srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char* backend, char* err, size_t err_len);
+// 1 when this build can run on a discrete GPU, with its description written to name; 0 otherwise.
+int srf_stream_discrete_gpu(char* name, size_t name_len);
 void srf_stream_close(srf_stream*);
 
 // After a fatal worker error the object keeps producing silence; this returns the message
