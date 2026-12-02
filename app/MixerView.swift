@@ -58,8 +58,8 @@ struct MixerView: View {
                 .frame(height: 40)
             recordButton
                 .frame(width: Column.volume)
-            StartButton(model: model, strings: strings)
-                .frame(width: Column.mute)
+            SeparationSwitch(model: model, strings: strings, width: Column.mute)
+                .frame(width: Column.mute, height: 40)
         }
     }
 
@@ -536,22 +536,45 @@ extension TrackRow {
     }
 }
 
-/// Starts and stops separation. It shows the app icon's mark, in green while separation runs.
-struct StartButton: View {
+/// Starts and stops separation, in the window and the menu bar panel. A switch reads as on or off at a glance.
+struct SeparationSwitch: View {
     @ObservedObject var model: MixerModel
     let strings: Strings
+    var width: CGFloat = 46
 
     var body: some View {
-        Button(action: model.toggle) {
-            SplitMark(lineWidth: 1.5)
-                .frame(width: 20, height: 16.5)
+        Toggle(isOn: Binding(get: { model.enabled }, set: { _ in model.toggle() })) {
+            Text(verbatim: "Separatit")
         }
-        .buttonStyle(RoundButtonStyle(
-            foreground: Color(model.enabled ? Palette.active : Palette.ground),
-            background: Color(Palette.ink)
-        ))
+        .toggleStyle(GreenSwitchStyle(width: width))
         .help("\(model.enabled ? strings.stopHelp : strings.startHelp) (⌘↩)")
-        .accessibilityLabel(model.enabled ? strings.stop : strings.start)
+    }
+}
+
+/// A switch in the app icon's green. The system switch turns grey whenever its window is not key,
+/// which a menu bar panel often is not, so it could look off while separation runs.
+private struct GreenSwitchStyle: ToggleStyle {
+    let width: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            Capsule()
+                .fill(Color(configuration.isOn ? Palette.accent : Palette.track))
+                .frame(width: width, height: (width * 0.565).rounded())
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle()
+                        .fill(.white)
+                        .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                        .padding(2.5)
+                }
+                .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityLabel(Text(verbatim: "Separatit"))
+        .accessibilityValue(Text(verbatim: configuration.isOn ? "1" : "0"))
     }
 }
 
