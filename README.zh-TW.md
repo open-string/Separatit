@@ -19,7 +19,7 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 | macOS | 正式版 | Apple Silicon，macOS 15 或更新版本 |
 | Windows | **Beta** | Windows 11 x64，並配備獨立顯示卡（NVIDIA、AMD Radeon 或 Intel Arc），驅動程式保持最新 |
 
-請從 [Releases](https://github.com/open-string/Separatit/releases) 下載最新版本。macOS 請下載經過公證的 DMG。
+請從 [Releases](https://github.com/open-string/Seperatit/releases) 下載最新版本。macOS 請下載經過公證的 DMG。
 
 ## 功能
 

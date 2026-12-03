@@ -65,11 +65,11 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ### Added
 - First macOS release: real-time separation of system audio or a single app into vocals, bass, drums and other, with per-stem volume and mute.
 
-[Unreleased]: https://github.com/open-string/Separatit/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/open-string/Separatit/compare/v0.1.5...v0.2.0
-[0.1.5]: https://github.com/open-string/Separatit/compare/v0.1.4...v0.1.5
-[0.1.4]: https://github.com/open-string/Separatit/compare/v0.1.3...v0.1.4
-[0.1.3]: https://github.com/open-string/Separatit/compare/v0.1.2...v0.1.3
-[0.1.2]: https://github.com/open-string/Separatit/compare/v0.1.1...v0.1.2
-[0.1.1]: https://github.com/open-string/Separatit/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/open-string/Separatit/releases/tag/v0.1.0
+[Unreleased]: https://github.com/open-string/Seperatit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/open-string/Seperatit/compare/v0.1.5...v0.2.0
+[0.1.5]: https://github.com/open-string/Seperatit/compare/v0.1.4...v0.1.5
+[0.1.4]: https://github.com/open-string/Seperatit/compare/v0.1.3...v0.1.4
+[0.1.3]: https://github.com/open-string/Seperatit/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/open-string/Seperatit/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/open-string/Seperatit/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/open-string/Seperatit/releases/tag/v0.1.0

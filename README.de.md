@@ -19,7 +19,7 @@ Separatit hört mit, was gerade abgespielt wird (das ganze System oder eine einz
 | macOS | Stabil | Apple Silicon, macOS 15 oder neuer |
 | Windows | **Beta** | Windows 11 x64 und eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber |
 
-Lade die neueste Version unter [Releases](https://github.com/open-string/Separatit/releases) herunter. Verwende unter macOS das notarisierte DMG.
+Lade die neueste Version unter [Releases](https://github.com/open-string/Seperatit/releases) herunter. Verwende unter macOS das notarisierte DMG.
 
 ## Funktionen
 

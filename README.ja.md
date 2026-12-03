@@ -19,7 +19,7 @@ Separatit は、システム全体の音声、またはブラウザや音楽プ�
 | macOS | 安定版 | Apple Silicon、macOS 15 以降 |
 | Windows | **ベータ** | Windows 11 x64、および最新のドライバを入れた独立 GPU（NVIDIA、AMD Radeon、Intel Arc） |
 
-最新版は [Releases](https://github.com/open-string/Separatit/releases) からダウンロードしてください。macOS では公証済みの DMG をお使いください。
+最新版は [Releases](https://github.com/open-string/Seperatit/releases) からダウンロードしてください。macOS では公証済みの DMG をお使いください。
 
 ## 機能
 

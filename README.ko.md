@@ -19,7 +19,7 @@ Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 
 | macOS | 정식 버전 | Apple Silicon, macOS 15 이상 |
 | Windows | **베타** | Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
 
-최신 버전은 [Releases](https://github.com/open-string/Separatit/releases)에서 내려받으세요. macOS에서는 공증된 DMG를 사용하세요.
+최신 버전은 [Releases](https://github.com/open-string/Seperatit/releases)에서 내려받으세요. macOS에서는 공증된 DMG를 사용하세요.
 
 ## 기능
 

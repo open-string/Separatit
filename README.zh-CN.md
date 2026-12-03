@@ -19,7 +19,7 @@ Separatit 可以捕获整个系统的声音，也可以只捕获某个应用（�
 | macOS | 正式版 | Apple Silicon，macOS 15 或更新版本 |
 | Windows | **Beta** | Windows 11 x64，并配有独立显卡（NVIDIA、AMD Radeon 或 Intel Arc），显卡驱动保持最新 |
 
-从 [Releases](https://github.com/open-string/Separatit/releases) 下载最新版本。macOS 请下载经过公证的 DMG。
+从 [Releases](https://github.com/open-string/Seperatit/releases) 下载最新版本。macOS 请下载经过公证的 DMG。
 
 ## 功能
 
