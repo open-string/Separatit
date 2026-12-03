@@ -170,6 +170,10 @@ struct MixerView: View {
         HStack(spacing: 0) {
             outputMenu
             Spacer(minLength: 16)
+            if model.recordingState == .unsaved {
+                discardButton
+                    .padding(.trailing, 6)
+            }
             recordButton
                 .padding(.trailing, 6)
             Toggle(language.practiceText("practice"), isOn: Binding(
@@ -194,21 +198,21 @@ struct MixerView: View {
         }
     }
 
-    private var recordingNotice: some View {
-        HStack(spacing: 2) {
-            if let issue = model.recordingIssue {
-                Label(language.practiceText(issue.rawValue), systemImage: "exclamationmark.triangle")
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text(language.practiceText("unsavedRecording"))
-            }
-            if model.recordingState == .unsaved {
-                Button(action: model.discardRecording) { Image(systemName: "trash") }
-                    .buttonStyle(IconButtonStyle())
-                    .help(language.practiceText("discardRecording"))
-                    .accessibilityLabel(language.practiceText("discardRecording"))
-            }
+    @ViewBuilder private var recordingNotice: some View {
+        if let issue = model.recordingIssue {
+            Label(language.practiceText(issue.rawValue), systemImage: "exclamationmark.triangle")
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text(language.practiceText("unsavedRecording"))
         }
+    }
+
+    /// Beside Save, while a recording waits to be saved.
+    private var discardButton: some View {
+        Button(action: model.discardRecording) { Image(systemName: "trash") }
+            .buttonStyle(RoundButtonStyle(foreground: Color(Palette.ink), background: Color(Palette.ink).opacity(0.07), size: 28))
+            .help(language.practiceText("discardRecording"))
+            .accessibilityLabel(language.practiceText("discardRecording"))
     }
 
     private var outputMenu: some View {
@@ -256,6 +260,10 @@ struct MixerView: View {
                     midiInstrumentControls
                         .padding(.leading, 12)
                 }
+            }
+            if usesMicrophone {
+                Label(language.practiceText("useHeadphones"), systemImage: "headphones")
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let issue = model.practiceIssue {
                 if issue == .inputPermission {
@@ -426,6 +434,13 @@ struct MixerView: View {
             break
         }
         return PickerLabel(symbol: "music.mic", name: practiceInputName)
+    }
+
+    /// An audio input that is not virtual can hear the speakers.
+    private var usesMicrophone: Bool {
+        guard case .audio(let uid, _) = model.practiceSelection,
+              let device = model.practiceAudioInputs.first(where: { $0.uid == uid }) else { return false }
+        return !device.loopback
     }
 
     private var practiceInputName: String {

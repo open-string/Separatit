@@ -14,7 +14,7 @@ import SwiftUI
         // Not tied to the window, so the mixer keeps up with changes while it is hidden.
         Task {
             while !Task.isCancelled {
-                mixer.refresh()
+                await mixer.poll()
                 try? await Task.sleep(for: .milliseconds(800))
             }
         }

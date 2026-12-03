@@ -11,6 +11,7 @@
 "inputLost" = "L’entrée d’instrument a été déconnectée.";
 "inputPermission" = "Autoriser le microphone dans Réglages Système";
 "loopback" = "Choisissez une entrée et une sortie distinctes pour éviter une boucle.";
+"useHeadphones" = "Vous utilisez un micro ? Mettez un casque, sinon les haut-parleurs provoqueront un larsen.";
 "midiFailed" = "Impossible d’ouvrir l’instrument MIDI.";
 "virtualFailed" = "Impossible de créer la sortie virtuelle.";
 "builtInPiano" = "Piano intégré";

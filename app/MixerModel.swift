@@ -12,7 +12,8 @@ struct AudioApplication: Identifiable {
     var processes: [AudioObjectID] = []
     var playing = false
 
-    @MainActor static func available() -> [AudioApplication] {
+    /// Groups the processes Core Audio lists under the apps the person sees.
+    @MainActor static func available(processes: [AudioProcess]) -> [AudioApplication] {
         let ownPID = getpid()
         let running = NSWorkspace.shared.runningApplications.filter { $0.processIdentifier != ownPID && $0.activationPolicy == .regular }
         let apps = Dictionary(running.map { ($0.processIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
@@ -20,18 +21,16 @@ struct AudioApplication: Identifiable {
             guard let name = app.localizedName else { return nil }
             return AudioApplication(id: app.processIdentifier, name: name, icon: app.icon)
         }
-        for process in HAL.objectIDs(HAL.system, kAudioHardwarePropertyProcessObjectList) {
-            guard let pid = HAL.read(process, kAudioProcessPropertyPID, initial: pid_t(0)), pid > 0, pid != ownPID else { continue }
-            let playing = HAL.read(process, kAudioProcessPropertyIsRunningOutput, initial: UInt32(0)) == 1
-            let app = apps[pid] ?? apps[responsiblePID(pid)]
-            let direct = playing && app == nil ? NSRunningApplication(processIdentifier: pid) : nil
+        for process in processes where process.pid != ownPID {
+            let app = apps[process.pid] ?? apps[responsiblePID(process.pid)]
+            let direct = process.playing && app == nil ? NSRunningApplication(processIdentifier: process.pid) : nil
             guard let owner = app ?? direct, owner.processIdentifier != ownPID, let name = owner.localizedName else { continue }
             let ownerPID = owner.processIdentifier
             if sources[ownerPID] == nil {
                 sources[ownerPID] = AudioApplication(id: ownerPID, name: name, icon: owner.icon)
             }
-            sources[ownerPID]?.processes.append(process)
-            if playing { sources[ownerPID]?.playing = true }
+            sources[ownerPID]?.processes.append(process.object)
+            if process.playing { sources[ownerPID]?.playing = true }
         }
         return sources.values.map { source in
             var source = source
@@ -41,6 +40,22 @@ struct AudioApplication: Identifiable {
             if $0.playing != $1.playing { return $0.playing }
             if $0.name == $1.name { return $0.id < $1.id }
             return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+}
+
+/// A process that Core Audio knows, and whether it is playing.
+struct AudioProcess {
+    let object: AudioObjectID
+    let pid: pid_t
+    let playing: Bool
+
+    /// Core Audio answers for each process in turn, which takes tens of milliseconds in all. Call it off the main thread.
+    static func all() -> [AudioProcess] {
+        HAL.objectIDs(HAL.system, kAudioHardwarePropertyProcessObjectList).compactMap { process in
+            guard let pid = HAL.read(process, kAudioProcessPropertyPID, initial: pid_t(0)), pid > 0 else { return nil }
+            let playing = HAL.read(process, kAudioProcessPropertyIsRunningOutput, initial: UInt32(0)) == 1
+            return AudioProcess(object: process, pid: pid, playing: playing)
         }
     }
 }
@@ -237,6 +252,8 @@ private final class RouteWorker: @unchecked Sendable {
     private var failedRequest: RouteRequest?
     private var lastCallbacks: UInt64 = 0
     private var lastHeartbeat = ContinuousClock.now
+    private var audioProcesses: [AudioProcess] = []
+    private var deviceScans = 0
     private var requestingInputPermission = false
     private var didScanInstruments = false
     private var recordingTake: RecordingTake?
@@ -503,9 +520,27 @@ private final class RouteWorker: @unchecked Sendable {
         if saved { finishShutdown(completion) } else { completion(false) }
     }
 
+    /// Brings the mixer up to date at once, after a change the person made. Devices are scanned again;
+    /// apps keep the audio processes from the last poll.
     func refresh() {
+        deviceScans += 1
+        update(devices: AudioEndpoint.available(), midi: MIDIEndpoint.available())
+    }
+
+    /// The regular check for devices, apps and what they play. The scan runs off the main thread: Core Audio's
+    /// answers about every process take tens of milliseconds, which would hold up notes played on the keyboard.
+    func poll() async {
+        let scan = deviceScans
+        let (devices, midi, processes) = await Task.detached(priority: .userInitiated) {
+            (AudioEndpoint.available(), MIDIEndpoint.available(), AudioProcess.all())
+        }.value
+        audioProcesses = processes
+        // A refresh during the scan has newer devices.
+        if deviceScans == scan { update(devices: devices, midi: midi) } else { update(devices: endpoints, midi: midiSources) }
+    }
+
+    private func update(devices: [AudioEndpoint], midi detectedMIDI: [MIDIEndpoint]) {
         guard !shuttingDown else { return }
-        let devices = AudioEndpoint.available()
         if endpoints != devices { endpoints = devices }
         let defaultOutput = AudioEndpoint.defaultOutputID
         let currentOutput = outputs.first {
@@ -513,11 +548,10 @@ private final class RouteWorker: @unchecked Sendable {
             return $0.id == defaultOutput
         }
         if output != currentOutput { output = currentOutput }
-        let detectedMIDI = MIDIEndpoint.available()
         if midiSources != detectedMIDI { midiSources = detectedMIDI }
         if virtualStatus == .installing && VirtualOutput.driverID != nil { addVirtualOutput() }
 
-        let availableApps = AudioApplication.available()
+        let availableApps = AudioApplication.available(processes: audioProcesses)
         if !apps.elementsEqual(availableApps, by: {
             $0.id == $1.id && $0.name == $1.name && $0.playing == $1.playing && $0.processes == $1.processes
         }) { apps = availableApps }

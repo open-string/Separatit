@@ -11,6 +11,7 @@
 "inputLost" = "Der Instrumenteneingang wurde getrennt.";
 "inputPermission" = "Mikrofonzugriff in den Systemeinstellungen erlauben";
 "loopback" = "Wähle verschiedene Ein- und Ausgänge, um eine Schleife zu vermeiden.";
+"useHeadphones" = "Mit Mikrofon? Setz Kopfhörer auf, sonst koppeln die Lautsprecher zurück.";
 "midiFailed" = "Das MIDI-Instrument konnte nicht geöffnet werden.";
 "virtualFailed" = "Der virtuelle Ausgang konnte nicht erstellt werden.";
 "builtInPiano" = "Integriertes Klavier";

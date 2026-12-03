@@ -11,6 +11,7 @@
 "inputLost" = "Instrument input disconnected.";
 "inputPermission" = "Allow microphone access in System Settings";
 "loopback" = "Choose a different input and output to avoid a loop.";
+"useHeadphones" = "Using a microphone? Wear headphones, or the speakers will feed back into it.";
 "midiFailed" = "Couldn’t open the MIDI instrument.";
 "virtualFailed" = "Couldn’t create the virtual output.";
 "builtInPiano" = "Built-in Piano";

@@ -94,7 +94,8 @@ import SwiftUI
         if down && panelFocused && event.keyCode == 53 { close(); return nil }
         let handled = handleKey(event.keyCode, down: down, repeating: down && event.isARepeat,
                                 modified: !event.modifierFlags.intersection([.command, .control, .option]).isEmpty)
-        return panelFocused && handled ? nil : event
+        // A played key goes no further, or a window with no use for it would beep, at every key repeat too.
+        return handled ? nil : event
     }
 
     func setReady(_ on: Bool) {

@@ -11,6 +11,7 @@
 "inputLost" = "악기 입력이 연결 해제되었습니다.";
 "inputPermission" = "시스템 설정에서 마이크 접근 허용";
 "loopback" = "루프를 방지하려면 서로 다른 입력과 출력을 선택하세요.";
+"useHeadphones" = "마이크를 쓸 때는 헤드폰을 쓰세요. 스피커 소리가 다시 들어가 하울링이 생깁니다.";
 "midiFailed" = "MIDI 악기를 열 수 없습니다.";
 "virtualFailed" = "가상 출력을 만들 수 없습니다.";
 "builtInPiano" = "내장 피아노";
