@@ -4,15 +4,24 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### Changed
 - Renamed the app from Seperatit to **Separatit**. Existing macOS permissions and settings carry over; Windows reads settings saved under the old name.
+- The macOS main window and menu bar mixer share a switch for starting and stopping separation.
 - Windows is now a **beta** that runs separation on a **discrete GPU** through Vulkan (NVIDIA, AMD Radeon or Intel Arc). On PCs without one, the app explains the requirement and closes.
-- The Windows package is x64 only. The ARM64 package is discontinued because Windows on Arm PCs have integrated GPUs.
+- Windows packaging now targets x64.
 
 ### Added
+- A macOS menu bar mixer with track volumes, recording, and a shortcut back to the main window.
+- Three macOS separation performance settings, with Power Saving as the default alongside Standard and Low Latency.
 - The engine runs on GPUs that lack its fused kernels, such as Vulkan devices, by building those ops from standard ggml ops. Tested on Apple Silicon through MoltenVK: its output matches the CPU fused ops at about 55 dB SNR, the same spread as between the existing Metal and CPU paths.
 - README in all eight interface languages (English by default), contributing guide, code of conduct, security policy, third-party notices, and issue and pull request templates.
 - macOS build checks in CI; the Windows workflow now also runs on pull requests.
+
+### Fixed
+- Silenced stray system beeps and reduced stutter when playing Jam with the Mac keyboard.
+- The macOS app now offers to save or discard a pending recording on quit.
 
 ## [0.1.5] - 2026-12-01
 
@@ -56,7 +65,8 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ### Added
 - First macOS release: real-time separation of system audio or a single app into vocals, bass, drums and other, with per-stem volume and mute.
 
-[Unreleased]: https://github.com/open-string/Separatit/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/open-string/Separatit/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/open-string/Separatit/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/open-string/Separatit/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/open-string/Separatit/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/open-string/Separatit/compare/v0.1.2...v0.1.3
