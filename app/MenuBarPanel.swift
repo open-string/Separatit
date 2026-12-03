@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What the menu bar icon opens: a switch for separation and the tracks, drawn as the window draws them,
+/// What the menu bar icon opens: recording, a switch for separation and the tracks, drawn as the window draws them,
 /// on a grey translucent panel whatever the app's appearance.
 struct MenuBarPanel: View {
     @ObservedObject var model: MixerModel
@@ -49,8 +49,12 @@ struct MenuBarPanel: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Color(Palette.secondary))
                 .accessibilityElement(children: .combine)
+                RecordingNotice(model: model, language: language)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color(Palette.secondary))
             }
             Spacer(minLength: 12)
+            RecordingButtons(model: model, language: language)
             SeparationSwitch(model: model, strings: strings)
                 // Its right edge lines up with the mute buttons' circles.
                 .padding(.trailing, 6)
@@ -68,16 +72,8 @@ struct MenuBarPanel: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 0) {
-            Button(strings.openMixer, action: openWindow)
-                .buttonStyle(TextButtonStyle())
-            Spacer(minLength: 16)
-            Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }
-                .buttonStyle(IconButtonStyle())
-                .help(strings.quit)
-                .accessibilityLabel(strings.quit)
-                .frame(width: Column.mute)
-        }
+        Button(strings.openMixer, action: openWindow)
+            .buttonStyle(TextButtonStyle())
     }
 
     private enum Inset {

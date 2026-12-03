@@ -57,7 +57,7 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
 
 Arrêter la séparation ou quitter l’app rétablit la lecture normale de la source.
 
-**Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec l’interrupteur Separatit et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Fermer la fenêtre quitte l’app. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
+**Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec le bouton d’enregistrement, l’interrupteur Separatit et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Fermer la fenêtre quitte l’app. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
 
 **Sortie.** Choisissez le périphérique de sortie en bas de la fenêtre. **Ajouter une sortie virtuelle mono…** crée `Separatit Mono`, que d’autres apps peuvent utiliser comme entrée. L’installation du pilote demande l’autorisation d’un administrateur et redémarre le service audio de macOS.
 
