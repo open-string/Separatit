@@ -1,7 +1,7 @@
 import CoreAudio
 import CoreMIDI
 import Foundation
-import Synchronization
+import os
 
 /// What went wrong, without wording. `Strings` describes it in the language on screen.
 enum RouteError: Error {
@@ -143,7 +143,7 @@ final class AudioRoute {
     private var aggregate = AudioObjectID(kAudioObjectUnknown)
     private var proc: AudioDeviceIOProcID?
     private var renderer: StemRender?
-    private let callbacks = Atomic<UInt64>(0)
+    private let callbacks = AtomicUInt64()
     private var tapChannel: Int?
     private var instrumentChannel: Int?
     private(set) var midiMonitor: MIDIPracticeMonitor?
@@ -154,9 +154,9 @@ final class AudioRoute {
     private let meters: MixMeters
     private var jamGain: JamGain
     private var outputRate: Double = 0
-    private let recordingArmed = Atomic<Bool>(false)
-    private let recordingError = Atomic<Bool>(false)
-    private let recording = Mutex<OutputRecording?>(nil)
+    private let recordingArmed = AtomicFlag()
+    private let recordingError = AtomicFlag()
+    private let recording = OSAllocatedUnfairLock<OutputRecording?>(initialState: nil)
 
     init(request: RouteRequest, controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes = MIDINotes()) throws {
         self.controls = controls
@@ -279,11 +279,11 @@ final class AudioRoute {
     deinit { stop() }
 
     var latency: Int { renderer?.latencyMilliseconds ?? 0 }
-    var callbackCount: UInt64 { callbacks.load(ordering: .relaxed) }
-    var hasSignal: Bool { renderer?.hasSignal.load(ordering: .relaxed) ?? false }
+    var callbackCount: UInt64 { callbacks.load() }
+    var hasSignal: Bool { renderer?.hasSignal.load() ?? false }
     var hasFailed: Bool { renderer?.workerFailed == true }
 
-    var recordingFailed: Bool { recordingError.load(ordering: .relaxed) }
+    var recordingFailed: Bool { recordingError.load() }
 
     @discardableResult func startRecording() throws -> OutputRecording {
         let take = try OutputRecording(rate: outputRate, stereo: rightChannel != nil)
@@ -292,16 +292,16 @@ final class AudioRoute {
     }
 
     func attachRecording(_ take: OutputRecording) -> Bool {
-        guard proc != nil, !recordingArmed.load(ordering: .relaxed),
+        guard proc != nil, !recordingArmed.load(),
               take.matches(rate: outputRate, stereo: rightChannel != nil), !take.failed else { return false }
         recording.withLock { $0 = take }
-        recordingError.store(false, ordering: .relaxed)
-        recordingArmed.store(true, ordering: .relaxed)
+        recordingError.store(false)
+        recordingArmed.store(true)
         return true
     }
 
     @discardableResult func detachRecording() -> OutputRecording? {
-        recordingArmed.store(false, ordering: .relaxed)
+        recordingArmed.store(false)
         return recording.withLock { active in
             let take = active
             active = nil
@@ -342,7 +342,7 @@ final class AudioRoute {
     }
 
     private func render(_ input: UnsafePointer<AudioBufferList>, _ output: UnsafeMutablePointer<AudioBufferList>) {
-        callbacks.wrappingAdd(1, ordering: .relaxed)
+        callbacks.wrappingIncrement()
         let inputs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         let outputs = UnsafeMutableAudioBufferListPointer(output)
         for buffer in outputs {
@@ -378,12 +378,12 @@ final class AudioRoute {
             jamPeak = midiMonitor.mix(into: outputL, right: outputR, gain: &jamGain)
         }
         meters.recordJam(jamPeak)
-        if recordingArmed.load(ordering: .relaxed) {
-            _ = recording.withLockIfAvailable { take in
+        if recordingArmed.load() {
+            _ = recording.withLockIfAvailableUnchecked { take in
                 // An unmuted tap is already playing through macOS. Add it only to the WAV.
                 take?.append(outputL, outputR, mutedStems: renderer == nil ? nil : controls.mutedStems,
                              original: original, hasJam: instrumentChannel != nil || midiMonitor != nil)
-                if take?.failed == true { recordingError.store(true, ordering: .relaxed) }
+                if take?.failed == true { recordingError.store(true) }
             }
         }
     }

@@ -21,11 +21,11 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>7</string>
+	<string>8</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.music</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>15.0</string>
+	<string>14.4</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Separatit monitors your selected audio input while Practice is enabled.</string>
 	<key>NSAudioCaptureUsageDescription</key>

@@ -4,7 +4,7 @@ import AVFoundation
 import CoreAudioKit
 import CoreMIDI
 import Foundation
-import Synchronization
+import os
 import CStemPlugins
 
 // The input callback and output render share a bounded preallocated queue.
@@ -134,16 +134,16 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
                 NSLog("Separatit: Krotos Studio AU 2.7.1 skipped after a reproducible startup crash.")
                 throw RouteError.midiInput
             }
-            let box = Mutex<AVAudioUnit?>(nil)
+            let box = OSAllocatedUnfairLock<AVAudioUnit?>(uncheckedState: nil)
             let finished = DispatchSemaphore(value: 0)
             // This waits on the route worker, allowing AU instantiation to use the main run loop.
             AVAudioUnit.instantiate(with: description, options: []) { owner, error in
                 if let error { NSLog("Separatit Audio Unit: %@", error.localizedDescription) }
-                box.withLock { $0 = owner }
+                box.withLockUnchecked { $0 = owner }
                 finished.signal()
             }
             guard finished.wait(timeout: .now() + 10) == .success,
-                  let owner = box.withLock({ $0 }) else { throw RouteError.midiInput }
+                  let owner = box.withLockUnchecked({ $0 }) else { throw RouteError.midiInput }
             let channels = try prepare(owner.audioUnit, rate: rate)
             return .audioUnit(owner.audioUnit, channels: channels, owner: owner)
         case .piano:

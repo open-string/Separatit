@@ -16,7 +16,7 @@ Separatit escucha lo que se está reproduciendo (todo el sistema o una sola app,
 
 | Plataforma | Estado | Requisitos |
 | --- | --- | --- |
-| macOS | Estable | Apple Silicon, macOS 15 o posterior |
+| macOS | Estable | Apple Silicon, macOS 14.4 o posterior |
 | Windows | **Beta** | Windows 11 x64 y una GPU dedicada (NVIDIA, AMD Radeon o Intel Arc) con el controlador al día |
 
 Descarga la última versión desde [Releases](https://github.com/open-string/Seperatit/releases). En macOS, usa el DMG notarizado.

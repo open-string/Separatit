@@ -16,7 +16,7 @@ Separatit écoute ce qui est en cours de lecture (tout le système, ou une seule
 
 | Plateforme | État | Configuration requise |
 | --- | --- | --- |
-| macOS | Stable | Apple Silicon, macOS 15 ou version ultérieure |
+| macOS | Stable | Apple Silicon, macOS 14.4 ou version ultérieure |
 | Windows | **Bêta** | Windows 11 x64 et un GPU dédié (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour |
 
 Téléchargez la dernière version depuis [Releases](https://github.com/open-string/Seperatit/releases). Sur macOS, utilisez le DMG notarié.

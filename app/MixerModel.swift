@@ -2,7 +2,6 @@ import AppKit
 import AVFoundation
 import Combine
 import CoreAudio
-import Synchronization
 import UniformTypeIdentifiers
 
 struct AudioApplication: Identifiable {
@@ -104,7 +103,7 @@ private struct RouteStart {
 
 private final class RouteWorker: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.sonicanvas.stemmixer.audio", qos: .userInitiated)
-    private let generation = Atomic<UInt64>(0)
+    private let generation = AtomicUInt64()
     private let controls: MixControls
     private let meters: MixMeters
     private let keyboardNotes: MIDINotes
@@ -121,19 +120,19 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     func change(to request: RouteRequest?, completion: @escaping @MainActor (Result<RouteStart, Error>) -> Void) {
-        let revision = generation.wrappingAdd(1, ordering: .relaxed).newValue
+        let revision = generation.wrappingIncrement()
         queue.async {
-            guard self.generation.load(ordering: .relaxed) == revision else { return }
+            guard self.generation.load() == revision else { return }
             self.route?.detachRecording()
             self.route = nil
             let result = request.map { request in
                 Result {
                     let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters, keyboardNotes: self.keyboardNotes)
-                    if self.generation.load(ordering: .relaxed) == revision { self.route = route }
+                    if self.generation.load() == revision { self.route = route }
                     return RouteStart(latency: route.latency, instrumentLoadFailed: route.instrumentLoadFailed)
                 }
             }
-            guard self.generation.load(ordering: .relaxed) == revision else { return }
+            guard self.generation.load() == revision else { return }
             self.settledRevision = revision
             if let recording = self.recording, self.route?.attachRecording(recording) != true {
                 self.finishRecording()
@@ -141,7 +140,7 @@ private final class RouteWorker: @unchecked Sendable {
             self.startPendingRecording()
             guard let result else { return }
             DispatchQueue.main.async {
-                guard self.generation.load(ordering: .relaxed) == revision else { return }
+                guard self.generation.load() == revision else { return }
                 completion(result)
             }
         }
@@ -155,7 +154,7 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     private func startPendingRecording() {
-        guard settledRevision == generation.load(ordering: .relaxed), let pending = pendingRecording else { return }
+        guard settledRevision == generation.load(), let pending = pendingRecording else { return }
         pendingRecording = nil
         do {
             guard let route else { throw OutputRecording.Failure.unavailable }
@@ -184,31 +183,31 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     func editInstrument(_ completion: @escaping @MainActor (MIDIPracticeMonitor) -> Void) {
-        let revision = generation.load(ordering: .relaxed)
+        let revision = generation.load()
         queue.async {
             guard let monitor = self.route?.midiMonitor, monitor.hasEditor else { return }
             DispatchQueue.main.async {
-                guard self.generation.load(ordering: .relaxed) == revision else { return }
+                guard self.generation.load() == revision else { return }
                 completion(monitor)
             }
         }
     }
 
     func progress(_ completion: @escaping @MainActor (RouteProgress) -> Void) {
-        let revision = generation.load(ordering: .relaxed)
+        let revision = generation.load()
         queue.async {
             guard let route = self.route else { return }
             if route.recordingFailed { self.finishRecording() }
             let progress = RouteProgress(callbacks: route.callbackCount, hasSignal: route.hasSignal, failed: route.hasFailed)
             DispatchQueue.main.async {
-                guard self.generation.load(ordering: .relaxed) == revision else { return }
+                guard self.generation.load() == revision else { return }
                 completion(progress)
             }
         }
     }
 
     func shutdown(_ completion: @escaping @MainActor () -> Void) {
-        generation.wrappingAdd(1, ordering: .relaxed)
+        generation.wrappingIncrement()
         queue.async {
             self.finishRecording()
             self.route = nil

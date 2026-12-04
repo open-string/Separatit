@@ -10,6 +10,14 @@ struct MixerView: View {
     private var strings: Strings { language.strings }
 
     var body: some View {
+        if #available(macOS 15.0, *) {
+            mixerContent.containerBackground(Color(Palette.ground), for: .window)
+        } else {
+            mixerContent.background(Color(Palette.ground).ignoresSafeArea())
+        }
+    }
+
+    private var mixerContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             VStack(spacing: 0) {
@@ -36,7 +44,6 @@ struct MixerView: View {
         .frame(width: 488)
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(Color(Palette.ink))
-        .containerBackground(Color(Palette.ground), for: .window)
     }
 
     // The switch sits above the mute column, with its name beside it.

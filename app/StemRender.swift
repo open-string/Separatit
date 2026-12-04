@@ -1,23 +1,22 @@
 import CoreAudio
 import CSprime
 import Foundation
-import Synchronization
 
 /// Gains are published together so the audio callback never locks or sees a partial mix update.
 final class MixControls: Sendable {
-    private let gains = Atomic<UInt32>(0x64646464)
-    private let jam = Atomic<Int>(100)
+    private let gains = AtomicUInt64(0x64646464)
+    private let jam = AtomicUInt64(100)
 
     func set(_ values: [Int]) {
         var packed: UInt32 = 0
         for (index, value) in values.enumerated() {
             packed |= UInt32(value) << (index * 8)
         }
-        gains.store(packed, ordering: .relaxed)
+        gains.store(UInt64(packed))
     }
 
     var target: SIMD4<Float> {
-        let packed = gains.load(ordering: .relaxed)
+        let packed = gains.load()
         return SIMD4(
             Float(packed & 255), Float((packed >> 8) & 255),
             Float((packed >> 16) & 255), Float(packed >> 24)
@@ -25,49 +24,49 @@ final class MixControls: Sendable {
     }
 
     var mutedStems: UInt8 {
-        let packed = gains.load(ordering: .relaxed)
+        let packed = gains.load()
         var mask: UInt8 = 0
         for stem in 0..<4 where (packed >> (stem * 8)) & 255 == 0 { mask |= 1 << stem }
         return mask
     }
 
-    func setJam(_ volume: Int) { jam.store(volume, ordering: .relaxed) }
+    func setJam(_ volume: Int) { jam.store(UInt64(bitPattern: Int64(volume))) }
 
-    var jamTarget: Float { Float(jam.load(ordering: .relaxed)) * 0.01 }
+    var jamTarget: Float { Float(Int64(bitPattern: jam.load())) * 0.01 }
 }
 
 /// Each stem's highest level since its meter last looked, after volume and mute.
 /// Recording is a single atomic operation per stem, so the audio callback never waits.
 final class MixMeters: Sendable {
-    private let vocals = Atomic<UInt32>(0)
-    private let bass = Atomic<UInt32>(0)
-    private let drums = Atomic<UInt32>(0)
-    private let other = Atomic<UInt32>(0)
-    private let jam = Atomic<UInt32>(0)
+    private let vocals = AtomicUInt64()
+    private let bass = AtomicUInt64()
+    private let drums = AtomicUInt64()
+    private let other = AtomicUInt64()
+    private let jam = AtomicUInt64()
 
     func record(_ peaks: SIMD4<Float>) {
-        vocals.max(Self.bits(peaks[Stem.vocals.rawValue]), ordering: .relaxed)
-        bass.max(Self.bits(peaks[Stem.bass.rawValue]), ordering: .relaxed)
-        drums.max(Self.bits(peaks[Stem.drums.rawValue]), ordering: .relaxed)
-        other.max(Self.bits(peaks[Stem.other.rawValue]), ordering: .relaxed)
+        vocals.formMaximum(Self.bits(peaks[Stem.vocals.rawValue]))
+        bass.formMaximum(Self.bits(peaks[Stem.bass.rawValue]))
+        drums.formMaximum(Self.bits(peaks[Stem.drums.rawValue]))
+        other.formMaximum(Self.bits(peaks[Stem.other.rawValue]))
     }
 
     func takePeak(_ stem: Stem) -> Float {
         let bits = switch stem {
-        case .vocals: vocals.exchange(0, ordering: .relaxed)
-        case .bass: bass.exchange(0, ordering: .relaxed)
-        case .drums: drums.exchange(0, ordering: .relaxed)
-        case .other: other.exchange(0, ordering: .relaxed)
+        case .vocals: vocals.exchange(0)
+        case .bass: bass.exchange(0)
+        case .drums: drums.exchange(0)
+        case .other: other.exchange(0)
         }
-        return Float(bitPattern: bits)
+        return Float(bitPattern: UInt32(bits))
     }
 
-    func recordJam(_ peak: Float) { jam.max(Self.bits(peak), ordering: .relaxed) }
+    func recordJam(_ peak: Float) { jam.formMaximum(Self.bits(peak)) }
 
-    func takeJamPeak() -> Float { Float(bitPattern: jam.exchange(0, ordering: .relaxed)) }
+    func takeJamPeak() -> Float { Float(bitPattern: UInt32(jam.exchange(0))) }
 
     /// Finite, non-negative floats sort in the same order as their bit patterns.
-    private static func bits(_ peak: Float) -> UInt32 { peak.isFinite ? peak.bitPattern : 0 }
+    private static func bits(_ peak: Float) -> UInt64 { peak.isFinite ? UInt64(peak.bitPattern) : 0 }
 }
 
 /// Smooth live track changes on the device clock, without adding latency.
@@ -190,7 +189,7 @@ final class StemRender {
     private var currentGain: SIMD4<Float>
     private let ramp: Float
 
-    let hasSignal = Atomic<Bool>(false)
+    let hasSignal = AtomicFlag()
     let latencyMilliseconds: Int
 
     init(rate: Int, tier: SeparationTier, controls: MixControls, meters: MixMeters) throws {
@@ -239,7 +238,7 @@ final class StemRender {
         let right = self.right
         let fifo = self.fifo
         let target = controls.target
-        let detectsSignal = !hasSignal.load(ordering: .relaxed)
+        let detectsSignal = !hasSignal.load()
         var sawSignal = false
         var peaks = SIMD4<Float>.zero
         var offset = 0
@@ -294,7 +293,7 @@ final class StemRender {
             offset += count
         }
         meters.record(peaks)
-        if sawSignal { hasSignal.store(true, ordering: .relaxed) }
+        if sawSignal { hasSignal.store(true) }
     }
 
     private static func limit(_ sample: Float) -> Float {

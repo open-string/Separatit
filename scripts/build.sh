@@ -19,6 +19,8 @@ if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
 fi
 
 sources=app
+deployment_target=$(plutil -extract LSMinimumSystemVersion raw -o - "$sources/Info.plist")
+swift_target="arm64-apple-macosx$deployment_target"
 cache=build
 engine="$cache/engine"
 sign_identity=${STEM_MIXER_SIGN_IDENTITY:--}
@@ -42,7 +44,7 @@ if [[ -n "$installer_identity" ]]; then
 fi
 mkdir -p "$cache" dist
 cmake -S engine -B "$engine" -DCMAKE_OSX_ARCHITECTURES=arm64 \
-    -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DGGML_NATIVE=OFF
+    -DCMAKE_OSX_DEPLOYMENT_TARGET="$deployment_target" -DGGML_NATIVE=OFF
 cmake --build "$engine" --target srf_stream --parallel "$(sysctl -n hw.ncpu)"
 
 staging=$(mktemp -d "$cache/staging.XXXXXX")
@@ -59,7 +61,7 @@ cp engine/ggml_custom/LICENSE "$bundle/Resources/ggml-LICENSE.txt"
 cp engine/plugins/vendor/vst3/LICENSE.txt "$bundle/Resources/VST3-LICENSE.txt"
 
 mkdir -p "$bundle/Helpers"
-plugin_flags=(-std=c++17 -arch arm64 -mmacosx-version-min=15.0 -O2 -fobjc-arc -I engine/include)
+plugin_flags=(-std=c++17 -arch arm64 "-mmacosx-version-min=$deployment_target" -O2 -fobjc-arc -I engine/include)
 clang++ "${plugin_flags[@]}" -I engine/plugins/vendor/vst3 -c engine/plugins/host.mm -o "$staging/plugin-host.o"
 clang++ "${plugin_flags[@]}" engine/plugins/probe.mm "$staging/plugin-host.o" -framework AppKit -framework AudioToolbox \
     -o "$bundle/Helpers/StemMixerPluginProbe"
@@ -69,7 +71,7 @@ codesign "${executable_sign_flags[@]}" --entitlements "$sources/PluginProbe.enti
 driverRoot="$staging/driver-root"
 driver="$driverRoot/Library/Audio/Plug-Ins/HAL/SonicanvasVirtualAudio.driver"
 mkdir -p "$driver/Contents/MacOS" "$staging/driver-scripts"
-clang -arch arm64 -mmacosx-version-min=15.0 -O2 -fvisibility=hidden -dynamiclib \
+clang -arch arm64 "-mmacosx-version-min=$deployment_target" -O2 -fvisibility=hidden -dynamiclib \
     engine/virtual-audio/virtual-audio.c -framework CoreAudio -framework CoreFoundation \
     -o "$driver/Contents/MacOS/SonicanvasVirtualAudio"
 cp engine/virtual-audio/Info.plist "$driver/Contents/"
@@ -85,7 +87,8 @@ if [[ -n "$notary_profile" ]]; then
 fi
 
 
-swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
+swiftc -swift-version 5 -target "$swift_target" -O -I engine \
+    -import-objc-header "$sources/AudioAtomics.h" "$sources/AudioAtomics.swift" \
     "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/MenuBarPanel.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/SplitMark.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/AudioCapturePermission.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/StemRender.swift" "$sources/OutputRecording.swift" "$sources/MusicalTyping.swift" \
     "$staging/plugin-host.o" \
     "$engine/libsrf_stream.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
@@ -95,7 +98,7 @@ swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
     -framework Metal -framework CoreGraphics -framework Accelerate -framework CoreAudioKit -lc++ -o "$bundle/MacOS/Separatit"
 
 iconset="$staging/Separatit.iconset"
-swiftc -swift-version 5 -target arm64-apple-macosx15.0 \
+swiftc -swift-version 5 -target "$swift_target" \
     "$sources/MakeIcon.swift" "$sources/SplitMark.swift" "$sources/Theme.swift" -o "$staging/make-icon"
 "$staging/make-icon" "$iconset"
 iconutil -c icns "$iconset" -o "$bundle/Resources/Separatit.icns"
