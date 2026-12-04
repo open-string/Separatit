@@ -4,6 +4,9 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+- Updated the bundled SubRoFormer S′ model to v2 (same architecture, size and latency; retrained with the full training recipe). Separation quality improves by about 0.3–0.4 dB SDR across the performance tiers.
+
 ## [0.2.0] - 2026-12-03
 
 ### Changed

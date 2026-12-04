@@ -125,7 +125,7 @@ internal sealed class AudioMixer : IDisposable
             ISampleProvider? backing = process is null ? virtualSource?.Source : AtMixRate(process);
             if (route.Separate)
             {
-                split = NativeAudio.OpenSeparator(Path.Combine(AppContext.BaseDirectory, "models", "sprime_k13000ema_f16.gguf"));
+                split = NativeAudio.OpenSeparator(Path.Combine(AppContext.BaseDirectory, "models", "sprime_v2_f16.gguf"));
                 LatencyMilliseconds = (int)Math.Round(NativeAudio.sep_split_delay(split) * 1000d / Rate);
             }
             if (cancellationToken.IsCancellationRequested) { ready.TrySetCanceled(cancellationToken); return; }

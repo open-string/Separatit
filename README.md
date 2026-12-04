@@ -107,7 +107,7 @@ The build bundles the model into the app and signs it locally. Set `STEM_MIXER_S
 | `app/` | macOS app (SwiftUI, Core Audio) |
 | `windows/` | Windows app (WPF, WASAPI), native bridge and smoke tests |
 | `engine/` | Streaming separation engine (C/C++ on a vendored ggml), plug-in host, macOS virtual audio driver |
-| `models/` | SubRoFormer S′ Balanced model (GGUF, Git LFS) |
+| `models/` | SubRoFormer S′ v2 separation model (GGUF, Git LFS) |
 | `scripts/` | macOS build, signing and notarization |
 
 The engine is described in [engine/README.md](engine/README.md).

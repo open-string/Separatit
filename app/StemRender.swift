@@ -194,7 +194,7 @@ final class StemRender {
     let latencyMilliseconds: Int
 
     init(rate: Int, tier: SeparationTier, controls: MixControls, meters: MixMeters) throws {
-        guard let weights = Bundle.main.url(forResource: "sprime_k13000ema_f16", withExtension: "gguf", subdirectory: "models") else {
+        guard let weights = Bundle.main.url(forResource: "sprime_v2_f16", withExtension: "gguf", subdirectory: "models") else {
             throw RouteError.missingModel
         }
         var error = [CChar](repeating: 0, count: 256)
