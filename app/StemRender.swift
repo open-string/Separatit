@@ -166,12 +166,18 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
         case .lowLatency: 337
         case .standard: 417
         case .powerSaving: 497
-        case .lightweight: 314
+        case .lightweight:
+            #if os(macOS)
+            1157    // plain SCNet Sechet: 906 ms algorithmic + 250 ms margin + resamplers
+            #else
+            314     // band-split model (Windows keeps it)
+            #endif
         }
     }
 
-    /// Lightweight runs a different model: the 2.4 M-parameter band-split network, not S'.
-    var usesBandModel: Bool { self == .lightweight }
+    /// Lightweight runs a different model, not S': the plain-SCNet Sechet engine on macOS
+    /// (scnet_plain_t80_f32), the 2.4 M band-split network on Windows.
+    var usesLightweightModel: Bool { self == .lightweight }
 }
 
 /// All scratch storage is allocated before HAL starts. The model runs on its own streaming worker.
@@ -201,7 +207,16 @@ final class StemRender {
     init(rate: Int, tier: SeparationTier, controls: MixControls, meters: MixMeters) throws {
         var error = [CChar](repeating: 0, count: 256)
         let engine: OpaquePointer
-        if tier.usesBandModel {
+        if tier.usesLightweightModel {
+            #if os(macOS)
+            guard let weights = Bundle.main.url(forResource: "scnet_plain_t80_f32", withExtension: "gguf", subdirectory: "models") else {
+                throw RouteError.missingModel
+            }
+            guard let opened = srf_stream_open_scnet(weights.path, 0, &error, error.count) else {
+                NSLog("Separatit scnet model: %@", String(cString: error))
+                throw RouteError.modelFailed
+            }
+            #else
             guard let weights = Bundle.main.url(forResource: "band_soup_v4_f32", withExtension: "gguf", subdirectory: "models") else {
                 throw RouteError.missingModel
             }
@@ -209,6 +224,7 @@ final class StemRender {
                 NSLog("Separatit band model: %@", String(cString: error))
                 throw RouteError.modelFailed
             }
+            #endif
             engine = opened
         } else {
             guard let weights = Bundle.main.url(forResource: "sprime_k13000ema_f16", withExtension: "gguf", subdirectory: "models") else {
