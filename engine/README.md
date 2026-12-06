@@ -2,6 +2,8 @@
 
 Separatit uses the SubRoFormer S′ streaming separation engine. The engine provides a C interface (`include/srf_stream.h`) for one live stereo 48 kHz stream. It runs inference on a worker thread and returns four stereo tracks in the model order: vocals, bass, drums, other.
 
+The audio callback uses preallocated queues. A late engine block cannot delay the callback or shift the playback clock. The Metal backend warms its startup graphs before the callback starts. Power Saving on Metal has an 80 ms longer playback reserve for brief spikes in system load.
+
 - `src/dsp.cpp` — streaming analysis and synthesis filter banks
 - `src/net.cpp` — the network: GGUF loading, the ggml graph of one streaming step, K/V caches
 - `src/srf_stream.cpp` — the C interface, worker thread and delay line

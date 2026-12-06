@@ -6,9 +6,12 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 
 ### Changed
 - On macOS 14.1–14.3, offer the included virtual audio driver on first launch when needed.
+- On macOS, Power Saving keeps 80 ms more playback in reserve to absorb brief system load spikes.
 
 ### Fixed
 - Build Separatit for macOS Sonoma 14.1 and later on Apple Silicon. macOS 14.1–14.3 uses the included virtual audio driver to separate the default system output.
+- Keep the audio callback from waiting on separation work and preserve playback timing when an engine block arrives late.
+- Warm up Metal before capturing audio, keep queued audio playing through short capture buffers, and compensate for tap clock drift when monitoring on another audio device.
 
 ### Removed
 - Audio recording and WAV export on macOS and Windows.

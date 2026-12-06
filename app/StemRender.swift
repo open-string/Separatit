@@ -156,7 +156,7 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
         switch self {
         case .lowLatency: 337
         case .standard: 417
-        case .powerSaving: 497
+        case .powerSaving: 577
         }
     }
 }
@@ -222,11 +222,15 @@ final class StemRender {
     }
 
     var workerFailed: Bool { srf_stream_error(engine) != nil }
+    var missedFrames: Int64 { Int64(srf_stream_starved(engine)) }
 
-    func render(inputL: AudioChannel, inputR: AudioChannel, outputL: AudioChannel, outputR: AudioChannel?) {
-        let frames = min(inputL.frames, inputR.frames, outputL.frames, outputR?.frames ?? outputL.frames)
+    func render(inputL: AudioChannel?, inputR: AudioChannel?, outputL: AudioChannel, outputR: AudioChannel?) {
+        let frames = min(outputL.frames, outputR?.frames ?? outputL.frames)
         guard frames > 0 else { return }
 
+        // A short or absent input buffer must not interrupt the delayed audio already queued for playback.
+        let inputLeftFrames = inputL?.frames ?? 0
+        let inputRightFrames = inputR?.frames ?? 0
         let left = self.left
         let right = self.right
         let fifo = self.fifo
@@ -240,8 +244,8 @@ final class StemRender {
             let count = min(Self.chunk, frames - offset)
             var modelFrames = 0
             for frame in offset..<(offset + count) {
-                let l = inputL[frame]
-                let r = inputR[frame]
+                let l = frame < inputLeftFrames ? inputL?[frame] ?? 0 : 0
+                let r = frame < inputRightFrames ? inputR?[frame] ?? 0 : 0
                 if detectsSignal && (abs(l) > 0.00001 || abs(r) > 0.00001) { sawSignal = true }
                 toModel.push(SIMD2(l, r)) { sample in
                     left[modelFrames] = sample.x

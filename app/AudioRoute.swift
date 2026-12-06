@@ -84,14 +84,6 @@ enum HAL {
         return status == noErr && object != kAudioObjectUnknown ? object : nil
     }
 
-    static func setList(_ values: [String], on object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> OSStatus {
-        var property = address(selector)
-        var list = values as CFArray
-        return withUnsafePointer(to: &list) {
-            AudioObjectSetPropertyData(object, &property, 0, nil, UInt32(MemoryLayout<CFArray>.size), $0)
-        }
-    }
-
     static func channelCount(_ object: AudioObjectID, scope: AudioObjectPropertyScope) -> Int {
         var property = address(kAudioDevicePropertyStreamConfiguration, scope: scope)
         var size: UInt32 = 0
@@ -215,19 +207,10 @@ final class AudioRoute {
                 kAudioAggregateDeviceUIDKey: "app.sonicanvas.stemmixer." + UUID().uuidString,
                 kAudioAggregateDeviceIsPrivateKey: true,
                 kAudioAggregateDeviceIsStackedKey: false,
+                kAudioAggregateDeviceMainSubDeviceKey: output.uid,
+                kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: output.uid, kAudioSubDeviceDriftCompensationKey: 0]]
+                    + inputDevices.map { [kAudioSubDeviceUIDKey: $0.uid, kAudioSubDeviceDriftCompensationKey: 1] },
             ]
-            if tapProcesses != nil { properties[kAudioAggregateDeviceTapAutoStartKey] = true }
-            if !inputDevices.isEmpty {
-                // HAL aligns the inputs to the selected output clock without a software queue.
-                properties[kAudioAggregateDeviceMainSubDeviceKey] = output.uid
-                properties[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: output.uid, kAudioSubDeviceDriftCompensationKey: 0]]
-                    + inputDevices.map { [kAudioSubDeviceUIDKey: $0.uid, kAudioSubDeviceDriftCompensationKey: 1] }
-            }
-            try check(AudioHardwareCreateAggregateDevice(properties as CFDictionary, &aggregate), .connectOutput)
-            if inputDevices.isEmpty {
-                try check(HAL.setList([output.uid], on: aggregate, kAudioAggregateDevicePropertyFullSubDeviceList), .connectOutput)
-            }
-
             if let tapProcesses {
                 var descriptionUID: NSString?
                 let status = SeparatitCreateProcessTap(tapProcesses.map(NSNumber.init(value:)), request.source == .system,
@@ -236,11 +219,14 @@ final class AudioRoute {
                 guard let uid = HAL.string(tap, kAudioTapPropertyUID) ?? descriptionUID as String? else {
                     throw RouteError.coreAudio(.connectCapture, suggestsPermission: false)
                 }
-                try check(HAL.setList([uid], on: aggregate, kAudioAggregateDevicePropertyTapList), .connectCapture, permission: true)
+                // A tap and the playback device can use different clocks.
+                properties[kAudioAggregateDeviceTapListKey] = [[kAudioSubTapUIDKey: uid, kAudioSubTapDriftCompensationKey: 1]]
+                properties[kAudioAggregateDeviceTapAutoStartKey] = true
                 // HAL appends tap channels after all subdevice input streams.
                 captureChannel = inputCount
                 inputCount += 2
             }
+            try check(AudioHardwareCreateAggregateDevice(properties as CFDictionary, &aggregate), .connectOutput)
 
             var ready = false
             for _ in 0..<80 {
@@ -302,6 +288,7 @@ final class AudioRoute {
     var callbackCount: UInt64 { callbacks.load() }
     var hasSignal: Bool { renderer?.hasSignal.load() ?? false }
     var hasFailed: Bool { renderer?.workerFailed == true }
+    var missedFrames: Int64 { renderer?.missedFrames ?? 0 }
 
     func stop() {
         legacyOutput?.stop()
@@ -346,9 +333,9 @@ final class AudioRoute {
         let outputR = rightChannel.flatMap { AudioChannel.find($0, in: outputs) }
         if rightChannel != nil && outputR == nil { return }
 
-        if let renderer, let captureChannel,
-           let inputL = AudioChannel.find(captureChannel, in: inputs),
-           let inputR = AudioChannel.find(captureChannel + 1, in: inputs) {
+        if let renderer, let captureChannel {
+            let inputL = AudioChannel.find(captureChannel, in: inputs)
+            let inputR = AudioChannel.find(captureChannel + 1, in: inputs)
             renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
         }
 

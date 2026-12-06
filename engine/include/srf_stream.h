@@ -1,8 +1,8 @@
 // srf_stream.h — C ABI over the native streaming SubRoFormer runtime (dsp.cpp + net.cpp), for
 // embedding into a host audio application.  One object = one live stereo 48 kHz stream.
 //
-// Threading model: the host calls srf_stream_process() from its audio thread.  Input is copied
-// into a FIFO and the network runs on an internal worker thread; output is read back through a
+// Threading model: the host calls srf_stream_process() from one audio thread. Input and output
+// use preallocated queues without waiting on the network worker. Output is read back through a
 // fixed delay line of srf_stream_delay_samples() samples, so the object behaves exactly like a
 // box that delays the stream by that many samples and replaces the signal with the 4 separated
 // stems.  If the worker falls behind (it should not: RTF << 1), unready slots are played as
@@ -35,7 +35,7 @@ srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char
 // each token per step, and the work per second of audio shrinks as steps get fewer.
 //   SRF_TIER_LOW_LATENCY   S/A/R = 2/1/7, 337 ms: S' Balanced, the heaviest
 //   SRF_TIER_STANDARD      S/A/R = 4/1/7, 417 ms: about half the work
-//   SRF_TIER_POWER_SAVING  S/A/R = 6/1/9, 497 ms: the least work
+//   SRF_TIER_POWER_SAVING  S/A/R = 6/1/9, 577 ms on Metal (497 ms elsewhere): the least work
 // backend: as for srf_stream_open_sprime_balanced_on, or NULL for the platform's default.
 enum { SRF_TIER_POWER_SAVING = 0, SRF_TIER_STANDARD = 1, SRF_TIER_LOW_LATENCY = 2 };
 srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const char* backend, char* err, size_t err_len);
@@ -56,7 +56,7 @@ int srf_stream_delay_samples(const srf_stream*);
 // channels, planar [stem * 2 + ch][t].  Returns 0 on success, -1 on a fatal error.
 int srf_stream_process(srf_stream*, const float* L, const float* R, int n, float* out8);
 
-// Drop all stream state (rings, network caches) and restart the delay line from silence.
+// With the host's audio callback stopped, reset the queues and network state and restart the delay line.
 // The weights stay loaded.  Returns 0, or -1 on a fatal error.
 int srf_stream_reset(srf_stream*);
 

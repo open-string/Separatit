@@ -11,13 +11,19 @@ struct AudioApplication: Identifiable {
     var playing = false
 
     /// Groups the processes Core Audio lists under the apps the person sees.
-    @MainActor static func available(processes: [AudioProcess]) -> [AudioApplication] {
+    @MainActor static func available(processes: [AudioProcess], previous: [AudioApplication]) -> [AudioApplication] {
         let ownPID = getpid()
         let running = NSWorkspace.shared.runningApplications.filter { $0.processIdentifier != ownPID && $0.activationPolicy == .regular }
         let apps = Dictionary(running.map { ($0.processIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
+        let previousApps = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+        func source(for app: NSRunningApplication, name: String) -> AudioApplication {
+            let id = app.processIdentifier
+            let known = previousApps[id]
+            return AudioApplication(id: id, name: name, icon: known?.name == name ? known?.icon : app.icon)
+        }
         var sources = apps.compactMapValues { app -> AudioApplication? in
             guard let name = app.localizedName else { return nil }
-            return AudioApplication(id: app.processIdentifier, name: name, icon: app.icon)
+            return source(for: app, name: name)
         }
         for process in processes where process.pid != ownPID {
             let app = apps[process.pid] ?? apps[responsiblePID(process.pid)]
@@ -25,7 +31,7 @@ struct AudioApplication: Identifiable {
             guard let owner = app ?? direct, owner.processIdentifier != ownPID, let name = owner.localizedName else { continue }
             let ownerPID = owner.processIdentifier
             if sources[ownerPID] == nil {
-                sources[ownerPID] = AudioApplication(id: ownerPID, name: name, icon: owner.icon)
+                sources[ownerPID] = source(for: owner, name: name)
             }
             sources[ownerPID]?.processes.append(process.object)
             if process.playing { sources[ownerPID]?.playing = true }
@@ -108,6 +114,8 @@ private final class RouteWorker: @unchecked Sendable {
     private let meters: MixMeters
     private let keyboardNotes: MIDINotes
     private var route: AudioRoute?
+    private var reportedMissedFrames: Int64 = 0
+    private var lastDropoutReport = ContinuousClock.now
 
     init(controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes) {
         self.controls = controls
@@ -120,6 +128,8 @@ private final class RouteWorker: @unchecked Sendable {
         queue.async {
             guard self.generation.load() == revision else { return }
             self.route = nil
+            self.reportedMissedFrames = 0
+            self.lastDropoutReport = .now
             let result = request.map { request in
                 Result {
                     let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters, keyboardNotes: self.keyboardNotes)
@@ -151,6 +161,13 @@ private final class RouteWorker: @unchecked Sendable {
         let revision = generation.load()
         queue.async {
             guard let route = self.route else { return }
+            let missed = route.missedFrames
+            if missed > self.reportedMissedFrames, self.lastDropoutReport.duration(to: .now) >= .seconds(5) {
+                NSLog("Separatit: %lld separated frames missed their playback deadline (48 kHz, %d ms delay)",
+                      missed - self.reportedMissedFrames, route.latency)
+                self.reportedMissedFrames = missed
+                self.lastDropoutReport = .now
+            }
             let progress = RouteProgress(callbacks: route.callbackCount, hasSignal: route.hasSignal, failed: route.hasFailed)
             DispatchQueue.main.async {
                 guard self.generation.load() == revision else { return }
@@ -380,7 +397,7 @@ private final class RouteWorker: @unchecked Sendable {
         if systemAudioInstallStatus != .idle && !needsSystemAudioDriver { systemAudioInstallStatus = .idle }
 
         if CaptureSource.supportsProcessTaps {
-            let availableApps = AudioApplication.available(processes: audioProcesses)
+            let availableApps = AudioApplication.available(processes: audioProcesses, previous: apps)
             if !apps.elementsEqual(availableApps, by: {
                 $0.id == $1.id && $0.name == $1.name && $0.playing == $1.playing && $0.processes == $1.processes
             }) { apps = availableApps }
@@ -413,7 +430,9 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     func setVolume(_ value: Double, for stem: Stem) {
-        levels[stem.rawValue].volume = Int(value.rounded())
+        let volume = Int(value.rounded())
+        guard levels[stem.rawValue].volume != volume else { return }
+        levels[stem.rawValue].volume = volume
         publishGains()
     }
 
@@ -425,7 +444,9 @@ private final class RouteWorker: @unchecked Sendable {
     func takePeak(_ stem: Stem) -> Float { meters.takePeak(stem) }
 
     func setJamVolume(_ value: Double) {
-        jamLevel.volume = Int(value.rounded())
+        let volume = Int(value.rounded())
+        guard jamLevel.volume != volume else { return }
+        jamLevel.volume = volume
         publishJamGain()
     }
 

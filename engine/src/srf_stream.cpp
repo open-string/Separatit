@@ -10,15 +10,18 @@
 #include <complex>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <new>
 #if defined(__APPLE__)
+#include <dispatch/dispatch.h>
 #include <pthread.h>
 #endif
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "audio_fifo.hpp"
 #include "dsp.hpp"
 #include "ggml-backend.h"
 #include "net.hpp"
@@ -30,16 +33,25 @@ namespace {
 long long now_us() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 struct StepStats {
-    std::vector<double> v;                      // rolling window of the last step times
+    std::array<double, 256> times{}, sorted{};
+    size_t count = 0, next = 0;
     std::atomic<double> p95{0.0};
-    std::atomic<double> total{0.0};             // all step time since open, for the mean
+    std::atomic<double> total{0.0};
+
     void add(double ms) {
-        total.store(total.load() + ms);
-        if (v.size() >= 512) v.erase(v.begin(), v.begin() + 256);   // cheap amortized trim
-        v.push_back(ms);
-        std::vector<double> s = v;
-        std::nth_element(s.begin(), s.begin() + (ptrdiff_t)(0.95 * (s.size() - 1)), s.end());
-        p95.store(s[(size_t)(0.95 * (s.size() - 1))]);
+        total.store(total.load(std::memory_order_relaxed) + ms, std::memory_order_relaxed);
+        times[next] = ms;
+        next = (next + 1) % times.size();
+        count = std::min(count + 1, times.size());
+        std::copy_n(times.begin(), count, sorted.begin());
+        const size_t percentile = 95 * (count - 1) / 100;
+        std::nth_element(sorted.begin(), sorted.begin() + percentile, sorted.begin() + count);
+        p95.store(sorted[percentile], std::memory_order_relaxed);
+    }
+
+    void clear() {
+        count = next = 0;
+        total = p95 = 0;
     }
 };
 
@@ -57,20 +69,12 @@ struct srf_stream {
     std::unique_ptr<StreamingAnalysis> an;
     std::unique_ptr<StreamingSynthesis> sy;
 
-    // input FIFO (audio -> worker), planar stereo
-    std::mutex in_mu;
-    std::condition_variable in_cv;
-    std::vector<float> in_ring[2];
-    size_t in_head = 0, in_tail = 0;            // counts in floats; head = worker read, tail = audio write
-
-    // output delay line (worker -> audio), 8 planar channels.  y-space indices: y[j] is engine
-    // output sample j.  The reader starts at -delay (the first `delay' samples handed out are
-    // deterministic silence), so y[j] is due at wall time (j + delay)/rate — the engine only has
-    // to beat that, and its worst-case latency is delay - 60 ms.
-    std::mutex out_mu;
-    std::vector<float> out_ring[kStemCount * kChannels];
-    long long produced_abs = 0;                 // y-space index one past the newest engine sample
-    long long read_abs = 0;                     // y-space index the next read takes (starts at -delay)
+    static constexpr size_t output_channels = kStemCount * kChannels;
+    AudioFIFO<kChannels> input;
+    AudioFIFO<output_channels> output;
+    std::atomic<int64_t> captured{0};            // input clock, including any dropped input frames
+    std::atomic<int64_t> played{0};              // output clock, starts at -delay
+    int64_t input_frame = 0, output_frame = 0;   // engine clocks, owned by the worker
 
     // worker
     std::thread worker;
@@ -78,14 +82,43 @@ struct srf_stream {
     std::atomic<bool> fatal{false};
     std::string fatal_msg;
     std::mutex err_mu;
+#if defined(__APPLE__)
+    dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+#else
+    std::mutex wake_mu;
+    std::condition_variable ready;
+#endif
 
     // diagnostics
-    std::atomic<long long> in_samples{0}, out_samples{0}, starved{0}, steps{0};
+    std::atomic<long long> in_samples{0}, starved{0}, steps{0};
     StepStats step_ms;                          // worker only
 
-    size_t in_cap = 0, out_cap = 0;
     int chunk = 0;                              // engine input block = kSamplesPerToken * S
     std::vector<std::complex<float>> balanced_est; // worker scratch for the emitted spectra
+
+    ~srf_stream() {
+#if defined(__APPLE__)
+        if (ready) dispatch_release(ready);
+#endif
+    }
+
+    void wake_worker() {
+#if defined(__APPLE__)
+        dispatch_semaphore_signal(ready);
+#else
+        ready.notify_one();
+#endif
+    }
+
+    void wait_for_input() {
+#if defined(__APPLE__)
+        dispatch_semaphore_wait(ready, DISPATCH_TIME_FOREVER);
+#else
+        std::unique_lock<std::mutex> lock(wake_mu);
+        // The audio callback never locks wake_mu. Bound a missed notification.
+        ready.wait_for(lock, std::chrono::milliseconds(4));
+#endif
+    }
 
     void publish_error(const std::string& msg) {
         { std::lock_guard<std::mutex> g(err_mu); fatal_msg = msg; }
@@ -93,9 +126,7 @@ struct srf_stream {
         std::fprintf(stderr, "srf_stream: fatal: %s\n", msg.c_str());
     }
 
-    // One engine step on `chunk' planar samples [2][chunk] (contiguous, channel-major).
-    void engine_push(const float* x) {
-        const long long t0 = now_us();
+    std::vector<float> separate(const float* x) {
         std::vector<float> feats = an->push(x, chunk);
         const int k = int(feats.size() / (size_t(4) * kFeatureChannels * kBands));
         net->add_features(feats.data(), k);
@@ -104,59 +135,55 @@ struct srf_stream {
         est.clear();
         const int emitted = net->step(est);
         if (emitted > 0) sy->push_frames(est.data(), 4 * emitted);
-        std::vector<float> out = sy->read();    // [stem*2+ch][n_out]
-        step_ms.add((now_us() - t0) / 1e3);
-        ++steps;
-        const long long n_out = (long long)out.size() / (kStemCount * kChannels);
-        if (n_out <= 0) return;
+        return sy->read();                    // [stem * 2 + ch][n_out]
+    }
 
-        std::lock_guard<std::mutex> g(out_mu);
-        // samples the reader already played (read_abs > 0 = past the delay-line priming) are
-        // gone; drop them and re-anchor.  During priming read_abs <= 0 and nothing is dropped.
-        long long n_app = n_out;
-        if (read_abs > produced_abs) {
-            const long long gone = read_abs - produced_abs;
-            if (gone >= n_out) { produced_abs = read_abs; return; }
-            produced_abs = read_abs;
-            n_app = n_out - gone;               // the NEW samples of this burst
-        }
-        const long long room = (long long)out_cap - (produced_abs - read_abs);
-        n_app = std::min(n_app, room);          // overflow guard: never write into the unread window
-        for (int c = 0; c < kStemCount * kChannels; ++c) {
-            const float* src = out.data() + (size_t)(c * n_out) + (size_t)(n_out - n_app);
-            for (long long t = 0; t < n_app; ++t)
-                out_ring[c][(size_t)((produced_abs + t) % out_cap)] = src[t];
-        }
-        produced_abs += n_app;
-        if (n_app < n_out) starved += n_out - n_app;
+    void reset_engine() {
+        net->reset();
+        an->reset();
+        sy->reset();
+    }
+
+    void warm_up() {
+        // Metal lazily builds kernels for the first padded windows and the full-context graph.
+        // Do that here, before the host starts its audio callback and mutes the source.
+        const std::vector<float> silence(2 * size_t(chunk), 0.f);
+        const int tokens = an->latency_tokens + std::max(cfg.R, cfg.W + cfg.A + 1) + cfg.S;
+        for (int i = 0; i < tokens; i += cfg.S) separate(silence.data());
+        reset_engine();
+    }
+
+    void publish(const std::vector<float>& separated) {
+        const int64_t count = int64_t(separated.size() / output_channels);
+        const int64_t first = output_frame;
+        output_frame += count;
+        // Advance by the whole engine block, even if it arrived after its playback deadline.
+        const int64_t late = std::max<int64_t>(0, played.load(std::memory_order_relaxed) - first);
+        if (late >= count) return;
+        std::array<const float*, output_channels> planes;
+        for (size_t c = 0; c < planes.size(); ++c) planes[c] = separated.data() + c * count + late;
+        output.push(planes, size_t(count - late), first + late);
     }
 
     void worker_loop() {
 #if defined(__APPLE__)
         pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);   // keep up with the RT audio thread
 #endif
-        std::vector<float> blk((size_t)2 * chunk);   // [2][chunk] contiguous
         try {
-            for (;;) {
-                bool have = false;
-                {
-                    std::unique_lock<std::mutex> g(in_mu);
-                    const size_t avail = in_tail - in_head;
-                    if (avail < (size_t)chunk) {
-                        if (stop) return;
-                        in_cv.wait_for(g, std::chrono::milliseconds(4));   // lost wakeups bounded by 4 ms
-                        continue;
-                    }
-                    for (int c = 0; c < 2; ++c)
-                        for (int t = 0; t < chunk; ++t) blk[(size_t)c * chunk + t] = in_ring[c][(in_head + t) % in_cap];
-                    in_head += chunk;
-                    have = true;
+            std::vector<float> block(size_t(2) * chunk);
+            while (!stop.load(std::memory_order_acquire)) {
+                std::unique_lock<std::mutex> lock(eng_mu);
+                if (captured.load(std::memory_order_acquire) - input_frame < chunk) {
+                    lock.unlock();
+                    wait_for_input();
+                    continue;
                 }
-                if (have) {
-                    std::lock_guard<std::mutex> g(eng_mu);
-                    if (fatal) return;
-                    engine_push(blk.data());
-                }
+                input.pull({block.data(), block.data() + chunk}, size_t(chunk), input_frame);
+                input_frame += chunk;
+                const long long before = now_us();
+                publish(separate(block.data()));
+                step_ms.add((now_us() - before) / 1e3);
+                steps.fetch_add(1, std::memory_order_relaxed);
             }
         } catch (const std::exception& e) {
             publish_error(e.what());
@@ -166,7 +193,7 @@ struct srf_stream {
 
 static srf_stream* open_stream(const char* gguf_path, const StreamConfig& cfg,
                                double analysis_half_ms, double synth_half_ms, const char* backend,
-                               int delay_ms, char* err, size_t err_len) {
+                               int delay_ms, char* err, size_t err_len, int extra_margin_ms = 0) {
     auto fail = [&](const std::string& m) -> srf_stream* {
         if (err && err_len) std::snprintf(err, err_len, "%s", m.c_str());
         return nullptr;
@@ -176,39 +203,41 @@ static srf_stream* open_stream(const char* gguf_path, const StreamConfig& cfg,
 
     std::unique_ptr<srf_stream> e(new (std::nothrow) srf_stream());
     if (!e) return fail("out of memory");
+#if defined(__APPLE__)
+    if (!e->ready) return fail("cannot create the audio worker semaphore");
+#endif
     e->cfg = cfg;
     e->half_ms_an = analysis_half_ms > 0 ? analysis_half_ms : 93.0;
     e->half_ms_sy = synth_half_ms > 0 ? synth_half_ms : 16.0;
     e->chunk = kSamplesPerToken * cfg.S;
 
     try {
-        e->net.reset(new SubRoFormerNet(gguf_path, e->cfg, backend && *backend ? backend : "auto", false));
+        const std::string backend_name = backend && *backend ? backend : "auto";
+        e->net = std::make_unique<SubRoFormerNet>(gguf_path, e->cfg, backend_name, false);
         NetWeights w = SubRoFormerNet::load_dsp_weights(gguf_path);
         Bank bank = build_bank_symmetric(w.sb_w.data(), (int)(w.sb_w.size() / kBands), e->half_ms_an);
         // the centre frequencies are data (GGUF sb_filter.f_center), not derivable — fill_fc semantics
         if (bank.fc.size() != (size_t)kBands) bank.fc.assign(w.sb_f_center.begin(), w.sb_f_center.end());
         else for (int b = 0; b < kBands; ++b) bank.fc[(size_t)b] = w.sb_f_center[(size_t)b];
-        e->an.reset(new StreamingAnalysis(bank));
-        e->sy.reset(new StreamingSynthesis(w.sb_up.data(), w.sb_f_center.data(), (int)e->half_ms_sy));
+        e->an = std::make_unique<StreamingAnalysis>(bank);
+        e->sy = std::make_unique<StreamingSynthesis>(w.sb_up.data(), w.sb_f_center.data(), int(e->half_ms_sy));
+        if (backend_name == "metal") e->warm_up();
+
+        // Auto delay covers the analysis/lookahead window and 150 ms of scheduling margin.
+        if (delay_ms <= 0) {
+            const int d = e->an->latency_tokens;
+            delay_ms = int((d + cfg.A) * 40 + 26.75 + cfg.S * 40 + 150.0 + extra_margin_ms + 0.999);
+        }
+        e->delay = int(int64_t(delay_ms) * kSampleRate / 1000);
+        e->input.allocate(size_t(e->chunk) * 6 + 16384);
+        e->output.allocate(size_t(e->delay) + 19200);
+        e->played.store(-int64_t(e->delay), std::memory_order_relaxed);
+        e->worker = std::thread(&srf_stream::worker_loop, e.get());
     } catch (const std::exception& ex) {
         if (err && err_len) std::snprintf(err, err_len, "engine init: %s", ex.what());
         return nullptr;
     }
 
-    // auto delay: engine worst-case latency + 150 ms of scheduling margin (worker wake-up +
-    // compute spikes under host contention; the engine's freshest-sample latency is far lower)
-    if (delay_ms <= 0) {
-        const int d = e->an->latency_tokens;
-        delay_ms = (int)((d + cfg.A) * 40 + 26.75 + cfg.S * 40 + 150.0 + 0.999);
-    }
-    e->delay = (int)((long long)delay_ms * kSampleRate / 1000);
-    e->in_cap = (size_t)e->chunk * 6 + 16384;
-    e->out_cap = (size_t)e->delay + 19200;
-    for (int c = 0; c < 2; ++c) e->in_ring[c].assign(e->in_cap, 0.0f);
-    for (int c = 0; c < kStemCount * kChannels; ++c) e->out_ring[c].assign(e->out_cap, 0.0f);
-    e->read_abs = -(long long)e->delay;         // the delay line starts primed with silence
-
-    e->worker = std::thread(&srf_stream::worker_loop, e.get());
     return e.release();
 }
 
@@ -242,7 +271,9 @@ srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const c
     // the optimized layout (trimmed heads, emitted-frame readback) pays off on accelerators; CPU keeps the reference
     // layout
     cfg.optimize_balanced = name != "cpu";
-    return open_stream(gguf_path, cfg, 62, 16, name.c_str(), 0, err, err_len);
+    // Power Saving uses larger bursts. Its default Metal playback reserve absorbs GPU scheduling spikes.
+    const int extra_margin = name == "metal" && tier == SRF_TIER_POWER_SAVING ? 80 : 0;
+    return open_stream(gguf_path, cfg, 62, 16, name.c_str(), 0, err, err_len, extra_margin);
 }
 
 srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char* backend, char* err, size_t err_len) {
@@ -266,8 +297,8 @@ int srf_stream_discrete_gpu(char* name, size_t name_len) {
 
 void srf_stream_close(srf_stream* e) {
     if (!e) return;
-    e->stop = true;
-    e->in_cv.notify_all();
+    e->stop.store(true, std::memory_order_release);
+    e->wake_worker();
     if (e->worker.joinable()) e->worker.join();
     delete e;
 }
@@ -287,60 +318,47 @@ int srf_stream_process(srf_stream* e, const float* L, const float* R, int n, flo
     if (e->fatal) { if (out8) std::memset(out8, 0, sizeof(float) * (size_t)8 * (size_t)n); return -1; }
     if (n == 0) return 0;
 
-    {   // feed the input FIFO
-        std::lock_guard<std::mutex> g(e->in_mu);
-        const size_t room = e->in_cap - (e->in_tail - e->in_head);
-        const int take = (int)std::min((size_t)n, room);
-        for (int c = 0; c < 2; ++c) {
-            const float* src = c ? R : L;
-            for (int t = 0; t < take; ++t) e->in_ring[c][(e->in_tail + t) % e->in_cap] = src ? src[t] : 0.0f;
-        }
-        e->in_tail += take;
-        e->in_samples += take;
-    }
-    e->in_cv.notify_all();
+    const int64_t first_input = e->captured.load(std::memory_order_relaxed);
+    const size_t accepted = e->input.push({L, R}, size_t(n), first_input);
+    e->in_samples.fetch_add(accepted, std::memory_order_relaxed);
+    e->captured.store(first_input + n, std::memory_order_release);
+    if ((first_input + n) / e->chunk != first_input / e->chunk) e->wake_worker();
 
-    if (out8) {   // pull the delay line: slots < 0 are the priming silence, slots in
-                  // [0, produced_abs) carry engine output, the rest are starved (zeros)
-        std::lock_guard<std::mutex> g(e->out_mu);
-        const long long start = e->read_abs, end = start + n;
-        long long idx = start;
-        if (idx < 0) {                          // deterministic leading silence of the delay line
-            const long long z = std::min<long long>(n, -idx);
-            for (int c = 0; c < kStemCount * kChannels; ++c) std::memset(out8 + (size_t)c * n, 0, sizeof(float) * (size_t)z);
-            idx += z;
-        }
-        const long long have = std::min<long long>(end, std::max<long long>(0, e->produced_abs));
-        const long long take = std::max<long long>(0, have - idx);
-        const long long zeros = end - idx - take;   // slots past what the engine has produced
-        for (int c = 0; c < kStemCount * kChannels; ++c) {
-            float* dst = out8 + (size_t)c * n + (size_t)(idx - start);
-            for (long long t = 0; t < take; ++t) dst[t] = e->out_ring[c][(size_t)((idx + t) % e->out_cap)];
-            if (zeros > 0) std::memset(dst + take, 0, sizeof(float) * (size_t)zeros);
-        }
-        e->read_abs = end;
-        e->out_samples += n;
-        e->starved += std::max<long long>(0, zeros);
+    if (out8) {
+        std::array<float*, srf_stream::output_channels> planes;
+        for (size_t c = 0; c < planes.size(); ++c) planes[c] = out8 + c * size_t(n);
+        const int64_t first_output = e->played.load(std::memory_order_relaxed);
+        const int64_t played = first_output + n;
+        const size_t available = e->output.pull(planes, size_t(n), first_output);
+        // Initial delay is intentional silence, not a missed playback deadline.
+        const int64_t due = std::max<int64_t>(0, played) - std::max<int64_t>(0, first_output);
+        if (due > int64_t(available)) e->starved.fetch_add(due - int64_t(available), std::memory_order_relaxed);
+        e->played.store(played, std::memory_order_relaxed);
     }
     return 0;
 }
 
 int srf_stream_reset(srf_stream* e) {
     if (!e || e->fatal) return -1;
-    { std::lock_guard<std::mutex> g(e->in_mu); e->in_head = e->in_tail = 0; }
-    { std::lock_guard<std::mutex> g(e->out_mu); e->produced_abs = 0; e->read_abs = -(long long)e->delay; }
-    {
-        std::lock_guard<std::mutex> g(e->eng_mu);
-        try {
-            e->net->reset(); e->an->reset(); e->sy->reset();
-        } catch (const std::exception& ex) { e->publish_error(ex.what()); return -1; }
+    std::lock_guard<std::mutex> lock(e->eng_mu);
+    try {
+        e->reset_engine();
+    } catch (const std::exception& ex) {
+        e->publish_error(ex.what());
+        return -1;
     }
-    e->in_samples = e->out_samples = e->starved = e->steps = 0;
+    e->input.clear();
+    e->output.clear();
+    e->input_frame = e->output_frame = 0;
+    e->captured = 0;
+    e->played = -int64_t(e->delay);
+    e->in_samples = e->starved = e->steps = 0;
+    e->step_ms.clear();
     return 0;
 }
 
 long long srf_stream_in_samples(const srf_stream* e) { return e ? e->in_samples.load() : -1; }
-long long srf_stream_out_samples(const srf_stream* e) { return e ? e->out_samples.load() : -1; }
+long long srf_stream_out_samples(const srf_stream* e) { return e ? e->played.load(std::memory_order_relaxed) + e->delay : -1; }
 long long srf_stream_starved(const srf_stream* e) { return e ? e->starved.load() : -1; }
 long long srf_stream_steps(const srf_stream* e) { return e ? e->steps.load() : -1; }
 double srf_stream_step_ms_p95(const srf_stream* e) { return e ? e->step_ms.p95.load() : -1.0; }

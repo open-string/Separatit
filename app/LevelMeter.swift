@@ -81,8 +81,7 @@ final class MeterView: NSView {
         withoutAnimation {
             unlit.backgroundColor = Palette.meter.cgColor
             lit.backgroundColor = Palette.ink.cgColor
-            let count = (level * Double(segmentCount)).rounded(.up)
-            lit.frame = CGRect(x: 0, y: 0, width: CGFloat(count) * Self.pitch, height: bounds.height)
+            lit.frame = CGRect(x: 0, y: 0, width: litWidth(at: level), height: bounds.height)
         }
     }
 
@@ -95,13 +94,17 @@ final class MeterView: NSView {
 
     private var segmentCount: Int { Int((bounds.width + Self.pitch - Self.segment) / Self.pitch) }
 
+    private func litWidth(at level: Double) -> CGFloat {
+        CGFloat((level * Double(segmentCount)).rounded(.up)) * Self.pitch
+    }
+
     @objc private func tick(_ link: CADisplayLink) {
         let elapsed = lastTick.map { link.timestamp - $0 } ?? 0
         lastTick = link.timestamp
         let next = Self.next(level: level, peak: takePeak(), elapsed: elapsed)
         if next != level {
+            if litWidth(at: next) != litWidth(at: level) { needsDisplay = true }
             level = next
-            needsDisplay = true
         }
         if !running && level == 0 {
             link.isPaused = true
