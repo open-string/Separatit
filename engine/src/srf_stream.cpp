@@ -10,6 +10,7 @@
 #include <complex>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <mutex>
 #include <new>
 #if defined(__APPLE__)
@@ -23,6 +24,9 @@
 #include "ggml-backend.h"
 #include "net.hpp"
 #include "band/band_stream.h"
+#if defined(SRF_HAVE_SCNET)
+#include "scnet/scnet_stream.h"
+#endif
 
 using namespace srf;
 
@@ -60,6 +64,9 @@ struct srf_stream {
     std::unique_ptr<StreamingAnalysis> an;
     std::unique_ptr<StreamingSynthesis> sy;
     std::unique_ptr<srf::band::BandEngine> band;   // set instead of net/an/sy for the band model
+#if defined(SRF_HAVE_SCNET)
+    std::unique_ptr<srf::scnet::ScnetEngine> scnet; // macOS Lightweight tier: plain SCNet Sechet
+#endif
 
     // input FIFO (audio -> worker), planar stereo
     std::mutex in_mu;
@@ -111,8 +118,13 @@ struct srf_stream {
             produced_abs = read_abs;
             n_app = n_out - gone;               // the NEW samples of this burst
         }
-        const long long room = (long long)out_cap - (produced_abs - read_abs);
+        const long long room =
+            (long long)out_cap - (produced_abs - std::max(read_abs, 0LL));
         n_app = std::min(n_app, room);          // overflow guard: never write into the unread window
+        // (slots below read_abs=0 are the priming silence the reader gets from
+        // the delay line itself — they occupy no ring space; counting them
+        // truncated the scnet engine's first emission and left a permanent
+        // periodic gap)
         const long long beg = produced_abs % (long long)out_cap;
         const long long span1 = std::min(n_app, (long long)out_cap - beg);
         for (int c = 0; c < kStemCount * kChannels; ++c) {
@@ -122,17 +134,24 @@ struct srf_stream {
                 std::memcpy(&out_ring[c][0], src + span1, sizeof(float) * (size_t)(n_app - span1));
         }
         produced_abs += n_app;
-        if (n_app < n_out) starved += n_out - n_app;
+        if (n_app < n_out) {
+            starved += n_out - n_app;
+            static long long d = 0;
+            if (d < 8 && std::getenv("SRF_DEBUG"))
+                fprintf(stderr, "APPEND DROP n_out=%lld n_app=%lld produced=%lld read=%lld cap=%zu\n",
+                        n_out, n_app, produced_abs, read_abs, out_cap), ++d;
+        }
     }
 
     // One engine step on `chunk' planar samples [2][chunk] (contiguous, channel-major).
     void engine_push(const float* x) {
-        if (band) {
-            band->push(x, x + chunk, chunk);
+        // band and scnet are burst engines with the same push/read shape
+        auto burst = [&](auto& eng) {
+            eng.push(x, x + chunk, chunk);
             // accumulate per channel, then lay out one contiguous [ch][t] burst
             for (int c = 0; c < kStemCount * kChannels; ++c) band_ch[c].clear();
             for (;;) {
-                const int got = (int)band->read(band_blk.data(), kBandBlock);
+                const int got = (int)eng.read(band_blk.data(), kBandBlock);
                 if (got <= 0) break;
                 for (int c = 0; c < kStemCount * kChannels; ++c)
                     band_ch[c].insert(band_ch[c].end(), band_blk.data() + (size_t)c * got,
@@ -145,9 +164,12 @@ struct srf_stream {
                     band_out.insert(band_out.end(), band_ch[c].begin(), band_ch[c].end());
                 append_out(band_out, n_out);
             }
-            steps = band->steps();
-            return;
-        }
+            steps = eng.steps();
+        };
+        if (band) { burst(*band); return; }
+#if defined(SRF_HAVE_SCNET)
+        if (scnet) { burst(*scnet); return; }
+#endif
         const long long t0 = now_us();
         std::vector<float> feats = an->push(x, chunk);
         const int k = int(feats.size() / (size_t(4) * kFeatureChannels * kBands));
@@ -279,6 +301,49 @@ static srf_stream* open_band_stream(const char* gguf_path, int delay_ms, char* e
     return e.release();
 }
 
+#if defined(SRF_HAVE_SCNET)
+// The plain-SCNet Sechet model (macOS Lightweight tier): same host contract,
+// the 44.1 kHz engine behind the same polyphase resamplers, cold-start zero
+// prefill inside the adapter.  gguf: scnet_plain_t80_f32.gguf.
+// delay_ms: host-facing latency of the delay line; 0 = auto.
+static srf_stream* open_scnet_stream(const char* gguf_path, int delay_ms, char* err, size_t err_len) {
+    auto fail = [&](const std::string& m) -> srf_stream* {
+        if (err && err_len) std::snprintf(err, err_len, "%s", m.c_str());
+        return nullptr;
+    };
+    if (!gguf_path || !*gguf_path) return fail("gguf_path is empty");
+
+    std::unique_ptr<srf_stream> e(new (std::nothrow) srf_stream());
+    if (!e) return fail("out of memory");
+    e->chunk = 1024;
+    try {
+        std::string serr;
+        e->scnet = srf::scnet::ScnetEngine::open(gguf_path, serr);
+        if (!e->scnet) return fail(serr.empty() ? "scnet engine init failed" : serr);
+    } catch (const std::exception& ex) {
+        return fail(std::string("engine init: ") + ex.what());
+    }
+    if (delay_ms <= 0) {
+        const double latency_ms = double(e->scnet->latency_host_samples()) * 1000.0 / kSampleRate;
+        // Sechet emits a whole block per pass (743 ms of audio at once) and a
+        // pass costs p95 ~150 ms, so the scheduling margin needs room over the
+        // S' path's 150 ms: 250 ms covers p95 + worker wakeup jitter.
+        delay_ms = (int)(latency_ms + 250.0 + 0.999);
+    }
+    e->delay = (int)((long long)delay_ms * kSampleRate / 1000);
+    e->in_cap = (size_t)e->chunk * 6 + 16384;
+    // Sechet emissions are bursts (a whole emit block at once, up to ~36 k
+    // host samples): the ring must hold the priming backlog + one burst.
+    e->out_cap = (size_t)e->delay + 73728;
+    for (int c = 0; c < 2; ++c) e->in_ring[c].assign(e->in_cap, 0.0f);
+    for (int c = 0; c < kStemCount * kChannels; ++c) e->out_ring[c].assign(e->out_cap, 0.0f);
+    e->band_blk.assign((size_t)kStemCount * kChannels * kBandBlock, 0.f);
+    e->read_abs = -(long long)e->delay;
+    e->worker = std::thread(&srf_stream::worker_loop, e.get());
+    return e.release();
+}
+#endif  // SRF_HAVE_SCNET
+
 extern "C" {
 
 int srf_stream_sample_rate(void) { return kSampleRate; }
@@ -325,6 +390,18 @@ srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, si
 // delay_ms: host-facing latency of the delay line; 0 = auto.
 srf_stream* srf_stream_open_band(const char* gguf_path, int delay_ms, char* err, size_t err_len) {
     return open_band_stream(gguf_path, delay_ms, err, err_len);
+}
+
+// The plain-SCNet Sechet engine (macOS Lightweight tier since 12-07): 906 ms of
+// algorithmic latency at 80/32/4 (plus the scheduling margin in the delay line).
+// gguf: scnet_plain_t80_f32.gguf.  delay_ms: as for srf_stream_open_band.
+srf_stream* srf_stream_open_scnet(const char* gguf_path, int delay_ms, char* err, size_t err_len) {
+#if defined(SRF_HAVE_SCNET)
+    return open_scnet_stream(gguf_path, delay_ms, err, err_len);
+#else
+    if (err && err_len) std::snprintf(err, err_len, "scnet engine not built into this binary");
+    return nullptr;
+#endif
 }
 
 int srf_stream_discrete_gpu(char* name, size_t name_len) {
@@ -397,9 +474,14 @@ int srf_stream_process(srf_stream* e, const float* L, const float* R, int n, flo
                     std::memcpy(dst + span1, &e->out_ring[c][0], sizeof(float) * (size_t)(take - span1));
             }
         }
-        if (zeros > 0)
+        if (zeros > 0) {
             for (int c = 0; c < kStemCount * kChannels; ++c)
                 std::memset(out8 + (size_t)c * n + (size_t)(idx + take - start), 0, sizeof(float) * (size_t)zeros);
+            static long long z = 0;
+            if (z < 8 && std::getenv("SRF_DEBUG"))
+                fprintf(stderr, "READ ZERO idx=%lld produced=%lld zeros=%lld\n",
+                        idx, e->produced_abs, zeros), ++z;
+        }
         e->read_abs = end;
         e->out_samples += n;
         e->starved += std::max<long long>(0, zeros);
@@ -417,7 +499,14 @@ int srf_stream_reset(srf_stream* e) {
             if (e->band) {
                 std::string berr;
                 if (!e->band->reset(berr)) { e->publish_error(berr); return -1; }
-            } else {
+            }
+#if defined(SRF_HAVE_SCNET)
+            else if (e->scnet) {
+                std::string serr;
+                if (!e->scnet->reset(serr)) { e->publish_error(serr); return -1; }
+            }
+#endif
+            else {
                 e->net->reset(); e->an->reset(); e->sy->reset();
             }
         } catch (const std::exception& ex) { e->publish_error(ex.what()); return -1; }
@@ -433,12 +522,20 @@ long long srf_stream_steps(const srf_stream* e) { return e ? e->steps.load() : -
 double srf_stream_step_ms_p95(const srf_stream* e) {
     if (!e) return -1.0;
     std::lock_guard<std::mutex> g(const_cast<srf_stream*>(e)->eng_mu);
-    return e->band ? e->band->step_ms_p95() : e->step_ms.p95.load();
+    if (e->band) return e->band->step_ms_p95();
+#if defined(SRF_HAVE_SCNET)
+    if (e->scnet) return e->scnet->step_ms_p95();
+#endif
+    return e->step_ms.p95.load();
 }
 double srf_stream_step_ms_total(const srf_stream* e) {
     if (!e) return -1.0;
     std::lock_guard<std::mutex> g(const_cast<srf_stream*>(e)->eng_mu);
-    return e->band ? e->band->step_ms_total() : e->step_ms.total.load();
+    if (e->band) return e->band->step_ms_total();
+#if defined(SRF_HAVE_SCNET)
+    if (e->scnet) return e->scnet->step_ms_total();
+#endif
+    return e->step_ms.total.load();
 }
 
 }  // extern "C"
