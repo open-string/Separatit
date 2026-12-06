@@ -79,18 +79,21 @@ cp engine/virtual-audio/postinstall "$staging/driver-scripts/"
 codesign "${sign_flags[@]}" "$driver"
 codesign --verify --strict "$driver"
 driver_package="$bundle/Resources/Separatit Virtual Audio.pkg"
+driver_version=$(plutil -extract CFBundleShortVersionString raw -o - "$driver/Contents/Info.plist")
 pkgbuild --root "$driverRoot" --scripts "$staging/driver-scripts" --install-location / \
-    --identifier app.sonicanvas.stemmixer.virtual-output --version 1.0 \
+    --identifier app.sonicanvas.stemmixer.virtual-output --version "$driver_version" \
     ${package_sign_flags[@]+"${package_sign_flags[@]}"} "$driver_package"
 if [[ -n "$notary_profile" ]]; then
     scripts/notary-ticket.sh "$driver_package" "$notary_profile"
 fi
 
 
+clang -arch arm64 "-mmacosx-version-min=$deployment_target" -O2 -fobjc-arc \
+    -c "$sources/ProcessTap.m" -o "$staging/process-tap.o"
 swiftc -swift-version 5 -target "$swift_target" -O -I engine \
-    -import-objc-header "$sources/AudioAtomics.h" "$sources/AudioAtomics.swift" \
+    -import-objc-header "$sources/AudioBridge.h" "$sources/AudioAtomics.swift" \
     "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/MenuBarPanel.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/SplitMark.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/AudioCapturePermission.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/StemRender.swift" "$sources/MusicalTyping.swift" \
-    "$staging/plugin-host.o" \
+    "$staging/plugin-host.o" "$staging/process-tap.o" \
     "$engine/libsrf_stream.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
     "$engine/ggml/src/ggml-blas/libggml-blas.a" "$engine/ggml/src/libggml-cpu.a" \

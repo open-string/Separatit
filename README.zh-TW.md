@@ -16,7 +16,7 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 
 | 平台 | 狀態 | 需求 |
 | --- | --- | --- |
-| macOS | 正式版 | Apple Silicon，macOS 14.4 或更新版本 |
+| macOS | 正式版 | Apple Silicon，macOS 14.1 或更新版本 |
 | Windows | **Beta** | Windows 11 x64，並配備獨立顯示卡（NVIDIA、AMD Radeon 或 Intel Arc），驅動程式保持最新 |
 
 請從 [Releases](https://github.com/open-string/Seperatit/releases) 下載最新版本。macOS 請下載經過公證的 DMG。
@@ -47,7 +47,9 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
   </picture>
 </p>
 
-1. 打開 Separatit。第一次打開時，請依 macOS 的提示允許錄製系統音訊。音源預設為「系統音訊」，也可以在音源選單中選擇一個正在執行的應用程式。
+**macOS 14.1–14.3**：第一次開啟分離時，請先安裝隨附的虛擬音效裝置，再開啟一次分離。這個模式分離經系統預設輸出播放的音訊。個別選擇應用程式需要 macOS 14.4 或更新版本。
+
+1. 打開 Separatit。在 macOS 14.4 或更新版本中，請依提示允許錄製系統音訊。音源預設為「系統音訊」，也可以在音源選單中選擇一個正在執行的應用程式。
 2. 打開視窗右上角的 Separatit 開關，然後播放音訊。
 3. 調整四條音軌。混音會從所選的輸出裝置播放，一開始跟隨 macOS 的預設輸出。
 

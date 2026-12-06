@@ -16,7 +16,7 @@ Separatit écoute ce qui est en cours de lecture (tout le système, ou une seule
 
 | Plateforme | État | Configuration requise |
 | --- | --- | --- |
-| macOS | Stable | Apple Silicon, macOS 14.4 ou version ultérieure |
+| macOS | Stable | Apple Silicon, macOS 14.1 ou version ultérieure |
 | Windows | **Bêta** | Windows 11 x64 et un GPU dédié (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour |
 
 Téléchargez la dernière version depuis [Releases](https://github.com/open-string/Seperatit/releases). Sur macOS, utilisez le DMG notarié.
@@ -47,7 +47,9 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
   </picture>
 </p>
 
-1. Ouvrez Separatit. La première fois, autorisez l’enregistrement de l’audio du système lorsque macOS le demande. La source par défaut est **Audio du système** ; vous pouvez aussi choisir une app en cours d’exécution dans le menu des sources.
+**macOS 14.1–14.3.** À la première activation de la séparation, installez le pilote audio virtuel fourni, puis activez à nouveau l’interrupteur. Ce mode sépare l’audio lu sur la sortie par défaut du système. Sélectionner une seule app nécessite macOS 14.4 ou une version ultérieure.
+
+1. Ouvrez Separatit. Sur macOS 14.4 ou une version ultérieure, autorisez l’enregistrement de l’audio système lorsque macOS le demande. La source par défaut est **Audio du système**, et le menu des sources permet de choisir une app en cours d’exécution.
 2. Activez l’interrupteur **Separatit** en haut à droite de la fenêtre et lancez la lecture.
 3. Réglez les quatre pistes. Le mix est joué sur la sortie sélectionnée, qui suit au départ la sortie par défaut de macOS.
 

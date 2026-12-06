@@ -14,6 +14,10 @@
 "useHeadphones" = "마이크를 쓸 때는 헤드폰을 쓰세요. 스피커 소리가 다시 들어가 하울링이 생깁니다.";
 "midiFailed" = "MIDI 악기를 열 수 없습니다.";
 "virtualFailed" = "가상 출력을 만들 수 없습니다.";
+"systemAudioOnly" = "가상 오디오 드라이버를 통해 시스템 기본 출력을 분리합니다.";
+"installSystemAudio" = "설치 프로그램에서 오디오 드라이버를 설치한 다음 분리를 다시 시작하세요.";
+"systemAudioUnavailable" = "시스템 오디오를 연결할 수 없습니다. 오디오 드라이버와 출력 장치를 확인하세요.";
+"systemOutputChanged" = "시스템 출력이 변경되었습니다. 새 출력을 사용하려면 분리를 다시 시작하세요.";
 "builtInPiano" = "내장 피아노";
 "choosePlugin" = "MIDI 악기 선택";
 "editPlugin" = "플러그인 편집";

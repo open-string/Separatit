@@ -14,6 +14,10 @@
 "useHeadphones" = "Vous utilisez un micro ? Mettez un casque, sinon les haut-parleurs provoqueront un larsen.";
 "midiFailed" = "Impossible d’ouvrir l’instrument MIDI.";
 "virtualFailed" = "Impossible de créer la sortie virtuelle.";
+"systemAudioOnly" = "Sépare la sortie par défaut via un pilote audio virtuel.";
+"installSystemAudio" = "Installez le pilote audio, puis relancez la séparation.";
+"systemAudioUnavailable" = "Impossible de connecter l’audio système. Vérifiez le pilote et le périphérique de sortie.";
+"systemOutputChanged" = "La sortie système a changé. Relancez la séparation pour utiliser la nouvelle sortie.";
 "builtInPiano" = "Piano intégré";
 "choosePlugin" = "Choisir un instrument MIDI";
 "editPlugin" = "Modifier le plug-in";

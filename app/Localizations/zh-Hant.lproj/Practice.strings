@@ -14,6 +14,10 @@
 "useHeadphones" = "使用麥克風時請戴耳機，否則喇叭的聲音會被收進去，產生嘯叫。";
 "midiFailed" = "無法啟動 MIDI 音源。";
 "virtualFailed" = "無法建立虛擬輸出。";
+"systemAudioOnly" = "透過虛擬音效裝置分離系統預設輸出。";
+"installSystemAudio" = "請在安裝程式中裝好虛擬音效裝置，再開啟分離。";
+"systemAudioUnavailable" = "無法接入系統音訊。請檢查虛擬音效裝置和輸出裝置。";
+"systemOutputChanged" = "系統輸出已切換。重新開啟分離即可使用新輸出。";
 "builtInPiano" = "內建鋼琴";
 "choosePlugin" = "選擇 MIDI 樂器";
 "editPlugin" = "編輯外掛";

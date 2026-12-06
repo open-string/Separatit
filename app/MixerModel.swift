@@ -50,7 +50,8 @@ struct AudioProcess {
 
     /// Core Audio answers for each process in turn, which takes tens of milliseconds in all. Call it off the main thread.
     static func all() -> [AudioProcess] {
-        HAL.objectIDs(HAL.system, kAudioHardwarePropertyProcessObjectList).compactMap { process in
+        guard CaptureSource.supportsProcessTaps else { return [] }
+        return HAL.objectIDs(HAL.system, kAudioHardwarePropertyProcessObjectList).compactMap { process in
             guard let pid = HAL.read(process, kAudioProcessPropertyPID, initial: pid_t(0)), pid > 0 else { return nil }
             let playing = HAL.read(process, kAudioProcessPropertyIsRunningOutput, initial: UInt32(0)) == 1
             return AudioProcess(object: process, pid: pid, playing: playing)
@@ -218,8 +219,8 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     var canReset: Bool { jamLevel != StemLevel() || levels.contains { $0 != StemLevel() } }
-    var outputs: [AudioEndpoint] { endpoints.filter { $0.outputs > 0 } }
-    var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 } }
+    var outputs: [AudioEndpoint] { endpoints.filter { $0.outputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
+    var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
     var monitoringInstrument: Bool { activeRequest?.practice != nil }
     var midiInstrument: MIDIInstrument { midiInstruments.first(where: { $0.id == midiInstrumentID }) ?? .piano }
 
@@ -309,29 +310,24 @@ private final class RouteWorker: @unchecked Sendable {
 
     func addVirtualOutput() {
         guard virtualStatus != .creating else { return }
-        if VirtualOutput.driverID == nil {
-            guard let installer = Bundle.main.url(forResource: "Separatit Virtual Audio", withExtension: "pkg"),
-                  NSWorkspace.shared.open(installer) else {
-                virtualStatus = .failed
-                return
-            }
-            virtualStatus = .installing
+        if VirtualAudioDevice.driverID == nil {
+            virtualStatus = VirtualAudioDevice.openInstaller() ? .installing : .failed
             return
         }
 
         virtualStatus = .creating
         DispatchQueue.global(qos: .userInitiated).async {
-            let success = (try? VirtualOutput.create()) != nil
+            let success = (try? VirtualAudioDevice.monoOutput.create()) != nil
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.virtualStatus = success ? .idle : .failed
-                if success { self.selectOutput(VirtualOutput.uid) }
+                if success { self.selectOutput(VirtualAudioDevice.monoOutput.uid) }
             }
         }
     }
 
     func select(_ app: AudioApplication?) {
-        guard sourceID != app?.id else { return }
+        guard CaptureSource.supportsProcessTaps, sourceID != app?.id else { return }
         sourceID = app?.id
         sourceName = app?.name
         refresh()
@@ -361,19 +357,31 @@ private final class RouteWorker: @unchecked Sendable {
     private func update(devices: [AudioEndpoint], midi detectedMIDI: [MIDIEndpoint]) {
         guard !shuttingDown else { return }
         if endpoints != devices { endpoints = devices }
-        let defaultOutput = AudioEndpoint.defaultOutputID
+        let systemOutput = AudioEndpoint.defaultOutputID
+        let defaultOutput = LegacySystemOutput.monitorOutputID(systemOutput, devices: devices)
         let currentOutput = outputs.first {
             if let outputUID { return $0.uid == outputUID }
             return $0.id == defaultOutput
         }
         if output != currentOutput { output = currentOutput }
         if midiSources != detectedMIDI { midiSources = detectedMIDI }
-        if virtualStatus == .installing && VirtualOutput.driverID != nil { addVirtualOutput() }
+        if virtualStatus == .installing && VirtualAudioDevice.driverID != nil { addVirtualOutput() }
 
-        let availableApps = AudioApplication.available(processes: audioProcesses)
-        if !apps.elementsEqual(availableApps, by: {
-            $0.id == $1.id && $0.name == $1.name && $0.playing == $1.playing && $0.processes == $1.processes
-        }) { apps = availableApps }
+        if CaptureSource.supportsProcessTaps {
+            let availableApps = AudioApplication.available(processes: audioProcesses)
+            if !apps.elementsEqual(availableApps, by: {
+                $0.id == $1.id && $0.name == $1.name && $0.playing == $1.playing && $0.processes == $1.processes
+            }) { apps = availableApps }
+        } else if activeRequest?.source == .legacySystem {
+            switch phase {
+            case .waiting, .mixing:
+                guard LegacySystemOutput.isCaptureDevice(systemOutput) else {
+                    fail(.systemOutputChanged)
+                    return
+                }
+            default: break
+            }
+        }
 
         let practice = resolvePracticeInput()
         guard enabled || practice != nil else {
@@ -439,6 +447,10 @@ private final class RouteWorker: @unchecked Sendable {
 
     private func start() {
         guard !shuttingDown else { return }
+        if !CaptureSource.supportsProcessTaps, VirtualAudioDevice.driverID == nil {
+            phase = .failed(VirtualAudioDevice.openInstaller() ? .installSystemAudio : .systemAudioUnavailable)
+            return
+        }
         failedRequest = nil
         enabled = true
         refresh()
@@ -540,7 +552,7 @@ private final class RouteWorker: @unchecked Sendable {
                 return
             }
         } else {
-            source = .system
+            source = CaptureSource.supportsProcessTaps ? .system : .legacySystem
         }
 
         let request = RouteRequest(source: source, output: output, practice: practice, tier: .saved)
@@ -576,7 +588,7 @@ private final class RouteWorker: @unchecked Sendable {
             lastCallbacks = progress.callbacks
             lastHeartbeat = .now
         } else if lastHeartbeat.duration(to: .now) > .seconds(lastCallbacks == 0 ? 12 : 4) {
-            fail(.noAudio(suggestsPermission: lastCallbacks == 0))
+            fail(.noAudio(suggestsPermission: CaptureSource.supportsProcessTaps && lastCallbacks == 0))
             return
         }
         if case .waiting = phase, progress.hasSignal { phase = .mixing(latency) }

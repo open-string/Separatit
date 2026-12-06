@@ -14,6 +14,10 @@
 "useHeadphones" = "Using a microphone? Wear headphones, or the speakers will feed back into it.";
 "midiFailed" = "Couldn’t open the MIDI instrument.";
 "virtualFailed" = "Couldn’t create the virtual output.";
+"systemAudioOnly" = "Separates the system’s default output through a virtual audio driver.";
+"installSystemAudio" = "Install the audio driver in Installer, then start separation again.";
+"systemAudioUnavailable" = "Couldn’t route system audio. Check the audio driver and output device.";
+"systemOutputChanged" = "System output changed. Start separation again to use the new output.";
 "builtInPiano" = "Built-in Piano";
 "choosePlugin" = "Choose MIDI instrument";
 "editPlugin" = "Edit Plug-in";

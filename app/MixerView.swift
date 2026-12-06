@@ -51,7 +51,11 @@ struct MixerView: View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 9) {
-                    sourceMenu
+                    if CaptureSource.supportsProcessTaps {
+                        sourceMenu
+                    } else {
+                        RouteLabel(name: strings.systemAudio, direction: .input, hasMenu: false)
+                    }
                     separationIndicator
                 }
                 sourceDetails
@@ -108,12 +112,15 @@ struct MixerView: View {
 
     private var sourceDetails: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.source)
-                .accessibilityHidden(true)
+            if CaptureSource.supportsProcessTaps {
+                Text(strings.source).accessibilityHidden(true)
+            } else {
+                Text(language.practiceText("systemAudioOnly"))
+            }
             if case .failed(let error) = model.phase {
                 Text(strings.message(error))
                     .fixedSize(horizontal: false, vertical: true)
-                if error.suggestsPermission {
+                if CaptureSource.supportsProcessTaps && error.suggestsPermission {
                     Button(strings.openPermissions) {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture") {
                             NSWorkspace.shared.open(url)
@@ -182,7 +189,7 @@ struct MixerView: View {
                     model.selectOutput(endpoint.uid)
                 }
             }
-            if !model.outputs.contains(where: { $0.uid == VirtualOutput.uid }) {
+            if !model.outputs.contains(where: { $0.uid == VirtualAudioDevice.monoOutput.uid }) {
                 Divider()
                 Button(action: model.addVirtualOutput) {
                     Label(language.practiceText("addVirtual"), systemImage: "plus")
@@ -581,6 +588,7 @@ extension MixerModel {
 private struct RouteLabel: View {
     let name: String
     let direction: Direction
+    var hasMenu = true
 
     var body: some View {
         let compact = direction == .output
@@ -589,9 +597,11 @@ private struct RouteLabel: View {
                 .font(compact ? .system(size: 12) : .system(size: 18, weight: .semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Image(systemName: "chevron.down")
-                .font(.system(size: compact ? 8 : 10, weight: .semibold))
-                .foregroundStyle(Color(Palette.secondary))
+            if hasMenu {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: compact ? 8 : 10, weight: .semibold))
+                    .foregroundStyle(Color(Palette.secondary))
+            }
         }
         .foregroundStyle(Color(compact ? Palette.secondary : Palette.ink))
         .contentShape(.rect)

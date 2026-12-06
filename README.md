@@ -16,7 +16,7 @@ Separatit listens to whatever is playing (the whole system, or one app such as a
 
 | Platform | Status | Requirements |
 | --- | --- | --- |
-| macOS | Stable | Apple Silicon, macOS 14.4 or later |
+| macOS | Stable | Apple Silicon, macOS 14.1 or later |
 | Windows | **Beta** | Windows 11 x64 and a discrete GPU (NVIDIA, AMD Radeon or Intel Arc) with a current driver |
 
 Download the latest build from [Releases](https://github.com/open-string/Seperatit/releases). On macOS, use the notarized DMG.
@@ -47,7 +47,9 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
   </picture>
 </p>
 
-1. Open Separatit. The first time, allow system audio recording when macOS asks. The source defaults to **System Audio**; you can also choose a running app from the source menu.
+**macOS 14.1–14.3.** On first start, install the bundled virtual audio driver, then turn on the Separatit switch again. This mode separates apps using the system’s default output. Choosing a single app requires macOS 14.4 or later.
+
+1. Open Separatit. On macOS 14.4 or later, allow system audio recording when macOS asks. The source defaults to **System Audio**, and you can choose a running app from the source menu.
 2. Turn on the **Separatit** switch at the top right of the window and play some audio.
 3. Adjust the four tracks. The mix plays on the selected output, which follows the macOS default at first.
 

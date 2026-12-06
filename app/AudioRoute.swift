@@ -19,6 +19,9 @@ enum RouteError: Error {
     case missingModel
     case midiInput
     case virtualOutput
+    case installSystemAudio
+    case systemAudioUnavailable
+    case systemOutputChanged
     case modelFailed
     case coreAudio(Step, suggestsPermission: Bool)
 
@@ -116,7 +119,13 @@ enum HAL {
 enum CaptureSource: Equatable {
     case system
     case application([AudioObjectID])
+    case legacySystem
     case monitorOnly
+
+    static var supportsProcessTaps: Bool {
+        if #available(macOS 14.4, *) { return true }
+        return false
+    }
 }
 
 struct RouteRequest: Equatable {
@@ -140,7 +149,8 @@ final class AudioRoute {
     private var proc: AudioDeviceIOProcID?
     private var renderer: StemRender?
     private let callbacks = AtomicUInt64()
-    private var tapChannel: Int?
+    private var captureChannel: Int?
+    private var legacyOutput: LegacySystemOutput?
     private var instrumentChannel: Int?
     private(set) var midiMonitor: MIDIPracticeMonitor?
     private(set) var instrumentLoadFailed = false
@@ -155,31 +165,49 @@ final class AudioRoute {
         self.meters = meters
         jamGain = JamGain(level: controls.jamTarget, rate: request.output.rate)
         let output = request.output
-        let description: CATapDescription?
+        let tapProcesses: [AudioObjectID]?
+        let loopback: AudioEndpoint?
         switch request.source {
         case .system:
             // The rendered mix is excluded from its own system audio tap.
             guard let ownProcess = HAL.processID(for: getpid()) else { throw RouteError.noFeedbackGuard }
-            description = CATapDescription(stereoGlobalTapButExcludeProcesses: [ownProcess])
+            tapProcesses = [ownProcess]
+            loopback = nil
         case .application(let processes):
-            description = CATapDescription(stereoMixdownOfProcesses: processes)
+            tapProcesses = processes
+            loopback = nil
+        case .legacySystem:
+            guard let endpoint = try? VirtualAudioDevice.systemInput.create() else { throw RouteError.systemAudioUnavailable }
+            loopback = endpoint
+            tapProcesses = nil
         case .monitorOnly:
-            description = nil
+            tapProcesses = nil
+            loopback = nil
         }
 
         let inputScope = kAudioObjectPropertyScopeInput
         let outputScope = kAudioObjectPropertyScopeOutput
         var inputCount = output.inputs
-        let extraInput: AudioEndpoint?
+        var inputDevices: [AudioEndpoint] = []
         if case .audio(let input, let channel) = request.practice {
             guard input.id != output.id || !input.loopback else { throw RouteError.noFeedbackGuard }
             guard (0..<input.inputs).contains(channel) else { throw RouteError.noChannels }
-            let separateDevice = input.id != output.id
-            extraInput = separateDevice ? input : nil
-            instrumentChannel = (separateDevice ? inputCount : 0) + channel
-            if separateDevice { inputCount += input.inputs }
-        } else {
-            extraInput = nil
+            if input.id == output.id {
+                instrumentChannel = channel
+            } else {
+                instrumentChannel = inputCount + channel
+                inputDevices.append(input)
+                inputCount += input.inputs
+            }
+        }
+        if let loopback {
+            guard output.id != loopback.id, !inputDevices.contains(where: { $0.id == loopback.id }) else {
+                throw RouteError.noFeedbackGuard
+            }
+            legacyOutput = try LegacySystemOutput(capture: loopback)
+            captureChannel = inputCount
+            inputDevices.append(loopback)
+            inputCount += loopback.inputs
         }
 
         do {
@@ -188,30 +216,30 @@ final class AudioRoute {
                 kAudioAggregateDeviceUIDKey: "app.sonicanvas.stemmixer." + UUID().uuidString,
                 kAudioAggregateDeviceIsPrivateKey: true,
                 kAudioAggregateDeviceIsStackedKey: false,
-                kAudioAggregateDeviceTapAutoStartKey: true,
             ]
-            if let extraInput {
-                // HAL aligns the input device to the selected output clock without a software queue.
+            if tapProcesses != nil { properties[kAudioAggregateDeviceTapAutoStartKey] = true }
+            if !inputDevices.isEmpty {
+                // HAL aligns the inputs to the selected output clock without a software queue.
                 properties[kAudioAggregateDeviceMainSubDeviceKey] = output.uid
-                properties[kAudioAggregateDeviceSubDeviceListKey] = [
-                    [kAudioSubDeviceUIDKey: output.uid, kAudioSubDeviceDriftCompensationKey: 0],
-                    [kAudioSubDeviceUIDKey: extraInput.uid, kAudioSubDeviceDriftCompensationKey: 1],
-                ]
+                properties[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: output.uid, kAudioSubDeviceDriftCompensationKey: 0]]
+                    + inputDevices.map { [kAudioSubDeviceUIDKey: $0.uid, kAudioSubDeviceDriftCompensationKey: 1] }
             }
             try check(AudioHardwareCreateAggregateDevice(properties as CFDictionary, &aggregate), .connectOutput)
-            if extraInput == nil {
+            if inputDevices.isEmpty {
                 try check(HAL.setList([output.uid], on: aggregate, kAudioAggregateDevicePropertyFullSubDeviceList), .connectOutput)
             }
 
-            if let description {
-                description.name = "Separatit"
-                description.isPrivate = true
-                description.muteBehavior = .mutedWhenTapped
-                try check(AudioHardwareCreateProcessTap(description, &tap), .createCapture, permission: true)
-                let uid = HAL.string(tap, kAudioTapPropertyUID) ?? description.uuid.uuidString
+            if let tapProcesses {
+                var descriptionUID: NSString?
+                let status = SeparatitCreateProcessTap(tapProcesses.map(NSNumber.init(value:)), request.source == .system,
+                                                        &tap, &descriptionUID)
+                try check(status, .createCapture, permission: true)
+                guard let uid = HAL.string(tap, kAudioTapPropertyUID) ?? descriptionUID as String? else {
+                    throw RouteError.coreAudio(.connectCapture, suggestsPermission: false)
+                }
                 try check(HAL.setList([uid], on: aggregate, kAudioAggregateDevicePropertyTapList), .connectCapture, permission: true)
                 // HAL appends tap channels after all subdevice input streams.
-                tapChannel = inputCount
+                captureChannel = inputCount
                 inputCount += 2
             }
 
@@ -250,7 +278,7 @@ final class AudioRoute {
                     instrumentLoadFailed = true
                 }
             }
-            if description != nil {
+            if captureChannel != nil {
                 renderer = try StemRender(rate: Int(rate.rounded()), tier: request.tier, controls: controls, meters: meters)
             }
 
@@ -260,7 +288,9 @@ final class AudioRoute {
                 return noErr
             }
             try check(AudioDeviceCreateIOProcID(aggregate, callback, Unmanaged.passUnretained(self).toOpaque(), &proc), .prepareProcessing)
-            try check(AudioDeviceStart(aggregate, proc), .startProcessing, permission: true)
+            try check(AudioDeviceStart(aggregate, proc), .startProcessing, permission: tapProcesses != nil)
+            // Redirect playback once the mixer can deliver audio to the monitor device.
+            try legacyOutput?.start()
         } catch {
             stop()
             throw error
@@ -275,6 +305,8 @@ final class AudioRoute {
     var hasFailed: Bool { renderer?.workerFailed == true }
 
     func stop() {
+        legacyOutput?.stop()
+        legacyOutput = nil
         if let proc {
             AudioDeviceStop(aggregate, proc)
             AudioDeviceDestroyIOProcID(aggregate, proc)
@@ -284,7 +316,7 @@ final class AudioRoute {
             AudioHardwareDestroyAggregateDevice(aggregate)
             aggregate = kAudioObjectUnknown
         }
-        if tap != kAudioObjectUnknown {
+        if #available(macOS 14.4, *), tap != kAudioObjectUnknown {
             AudioHardwareDestroyProcessTap(tap)
             tap = kAudioObjectUnknown
         }
@@ -315,9 +347,9 @@ final class AudioRoute {
         let outputR = rightChannel.flatMap { AudioChannel.find($0, in: outputs) }
         if rightChannel != nil && outputR == nil { return }
 
-        if let renderer, let tapChannel,
-           let inputL = AudioChannel.find(tapChannel, in: inputs),
-           let inputR = AudioChannel.find(tapChannel + 1, in: inputs) {
+        if let renderer, let captureChannel,
+           let inputL = AudioChannel.find(captureChannel, in: inputs),
+           let inputR = AudioChannel.find(captureChannel + 1, in: inputs) {
             renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
         }
 

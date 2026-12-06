@@ -16,7 +16,7 @@ Separatit hört mit, was gerade abgespielt wird (das ganze System oder eine einz
 
 | Plattform | Status | Voraussetzungen |
 | --- | --- | --- |
-| macOS | Stabil | Apple Silicon, macOS 14.4 oder neuer |
+| macOS | Stabil | Apple Silicon, macOS 14.1 oder neuer |
 | Windows | **Beta** | Windows 11 x64 und eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber |
 
 Lade die neueste Version unter [Releases](https://github.com/open-string/Seperatit/releases) herunter. Verwende unter macOS das notarisierte DMG.
@@ -47,7 +47,9 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Seperat
   </picture>
 </p>
 
-1. Öffne Separatit. Erlaube beim ersten Mal die Aufnahme von Systemaudio, wenn macOS danach fragt. Als Quelle ist **Systemaudio** voreingestellt; du kannst im Quellenmenü auch eine laufende App auswählen.
+**macOS 14.1–14.3.** Installiere bei der ersten Aktivierung den mitgelieferten virtuellen Audiotreiber und schalte die Trennung erneut ein. Dieser Modus trennt Audio, das über die Standardausgabe des Systems abgespielt wird. Die Wahl einer einzelnen App erfordert macOS 14.4 oder neuer.
+
+1. Öffne Separatit. Erlaube unter macOS 14.4 oder neuer die Aufnahme von Systemaudio, wenn macOS danach fragt. Als Quelle ist **Systemaudio** voreingestellt. Im Quellenmenü kannst du eine laufende App auswählen.
 2. Schalte oben rechts im Fenster den Schalter **Separatit** ein und spiel etwas ab.
 3. Stell die vier Spuren ein. Der Mix wird über das ausgewählte Ausgabegerät wiedergegeben, das anfangs der Standardausgabe von macOS folgt.
 

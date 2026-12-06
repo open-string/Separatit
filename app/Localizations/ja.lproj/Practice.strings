@@ -14,6 +14,10 @@
 "useHeadphones" = "マイクを使うときはヘッドフォンをつけてください。スピーカーの音を拾ってハウリングが起きます。";
 "midiFailed" = "MIDI 音源を起動できませんでした。";
 "virtualFailed" = "仮想出力を作成できませんでした。";
+"systemAudioOnly" = "仮想オーディオドライバ経由でシステムのデフォルト出力を分離します。";
+"installSystemAudio" = "インストーラでオーディオドライバを入れてから、もう一度分離を開始してください。";
+"systemAudioUnavailable" = "システムオーディオを接続できませんでした。ドライバと出力デバイスを確認してください。";
+"systemOutputChanged" = "システムの出力が変わりました。新しい出力を使うには、分離を再開してください。";
 "builtInPiano" = "内蔵ピアノ";
 "choosePlugin" = "MIDI 音源を選択";
 "editPlugin" = "プラグインを編集";

@@ -1,3 +1,4 @@
+import AppKit
 import CoreAudio
 import CoreMIDI
 import Foundation
@@ -79,9 +80,13 @@ enum PracticeInput: Equatable {
     }
 }
 
-enum VirtualOutput {
-    static let uid = "SonicanvasVA_StemMixerMono_UID"
-    static let name = "Separatit Mono"
+struct VirtualAudioDevice {
+    static let monoOutput = Self(uid: "SonicanvasVA_StemMixerMono_UID", name: "Separatit Mono", channels: 1)
+    static let systemInput = Self(uid: "SonicanvasVA_StemMixerSystem_UID", name: "Separatit System Audio", channels: 2)
+    let uid: String
+    let name: String
+    let channels: Int
+
     private static let bundleID = "audio.sonicanvas.virtualaudio"
     private static let configuration: AudioObjectPropertySelector = 0x77766367 // wvcg
 
@@ -91,15 +96,22 @@ enum VirtualOutput {
         }
     }
 
-    static func create() throws {
+    static func openInstaller() -> Bool {
+        guard let url = Bundle.main.url(forResource: "Separatit Virtual Audio", withExtension: "pkg") else { return false }
+        return NSWorkspace.shared.open(url)
+    }
+
+    func create() throws -> AudioEndpoint {
         if let existing = AudioEndpoint.available().first(where: { $0.uid == uid }) {
-            guard existing.inputs == 1 && existing.outputs == 1 else { throw RouteError.virtualOutput }
-            return
+            guard existing.inputs == channels && existing.outputs == channels else { throw RouteError.virtualOutput }
+            return existing
         }
-        guard let driverID else { throw RouteError.virtualOutput }
-        try configure(driverID: driverID, command: ["action": "add", "uid": uid, "name": name, "channels": 1])
+        guard let driverID = Self.driverID else { throw RouteError.virtualOutput }
+        try Self.configure(driverID: driverID, command: ["action": "add", "uid": uid, "name": name, "channels": channels])
         for _ in 0..<40 {
-            if AudioEndpoint.available().contains(where: { $0.uid == uid && $0.inputs == 1 && $0.outputs == 1 }) { return }
+            if let endpoint = AudioEndpoint.available().first(where: { $0.uid == uid && $0.inputs == channels && $0.outputs == channels }) {
+                return endpoint
+            }
             Thread.sleep(forTimeInterval: 0.05)
         }
         throw RouteError.virtualOutput
@@ -115,5 +127,78 @@ enum VirtualOutput {
             NSLog("Separatit virtual output: %d", status)
             throw RouteError.virtualOutput
         }
+    }
+}
+
+/// Early Sonoma can route playback to a loopback device as the system's default output.
+/// The aggregate monitors its input and sends the mix to the person's original output.
+final class LegacySystemOutput {
+    private static let recoveryKey = "legacySystemAudioOutput"
+    private let capture: AudioEndpoint
+    private let originalID: AudioDeviceID
+    private let originalUID: String
+    private var ownsOutput = false
+
+    init(capture: AudioEndpoint) throws {
+        guard let originalID = AudioEndpoint.defaultOutputID,
+              let originalUID = HAL.string(originalID, kAudioDevicePropertyDeviceUID),
+              originalUID != capture.uid else { throw RouteError.systemAudioUnavailable }
+        self.capture = capture
+        self.originalID = originalID
+        self.originalUID = originalUID
+    }
+
+    func start() throws {
+        guard AudioEndpoint.defaultOutputID == originalID else { throw RouteError.systemOutputChanged }
+        UserDefaults.standard.set(["uid": originalUID, "pid": getpid()], forKey: Self.recoveryKey)
+        ownsOutput = true
+        guard Self.setDefaultOutput(capture.id) else { throw RouteError.systemAudioUnavailable }
+    }
+
+    func stop() {
+        guard ownsOutput else { return }
+        Self.restore()
+        ownsOutput = false
+    }
+
+    static func isCaptureDevice(_ id: AudioDeviceID?) -> Bool {
+        guard let id else { return false }
+        return HAL.string(id, kAudioDevicePropertyDeviceUID) == VirtualAudioDevice.systemInput.uid
+    }
+
+    static func monitorOutputID(_ defaultID: AudioDeviceID?, devices: [AudioEndpoint]) -> AudioDeviceID? {
+        isCaptureDevice(defaultID) ? restorationDevice(in: devices)?.id : defaultID
+    }
+
+    static func recoverAfterExit() {
+        guard let recovery = UserDefaults.standard.dictionary(forKey: recoveryKey) else { return }
+        if let pid = recovery["pid"] as? NSNumber, pid.int32Value != getpid(),
+           let app = NSRunningApplication(processIdentifier: pid.int32Value),
+           app.bundleIdentifier == Bundle.main.bundleIdentifier { return }
+        restore()
+    }
+
+    private static func restore() {
+        // Keep a new output selected in System Settings while separation was running.
+        if isCaptureDevice(AudioEndpoint.defaultOutputID) {
+            guard let target = restorationDevice(in: AudioEndpoint.available()), setDefaultOutput(target.id) else { return }
+        }
+        UserDefaults.standard.removeObject(forKey: recoveryKey)
+    }
+
+    private static func restorationDevice(in devices: [AudioEndpoint]) -> AudioEndpoint? {
+        let uid = UserDefaults.standard.dictionary(forKey: recoveryKey)?["uid"] as? String
+        let outputs = devices.filter { $0.outputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid }
+        let systemID = HAL.read(HAL.system, kAudioHardwarePropertyDefaultSystemOutputDevice, initial: AudioDeviceID(0))
+        return outputs.first { $0.uid == uid } ?? outputs.first { $0.id == systemID }
+            ?? outputs.first { !$0.loopback } ?? outputs.first
+    }
+
+    private static func setDefaultOutput(_ id: AudioDeviceID) -> Bool {
+        var address = HAL.address(kAudioHardwarePropertyDefaultOutputDevice)
+        var device = id
+        let status = AudioObjectSetPropertyData(HAL.system, &address, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &device)
+        if status != noErr { NSLog("Separatit default audio output: %d", status) }
+        return status == noErr
     }
 }

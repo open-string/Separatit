@@ -8,9 +8,10 @@ import SwiftUI
     func applicationWillFinishLaunching(_ notification: Notification) { AppAppearance.saved.apply() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        LegacySystemOutput.recoverAfterExit()
         menuBar.setVisible(MenuBar.isEnabled)
         // Asked now, so that the first start separates at once.
-        AudioCapturePermission.requestIfUndetermined()
+        if CaptureSource.supportsProcessTaps { AudioCapturePermission.requestIfUndetermined() }
         // Not tied to the window, so the mixer keeps up with changes while it is hidden.
         Task {
             while !Task.isCancelled {

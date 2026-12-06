@@ -16,7 +16,7 @@ Separatit escucha lo que se está reproduciendo (todo el sistema o una sola app,
 
 | Plataforma | Estado | Requisitos |
 | --- | --- | --- |
-| macOS | Estable | Apple Silicon, macOS 14.4 o posterior |
+| macOS | Estable | Apple Silicon, macOS 14.1 o posterior |
 | Windows | **Beta** | Windows 11 x64 y una GPU dedicada (NVIDIA, AMD Radeon o Intel Arc) con el controlador al día |
 
 Descarga la última versión desde [Releases](https://github.com/open-string/Seperatit/releases). En macOS, usa el DMG notarizado.
@@ -47,7 +47,9 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
   </picture>
 </p>
 
-1. Abre Separatit. La primera vez, permite la grabación del audio del sistema cuando macOS lo pida. La fuente predeterminada es **Audio del sistema**; también puedes elegir una app en ejecución en el menú de fuentes.
+**macOS 14.1–14.3.** La primera vez que actives la separación, instala el controlador de audio virtual incluido y vuelve a activar el interruptor. Este modo separa el audio reproducido por la salida predeterminada del sistema. Para elegir una app concreta se requiere macOS 14.4 o posterior.
+
+1. Abre Separatit. En macOS 14.4 o posterior, permite la grabación del audio del sistema cuando macOS lo pida. La fuente predeterminada es **Audio del sistema**, y puedes elegir una app en ejecución en el menú de fuentes.
 2. Activa el interruptor **Separatit** de la parte superior derecha de la ventana y reproduce algo.
 3. Ajusta las cuatro pistas. La mezcla suena por la salida seleccionada, que al principio sigue la salida predeterminada de macOS.
 
