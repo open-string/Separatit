@@ -149,6 +149,7 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
     case lowLatency = 2
     case standard = 1
     case powerSaving = 0
+    case lightweight = 3
 
     static let key = "separationTier"
 
@@ -165,8 +166,12 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
         case .lowLatency: 337
         case .standard: 417
         case .powerSaving: 497
+        case .lightweight: 314
         }
     }
+
+    /// Lightweight runs a different model: the 2.4 M-parameter band-split network, not S'.
+    var usesBandModel: Bool { self == .lightweight }
 }
 
 /// All scratch storage is allocated before HAL starts. The model runs on its own streaming worker.
@@ -194,13 +199,26 @@ final class StemRender {
     let latencyMilliseconds: Int
 
     init(rate: Int, tier: SeparationTier, controls: MixControls, meters: MixMeters) throws {
-        guard let weights = Bundle.main.url(forResource: "sprime_k13000ema_f16", withExtension: "gguf", subdirectory: "models") else {
-            throw RouteError.missingModel
-        }
         var error = [CChar](repeating: 0, count: 256)
-        guard let engine = srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count) else {
-            NSLog("Separatit model: %@", String(cString: error))
-            throw RouteError.modelFailed
+        let engine: OpaquePointer
+        if tier.usesBandModel {
+            guard let weights = Bundle.main.url(forResource: "band_soup_v4_f32", withExtension: "gguf", subdirectory: "models") else {
+                throw RouteError.missingModel
+            }
+            guard let opened = srf_stream_open_band(weights.path, 0, &error, error.count) else {
+                NSLog("Separatit band model: %@", String(cString: error))
+                throw RouteError.modelFailed
+            }
+            engine = opened
+        } else {
+            guard let weights = Bundle.main.url(forResource: "sprime_k13000ema_f16", withExtension: "gguf", subdirectory: "models") else {
+                throw RouteError.missingModel
+            }
+            guard let opened = srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count) else {
+                NSLog("Separatit model: %@", String(cString: error))
+                throw RouteError.modelFailed
+            }
+            engine = opened
         }
 
         self.engine = engine

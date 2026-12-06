@@ -8,15 +8,17 @@ if [[ $(uname -m) != arm64 ]]; then
     exit 1
 fi
 
-model=models/sprime_k13000ema_f16.gguf
-if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
-    echo "Downloading the Separatit model from Git LFS…"
-    git lfs pull --include="$model" --exclude=""
-fi
-if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
-    echo "Missing GGUF model: $model" >&2
-    exit 1
-fi
+models=(models/sprime_k13000ema_f16.gguf models/band_soup_v4_f32.gguf)
+for model in "${models[@]}"; do
+    if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
+        echo "Downloading the Separatit model from Git LFS…"
+        git lfs pull --include="$model" --exclude=""
+    fi
+    if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
+        echo "Missing GGUF model: $model" >&2
+        exit 1
+    fi
+done
 
 sources=app
 cache=build
@@ -50,7 +52,7 @@ trap 'rm -rf "$staging"' EXIT
 bundle="$staging/Separatit.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources/models"
 cp "$sources/Info.plist" "$bundle/Info.plist"
-cp "$model" "$bundle/Resources/models/"
+cp "${models[@]}" "$bundle/Resources/models/"
 # These translate the permission prompt, and tell macOS which languages its own menus can use.
 plutil -lint -s "$sources"/Localizations/*.lproj/InfoPlist.strings
 cp -R "$sources"/Localizations/*.lproj "$bundle/Resources/"
@@ -88,7 +90,7 @@ fi
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
     "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/MenuBarPanel.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/SplitMark.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/AudioCapturePermission.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/StemRender.swift" "$sources/OutputRecording.swift" "$sources/MusicalTyping.swift" \
     "$staging/plugin-host.o" \
-    "$engine/libsrf_stream.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
+    "$engine/libsrf_stream.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" "$engine/libsrf_band.a" \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
     "$engine/ggml/src/ggml-blas/libggml-blas.a" "$engine/ggml/src/libggml-cpu.a" \
     "$engine/ggml/src/ggml-metal/libggml-metal.a" \

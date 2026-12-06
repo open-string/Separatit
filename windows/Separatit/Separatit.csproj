@@ -22,6 +22,8 @@
     <PackageReference Include="NAudio" Version="2.2.1" />
     <Content Include="../../models/sprime_k13000ema_f16.gguf" CopyToOutputDirectory="PreserveNewest"
       CopyToPublishDirectory="PreserveNewest" Link="models/sprime_k13000ema_f16.gguf" />
+    <Content Include="../../models/band_soup_v4_f32.gguf" CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest" Link="models/band_soup_v4_f32.gguf" />
     <Content Include="../../LICENSE" CopyToPublishDirectory="PreserveNewest" Link="licenses/Separatit.txt" />
     <Content Include="../../engine/ggml_custom/LICENSE" CopyToPublishDirectory="PreserveNewest" Link="licenses/ggml.txt" />
     <Content Include="../../engine/plugins/vendor/vst3/LICENSE.txt" CopyToPublishDirectory="PreserveNewest" Link="licenses/VST3.txt" />

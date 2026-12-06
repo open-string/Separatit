@@ -125,7 +125,10 @@ internal sealed class AudioMixer : IDisposable
             ISampleProvider? backing = process is null ? virtualSource?.Source : AtMixRate(process);
             if (route.Separate)
             {
-                split = NativeAudio.OpenSeparator(Path.Combine(AppContext.BaseDirectory, "models", "sprime_k13000ema_f16.gguf"));
+                // SEP_BAND=1 selects the band-split model: the smallest engine, pure CPU, no GPU/AVX2 needed.
+                split = Environment.GetEnvironmentVariable("SEP_BAND") == "1"
+                    ? NativeAudio.OpenBandSeparator(Path.Combine(AppContext.BaseDirectory, "models", "band_soup_v4_f32.gguf"))
+                    : NativeAudio.OpenSeparator(Path.Combine(AppContext.BaseDirectory, "models", "sprime_k13000ema_f16.gguf"));
                 LatencyMilliseconds = (int)Math.Round(NativeAudio.sep_split_delay(split) * 1000d / Rate);
             }
             if (cancellationToken.IsCancellationRequested) { ready.TrySetCanceled(cancellationToken); return; }

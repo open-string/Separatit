@@ -1,6 +1,6 @@
 # Separatit for Windows (beta)
 
-Separatit for Windows is a native WPF mixer for Windows 11 x64. It uses the same S′ Balanced model, stem order and 700 Hz bass filter as the Mac app.
+Separatit for Windows is a native WPF mixer for Windows 11 x64. It uses the same S′ Balanced model, stem order and 700 Hz bass filter as the Mac app. Set  in the environment before launching to run the small band-split model instead (CPU-only, no GPU or AVX2 requirement, about 314 ms of latency).
 
 The separator runs on a **discrete GPU** through Vulkan. Supported cards are NVIDIA, AMD Radeon and Intel Arc, with a current driver. Integrated graphics are not used. When Separatit starts on a PC without a discrete GPU, it explains the requirement and closes.
 

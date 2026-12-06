@@ -31,3 +31,4 @@ jobs:
         run: |
           codesign --verify --strict dist/Separatit.app
           test -f dist/Separatit.app/Contents/Resources/models/sprime_k13000ema_f16.gguf
+          test -f dist/Separatit.app/Contents/Resources/models/band_soup_v4_f32.gguf

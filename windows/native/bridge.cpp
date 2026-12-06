@@ -112,6 +112,12 @@ API srf_stream* sep_split_open(const char* path, char* error, int length) {
     return sep_split_open_on(path, "gpu", error, length);
 }
 
+// The band-split model: the smallest engine, runs on the CPU behind 48<->44.1 kHz resamplers.
+API srf_stream* sep_split_open_band(const char* path, char* error, int length) {
+    const size_t size = length > 0 ? static_cast<size_t>(length) : 0;
+    return srf_stream_open_band(path, 0, error, size);
+}
+
 API void sep_split_close(srf_stream* stream) { srf_stream_close(stream); }
 
 API int sep_split_delay(srf_stream* stream) { return srf_stream_delay_samples(stream); }

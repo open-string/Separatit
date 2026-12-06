@@ -22,12 +22,15 @@
 #include "dsp.hpp"
 #include "ggml-backend.h"
 #include "net.hpp"
+#include "band/band_stream.h"
 
 using namespace srf;
 
 namespace {
 
 long long now_us() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+constexpr int kBandBlock = 4096;    // band path: samples read from the engine per block
 
 struct StepStats {
     std::vector<double> v;                      // rolling window of the last step times
@@ -56,6 +59,7 @@ struct srf_stream {
     std::unique_ptr<SubRoFormerNet> net;
     std::unique_ptr<StreamingAnalysis> an;
     std::unique_ptr<StreamingSynthesis> sy;
+    std::unique_ptr<srf::band::BandEngine> band;   // set instead of net/an/sy for the band model
 
     // input FIFO (audio -> worker), planar stereo
     std::mutex in_mu;
@@ -85,6 +89,9 @@ struct srf_stream {
 
     size_t in_cap = 0, out_cap = 0;
     int chunk = 0;                              // engine input block = kSamplesPerToken * S
+    std::vector<float> band_out;                // band path: one burst, [ch][t] contiguous
+    std::vector<float> band_ch[8];              // band path: per-channel accumulation
+    std::vector<float> band_blk;                // band path: read() scratch, 8 * kBandBlock
     std::vector<std::complex<float>> balanced_est; // worker scratch for the emitted spectra
 
     void publish_error(const std::string& msg) {
@@ -93,8 +100,54 @@ struct srf_stream {
         std::fprintf(stderr, "srf_stream: fatal: %s\n", msg.c_str());
     }
 
+    // Append `n_out' freshly computed planar samples (out[c * n_out + t]) to the delay line,
+    // dropping anything the reader has already played and never writing into the unread window.
+    void append_out(const std::vector<float>& out, long long n_out) {
+        std::lock_guard<std::mutex> g(out_mu);
+        long long n_app = n_out;
+        if (read_abs > produced_abs) {
+            const long long gone = read_abs - produced_abs;
+            if (gone >= n_out) { produced_abs = read_abs; return; }
+            produced_abs = read_abs;
+            n_app = n_out - gone;               // the NEW samples of this burst
+        }
+        const long long room = (long long)out_cap - (produced_abs - read_abs);
+        n_app = std::min(n_app, room);          // overflow guard: never write into the unread window
+        const long long beg = produced_abs % (long long)out_cap;
+        const long long span1 = std::min(n_app, (long long)out_cap - beg);
+        for (int c = 0; c < kStemCount * kChannels; ++c) {
+            const float* src = out.data() + (size_t)(c * n_out) + (size_t)(n_out - n_app);
+            std::memcpy(&out_ring[c][(size_t)beg], src, sizeof(float) * (size_t)span1);
+            if (n_app > span1)
+                std::memcpy(&out_ring[c][0], src + span1, sizeof(float) * (size_t)(n_app - span1));
+        }
+        produced_abs += n_app;
+        if (n_app < n_out) starved += n_out - n_app;
+    }
+
     // One engine step on `chunk' planar samples [2][chunk] (contiguous, channel-major).
     void engine_push(const float* x) {
+        if (band) {
+            band->push(x, x + chunk, chunk);
+            // accumulate per channel, then lay out one contiguous [ch][t] burst
+            for (int c = 0; c < kStemCount * kChannels; ++c) band_ch[c].clear();
+            for (;;) {
+                const int got = (int)band->read(band_blk.data(), kBandBlock);
+                if (got <= 0) break;
+                for (int c = 0; c < kStemCount * kChannels; ++c)
+                    band_ch[c].insert(band_ch[c].end(), band_blk.data() + (size_t)c * got,
+                                      band_blk.data() + (size_t)(c + 1) * got);
+            }
+            const long long n_out = (long long)band_ch[0].size();
+            if (n_out > 0) {
+                band_out.clear();
+                for (int c = 0; c < kStemCount * kChannels; ++c)
+                    band_out.insert(band_out.end(), band_ch[c].begin(), band_ch[c].end());
+                append_out(band_out, n_out);
+            }
+            steps = band->steps();
+            return;
+        }
         const long long t0 = now_us();
         std::vector<float> feats = an->push(x, chunk);
         const int k = int(feats.size() / (size_t(4) * kFeatureChannels * kBands));
@@ -108,27 +161,7 @@ struct srf_stream {
         step_ms.add((now_us() - t0) / 1e3);
         ++steps;
         const long long n_out = (long long)out.size() / (kStemCount * kChannels);
-        if (n_out <= 0) return;
-
-        std::lock_guard<std::mutex> g(out_mu);
-        // samples the reader already played (read_abs > 0 = past the delay-line priming) are
-        // gone; drop them and re-anchor.  During priming read_abs <= 0 and nothing is dropped.
-        long long n_app = n_out;
-        if (read_abs > produced_abs) {
-            const long long gone = read_abs - produced_abs;
-            if (gone >= n_out) { produced_abs = read_abs; return; }
-            produced_abs = read_abs;
-            n_app = n_out - gone;               // the NEW samples of this burst
-        }
-        const long long room = (long long)out_cap - (produced_abs - read_abs);
-        n_app = std::min(n_app, room);          // overflow guard: never write into the unread window
-        for (int c = 0; c < kStemCount * kChannels; ++c) {
-            const float* src = out.data() + (size_t)(c * n_out) + (size_t)(n_out - n_app);
-            for (long long t = 0; t < n_app; ++t)
-                out_ring[c][(size_t)((produced_abs + t) % out_cap)] = src[t];
-        }
-        produced_abs += n_app;
-        if (n_app < n_out) starved += n_out - n_app;
+        if (n_out > 0) append_out(out, n_out);
     }
 
     void worker_loop() {
@@ -212,6 +245,40 @@ static srf_stream* open_stream(const char* gguf_path, const StreamConfig& cfg,
     return e.release();
 }
 
+// The band-split model: same host contract as open_stream, but the engine is the 44.1 kHz
+// BandSCNetCausal behind resamplers, with its own latency + the same scheduling margin.
+static srf_stream* open_band_stream(const char* gguf_path, int delay_ms, char* err, size_t err_len) {
+    auto fail = [&](const std::string& m) -> srf_stream* {
+        if (err && err_len) std::snprintf(err, err_len, "%s", m.c_str());
+        return nullptr;
+    };
+    if (!gguf_path || !*gguf_path) return fail("gguf_path is empty");
+
+    std::unique_ptr<srf_stream> e(new (std::nothrow) srf_stream());
+    if (!e) return fail("out of memory");
+    e->chunk = 1024;
+    try {
+        std::string berr;
+        e->band = srf::band::BandEngine::open(gguf_path, berr);
+        if (!e->band) return fail(berr.empty() ? "band engine init failed" : berr);
+    } catch (const std::exception& ex) {
+        return fail(std::string("engine init: ") + ex.what());
+    }
+    if (delay_ms <= 0) {
+        const double latency_ms = double(e->band->latency_host_samples()) * 1000.0 / kSampleRate;
+        delay_ms = (int)(latency_ms + 150.0 + 0.999);   // same 150 ms scheduling margin as the S' path
+    }
+    e->delay = (int)((long long)delay_ms * kSampleRate / 1000);
+    e->in_cap = (size_t)e->chunk * 6 + 16384;
+    e->out_cap = (size_t)e->delay + 19200;
+    for (int c = 0; c < 2; ++c) e->in_ring[c].assign(e->in_cap, 0.0f);
+    for (int c = 0; c < kStemCount * kChannels; ++c) e->out_ring[c].assign(e->out_cap, 0.0f);
+    e->band_blk.assign((size_t)kStemCount * kChannels * kBandBlock, 0.f);
+    e->read_abs = -(long long)e->delay;
+    e->worker = std::thread(&srf_stream::worker_loop, e.get());
+    return e.release();
+}
+
 extern "C" {
 
 int srf_stream_sample_rate(void) { return kSampleRate; }
@@ -251,6 +318,13 @@ srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char
 
 srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, size_t err_len) {
     return srf_stream_open_sprime_tier(gguf_path, SRF_TIER_LOW_LATENCY, nullptr, err, err_len);
+}
+
+// The band-split model (2.4 M params): the smallest and lightest engine, 163 ms of model
+// latency (plus the scheduling margin in the delay line).  gguf: band_soup_v4_f32.gguf.
+// delay_ms: host-facing latency of the delay line; 0 = auto.
+srf_stream* srf_stream_open_band(const char* gguf_path, int delay_ms, char* err, size_t err_len) {
+    return open_band_stream(gguf_path, delay_ms, err, err_len);
 }
 
 int srf_stream_discrete_gpu(char* name, size_t name_len) {
@@ -313,11 +387,19 @@ int srf_stream_process(srf_stream* e, const float* L, const float* R, int n, flo
         const long long have = std::min<long long>(end, std::max<long long>(0, e->produced_abs));
         const long long take = std::max<long long>(0, have - idx);
         const long long zeros = end - idx - take;   // slots past what the engine has produced
-        for (int c = 0; c < kStemCount * kChannels; ++c) {
-            float* dst = out8 + (size_t)c * n + (size_t)(idx - start);
-            for (long long t = 0; t < take; ++t) dst[t] = e->out_ring[c][(size_t)((idx + t) % e->out_cap)];
-            if (zeros > 0) std::memset(dst + take, 0, sizeof(float) * (size_t)zeros);
+        if (take > 0) {
+            const long long beg = idx % (long long)e->out_cap;
+            const long long span1 = std::min(take, (long long)e->out_cap - beg);
+            for (int c = 0; c < kStemCount * kChannels; ++c) {
+                float* dst = out8 + (size_t)c * n + (size_t)(idx - start);
+                std::memcpy(dst, &e->out_ring[c][(size_t)beg], sizeof(float) * (size_t)span1);
+                if (take > span1)
+                    std::memcpy(dst + span1, &e->out_ring[c][0], sizeof(float) * (size_t)(take - span1));
+            }
         }
+        if (zeros > 0)
+            for (int c = 0; c < kStemCount * kChannels; ++c)
+                std::memset(out8 + (size_t)c * n + (size_t)(idx + take - start), 0, sizeof(float) * (size_t)zeros);
         e->read_abs = end;
         e->out_samples += n;
         e->starved += std::max<long long>(0, zeros);
@@ -332,7 +414,12 @@ int srf_stream_reset(srf_stream* e) {
     {
         std::lock_guard<std::mutex> g(e->eng_mu);
         try {
-            e->net->reset(); e->an->reset(); e->sy->reset();
+            if (e->band) {
+                std::string berr;
+                if (!e->band->reset(berr)) { e->publish_error(berr); return -1; }
+            } else {
+                e->net->reset(); e->an->reset(); e->sy->reset();
+            }
         } catch (const std::exception& ex) { e->publish_error(ex.what()); return -1; }
     }
     e->in_samples = e->out_samples = e->starved = e->steps = 0;
@@ -343,7 +430,15 @@ long long srf_stream_in_samples(const srf_stream* e) { return e ? e->in_samples.
 long long srf_stream_out_samples(const srf_stream* e) { return e ? e->out_samples.load() : -1; }
 long long srf_stream_starved(const srf_stream* e) { return e ? e->starved.load() : -1; }
 long long srf_stream_steps(const srf_stream* e) { return e ? e->steps.load() : -1; }
-double srf_stream_step_ms_p95(const srf_stream* e) { return e ? e->step_ms.p95.load() : -1.0; }
-double srf_stream_step_ms_total(const srf_stream* e) { return e ? e->step_ms.total.load() : -1.0; }
+double srf_stream_step_ms_p95(const srf_stream* e) {
+    if (!e) return -1.0;
+    std::lock_guard<std::mutex> g(const_cast<srf_stream*>(e)->eng_mu);
+    return e->band ? e->band->step_ms_p95() : e->step_ms.p95.load();
+}
+double srf_stream_step_ms_total(const srf_stream* e) {
+    if (!e) return -1.0;
+    std::lock_guard<std::mutex> g(const_cast<srf_stream*>(e)->eng_mu);
+    return e->band ? e->band->step_ms_total() : e->step_ms.total.load();
+}
 
 }  // extern "C"

@@ -4,6 +4,9 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+- A fourth separation performance option, **Lightweight** (macOS Settings): the 2.4 M-parameter band-split model, one-fifth the size of S'. It runs on the CPU at about 163 ms of model latency (314 ms reported, including scheduling headroom) and suits any Mac. Separation quality sits below the S' tiers. Windows can select it by setting `SEP_BAND=1` before launch.
+
 ## [0.2.0] - 2026-12-03
 
 ### Changed

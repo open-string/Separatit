@@ -114,7 +114,10 @@ internal static class Program
         long pacedStarved;
         // The app requires a discrete GPU; hosted runners have none, so the engine is checked on the CPU there.
         string backend = NativeAudio.DiscreteGpu() is null ? "cpu" : "gpu";
-        IntPtr engine = NativeAudio.OpenSeparator(path, backend);
+        // The band-split model runs on the CPU through its own entry point.
+        bool band = Path.GetFileName(path).StartsWith("band_", StringComparison.Ordinal);
+        IntPtr Open() => band ? NativeAudio.OpenBandSeparator(path) : NativeAudio.OpenSeparator(path, backend);
+        IntPtr engine = Open();
         try
         {
             latencyFrames = NativeAudio.sep_split_delay(engine);
@@ -136,7 +139,7 @@ internal static class Program
         }
         finally { NativeAudio.sep_split_close(engine); }
 
-        engine = NativeAudio.OpenSeparator(path, backend);
+        engine = Open();
         try
         {
             var clock = Stopwatch.StartNew();
