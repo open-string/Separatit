@@ -5,7 +5,7 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ## [Unreleased]
 
 ### Added
-- A fourth separation performance option, **Lightweight** (macOS Settings): the 2.4 M-parameter band-split model, one-fifth the size of S'. It runs on the CPU at about 163 ms of model latency (314 ms reported, including scheduling headroom) and suits any Mac. Separation quality sits below the S' tiers. Windows can select it by setting `SEP_BAND=1` before launch.
+- A fourth separation performance option, **Lightweight** (macOS Settings): on macOS it runs the plain-SCNet Sechet engine vendored from scnet_port (`scnet_plain_t80_f32.gguf`, 10.6 M parameters) — the lightest tier of all at about 0.17 RTF, with 1157 ms of reported latency (906 ms algorithmic + scheduling headroom) and +7.29 official SDR over the five MUSDB18 test songs used in development. The model-domain output is bit-identical to the scnet_port `--pipeline` reference; the full 48 kHz path correlates at ≥ 0.9999984 against it with no dropouts. Windows keeps the 2.4 M-parameter band-split model (314 ms reported).
 
 ## [0.2.0] - 2026-12-03
 
