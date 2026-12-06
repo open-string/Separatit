@@ -15,7 +15,12 @@
 "midiFailed" = "MIDI 音源を起動できませんでした。";
 "virtualFailed" = "仮想出力を作成できませんでした。";
 "systemAudioOnly" = "仮想オーディオドライバ経由でシステムのデフォルト出力を分離します。";
-"installSystemAudio" = "インストーラでオーディオドライバを入れてから、もう一度分離を開始してください。";
+"systemAudioDriver.title" = "仮想オーディオドライバをインストールしますか？";
+"systemAudioDriver.message" = "この Mac でシステムオーディオを分離するには、付属のドライバが必要です。インストールには管理者の承認が必要です。";
+"systemAudioDriver.install" = "インストーラを開く…";
+"systemAudioDriver.later" = "あとで";
+"systemAudioDriver.failed" = "付属の仮想オーディオドライバのインストーラを開けませんでした。";
+"systemAudioDriver.installing" = "インストーラでオーディオドライバを入れてから、もう一度分離を開始してください。";
 "systemAudioUnavailable" = "システムオーディオを接続できませんでした。ドライバと出力デバイスを確認してください。";
 "systemOutputChanged" = "システムの出力が変わりました。新しい出力を使うには、分離を再開してください。";
 "builtInPiano" = "内蔵ピアノ";

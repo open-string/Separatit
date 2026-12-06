@@ -15,7 +15,12 @@
 "midiFailed" = "No se pudo abrir el instrumento MIDI.";
 "virtualFailed" = "No se pudo crear la salida virtual.";
 "systemAudioOnly" = "Separa la salida predeterminada mediante un controlador de audio virtual.";
-"installSystemAudio" = "Instala el controlador de audio y vuelve a iniciar la separación.";
+"systemAudioDriver.title" = "¿Instalar el controlador de audio virtual?";
+"systemAudioDriver.message" = "Separatit necesita el controlador incluido para separar el audio del sistema en este Mac. macOS solicitará la autorización de un administrador.";
+"systemAudioDriver.install" = "Abrir el instalador…";
+"systemAudioDriver.later" = "Más tarde";
+"systemAudioDriver.failed" = "No se pudo abrir el instalador del controlador de audio virtual incluido.";
+"systemAudioDriver.installing" = "Instala el controlador de audio y vuelve a iniciar la separación.";
 "systemAudioUnavailable" = "No se pudo conectar el audio del sistema. Comprueba el controlador y la salida de audio.";
 "systemOutputChanged" = "Cambió la salida del sistema. Vuelve a iniciar la separación para usar la nueva salida.";
 "builtInPiano" = "Piano integrado";

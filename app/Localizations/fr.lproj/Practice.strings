@@ -15,7 +15,12 @@
 "midiFailed" = "Impossible d’ouvrir l’instrument MIDI.";
 "virtualFailed" = "Impossible de créer la sortie virtuelle.";
 "systemAudioOnly" = "Sépare la sortie par défaut via un pilote audio virtuel.";
-"installSystemAudio" = "Installez le pilote audio, puis relancez la séparation.";
+"systemAudioDriver.title" = "Installer le pilote audio virtuel ?";
+"systemAudioDriver.message" = "Separatit a besoin du pilote fourni pour séparer l’audio système sur ce Mac. macOS demandera l’autorisation d’un administrateur.";
+"systemAudioDriver.install" = "Ouvrir le programme d’installation…";
+"systemAudioDriver.later" = "Plus tard";
+"systemAudioDriver.failed" = "Impossible d’ouvrir le programme d’installation du pilote audio virtuel fourni.";
+"systemAudioDriver.installing" = "Installez le pilote audio, puis relancez la séparation.";
 "systemAudioUnavailable" = "Impossible de connecter l’audio système. Vérifiez le pilote et le périphérique de sortie.";
 "systemOutputChanged" = "La sortie système a changé. Relancez la séparation pour utiliser la nouvelle sortie.";
 "builtInPiano" = "Piano intégré";

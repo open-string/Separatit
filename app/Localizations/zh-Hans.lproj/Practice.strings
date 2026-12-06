@@ -15,7 +15,12 @@
 "midiFailed" = "无法启动 MIDI 音源。";
 "virtualFailed" = "无法创建虚拟输出。";
 "systemAudioOnly" = "通过虚拟声卡分离系统默认输出。";
-"installSystemAudio" = "请在安装器中装好虚拟声卡，再打开分离开关。";
+"systemAudioDriver.title" = "安装虚拟声卡？";
+"systemAudioDriver.message" = "Separatit 需要随附的虚拟声卡来分离这台 Mac 的系统音频。安装时需要管理员授权。";
+"systemAudioDriver.install" = "打开安装器…";
+"systemAudioDriver.later" = "稍后";
+"systemAudioDriver.failed" = "无法打开随附的虚拟声卡安装包。";
+"systemAudioDriver.installing" = "请在安装器中装好虚拟声卡，再打开分离开关。";
 "systemAudioUnavailable" = "无法接入系统音频。请检查虚拟声卡和输出设备。";
 "systemOutputChanged" = "系统输出已切换。重新打开分离开关即可使用新输出。";
 "builtInPiano" = "内置钢琴";

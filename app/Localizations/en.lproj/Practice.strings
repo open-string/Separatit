@@ -15,7 +15,12 @@
 "midiFailed" = "Couldn’t open the MIDI instrument.";
 "virtualFailed" = "Couldn’t create the virtual output.";
 "systemAudioOnly" = "Separates the system’s default output through a virtual audio driver.";
-"installSystemAudio" = "Install the audio driver in Installer, then start separation again.";
+"systemAudioDriver.title" = "Install the virtual audio driver?";
+"systemAudioDriver.message" = "Separatit needs the included driver to separate system audio on this Mac. macOS will ask for administrator approval.";
+"systemAudioDriver.install" = "Open Installer…";
+"systemAudioDriver.later" = "Later";
+"systemAudioDriver.failed" = "Couldn’t open the bundled virtual audio driver installer.";
+"systemAudioDriver.installing" = "Install the audio driver in Installer, then start separation again.";
 "systemAudioUnavailable" = "Couldn’t route system audio. Check the audio driver and output device.";
 "systemOutputChanged" = "System output changed. Start separation again to use the new output.";
 "builtInPiano" = "Built-in Piano";

@@ -47,7 +47,7 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
   </picture>
 </p>
 
-**macOS 14.1–14.3.** La primera vez que actives la separación, instala el controlador de audio virtual incluido y vuelve a activar el interruptor. Este modo separa el audio reproducido por la salida predeterminada del sistema. Para elegir una app concreta se requiere macOS 14.4 o posterior.
+En **macOS 14.1–14.3**, Separatit ofrece instalar el controlador de audio virtual al abrir la app por primera vez si hace falta. Si eliges **Más tarde**, al activar la separación se abrirá el instalador. Tras la instalación, activa el interruptor para separar el audio reproducido por la salida predeterminada del sistema. Para elegir una app concreta se requiere macOS 14.4 o posterior.
 
 1. Abre Separatit. En macOS 14.4 o posterior, permite la grabación del audio del sistema cuando macOS lo pida. La fuente predeterminada es **Audio del sistema**, y puedes elegir una app en ejecución en el menú de fuentes.
 2. Activa el interruptor **Separatit** de la parte superior derecha de la ventana y reproduce algo.

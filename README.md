@@ -47,7 +47,7 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
   </picture>
 </p>
 
-**macOS 14.1–14.3.** On first start, install the bundled virtual audio driver, then turn on the Separatit switch again. This mode separates apps using the system’s default output. Choosing a single app requires macOS 14.4 or later.
+On **macOS 14.1–14.3**, Separatit offers to install its virtual audio driver when you first open the app if the driver is needed. If you choose **Later**, turning on separation opens the installer. After installation, turn on the switch to separate apps using the system’s default output. Choosing a single app requires macOS 14.4 or later.
 
 1. Open Separatit. On macOS 14.4 or later, allow system audio recording when macOS asks. The source defaults to **System Audio**, and you can choose a running app from the source menu.
 2. Turn on the **Separatit** switch at the top right of the window and play some audio.

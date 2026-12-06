@@ -3,6 +3,8 @@ import SwiftUI
 struct MixerView: View {
     @ObservedObject var model: MixerModel
     @AppStorage(AppLanguage.key) private var language = AppLanguage.english
+    @AppStorage("answeredSystemAudioDriverPrompt") private var answeredSystemAudioDriverPrompt = false
+    @State private var showsSystemAudioDriverPrompt = false
     @State private var showsInstrumentPicker = false
     @State private var instrumentQuery = ""
     @FocusState private var focusesInstrumentSearch: Bool
@@ -10,10 +12,29 @@ struct MixerView: View {
     private var strings: Strings { language.strings }
 
     var body: some View {
-        if #available(macOS 15.0, *) {
-            mixerContent.containerBackground(Color(Palette.ground), for: .window)
-        } else {
-            mixerContent.background(Color(Palette.ground).ignoresSafeArea())
+        Group {
+            if #available(macOS 15.0, *) {
+                mixerContent.containerBackground(Color(Palette.ground), for: .window)
+            } else {
+                mixerContent.background(Color(Palette.ground).ignoresSafeArea())
+            }
+        }
+        .onAppear {
+            if !answeredSystemAudioDriverPrompt && model.needsSystemAudioDriver {
+                showsSystemAudioDriverPrompt = true
+            }
+        }
+        .alert(language.practiceText("systemAudioDriver.title"), isPresented: $showsSystemAudioDriverPrompt) {
+            Button(language.practiceText("systemAudioDriver.install")) {
+                answeredSystemAudioDriverPrompt = true
+                model.installSystemAudioDriver()
+            }
+            .keyboardShortcut(.defaultAction)
+            Button(language.practiceText("systemAudioDriver.later"), role: .cancel) {
+                answeredSystemAudioDriverPrompt = true
+            }
+        } message: {
+            Text(language.practiceText("systemAudioDriver.message"))
         }
     }
 
@@ -116,6 +137,10 @@ struct MixerView: View {
                 Text(strings.source).accessibilityHidden(true)
             } else {
                 Text(language.practiceText("systemAudioOnly"))
+            }
+            if model.systemAudioInstallStatus != .idle {
+                Text(language.practiceText("systemAudioDriver." + model.systemAudioInstallStatus.rawValue))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if case .failed(let error) = model.phase {
                 Text(strings.message(error))

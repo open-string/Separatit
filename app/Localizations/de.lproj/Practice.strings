@@ -15,7 +15,12 @@
 "midiFailed" = "Das MIDI-Instrument konnte nicht geöffnet werden.";
 "virtualFailed" = "Der virtuelle Ausgang konnte nicht erstellt werden.";
 "systemAudioOnly" = "Trennt die Standardausgabe über einen virtuellen Audiotreiber.";
-"installSystemAudio" = "Installiere den Audiotreiber und starte anschließend die Trennung erneut.";
+"systemAudioDriver.title" = "Virtuellen Audiotreiber installieren?";
+"systemAudioDriver.message" = "Separatit benötigt den mitgelieferten Treiber, um Systemaudio auf diesem Mac zu trennen. macOS fragt nach der Zustimmung eines Administrators.";
+"systemAudioDriver.install" = "Installationsprogramm öffnen …";
+"systemAudioDriver.later" = "Später";
+"systemAudioDriver.failed" = "Das Installationsprogramm für den mitgelieferten virtuellen Audiotreiber konnte nicht geöffnet werden.";
+"systemAudioDriver.installing" = "Installiere den Audiotreiber und starte anschließend die Trennung erneut.";
 "systemAudioUnavailable" = "Systemaudio konnte nicht verbunden werden. Prüfe den Audiotreiber und das Ausgabegerät.";
 "systemOutputChanged" = "Die Systemausgabe wurde geändert. Starte die Trennung erneut, um die neue Ausgabe zu verwenden.";
 "builtInPiano" = "Integriertes Klavier";

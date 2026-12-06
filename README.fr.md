@@ -47,7 +47,7 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
   </picture>
 </p>
 
-**macOS 14.1–14.3.** À la première activation de la séparation, installez le pilote audio virtuel fourni, puis activez à nouveau l’interrupteur. Ce mode sépare l’audio lu sur la sortie par défaut du système. Sélectionner une seule app nécessite macOS 14.4 ou une version ultérieure.
+Sur **macOS 14.1–14.3**, Separatit propose d’installer son pilote audio virtuel à la première ouverture de l’app s’il est nécessaire. Si vous choisissez **Plus tard**, activez la séparation pour ouvrir le programme d’installation. Après l’installation, activez l’interrupteur pour séparer l’audio lu sur la sortie par défaut du système. Sélectionner une seule app nécessite macOS 14.4 ou une version ultérieure.
 
 1. Ouvrez Separatit. Sur macOS 14.4 ou une version ultérieure, autorisez l’enregistrement de l’audio système lorsque macOS le demande. La source par défaut est **Audio du système**, et le menu des sources permet de choisir une app en cours d’exécution.
 2. Activez l’interrupteur **Separatit** en haut à droite de la fenêtre et lancez la lecture.

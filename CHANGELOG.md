@@ -4,6 +4,9 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+### Changed
+- On macOS 14.1–14.3, offer the included virtual audio driver on first launch when needed.
+
 ### Fixed
 - Build Separatit for macOS Sonoma 14.1 and later on Apple Silicon. macOS 14.1–14.3 uses the included virtual audio driver to separate the default system output.
 

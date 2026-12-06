@@ -15,7 +15,12 @@
 "midiFailed" = "無法啟動 MIDI 音源。";
 "virtualFailed" = "無法建立虛擬輸出。";
 "systemAudioOnly" = "透過虛擬音效裝置分離系統預設輸出。";
-"installSystemAudio" = "請在安裝程式中裝好虛擬音效裝置，再開啟分離。";
+"systemAudioDriver.title" = "安裝虛擬音效驅動程式？";
+"systemAudioDriver.message" = "Separatit 需要隨附的驅動程式來分離這部 Mac 的系統音訊。安裝時需要管理者授權。";
+"systemAudioDriver.install" = "開啟安裝程式…";
+"systemAudioDriver.later" = "稍後";
+"systemAudioDriver.failed" = "無法開啟隨附的虛擬音效驅動程式安裝套件。";
+"systemAudioDriver.installing" = "請在安裝程式中裝好虛擬音效裝置，再開啟分離。";
 "systemAudioUnavailable" = "無法接入系統音訊。請檢查虛擬音效裝置和輸出裝置。";
 "systemOutputChanged" = "系統輸出已切換。重新開啟分離即可使用新輸出。";
 "builtInPiano" = "內建鋼琴";

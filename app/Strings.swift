@@ -167,7 +167,6 @@ struct Strings {
         case .modelFailed: modelFailed
         case .midiInput: AppLanguage.saved.practiceText("midiFailed")
         case .virtualOutput: AppLanguage.saved.practiceText("virtualFailed")
-        case .installSystemAudio: AppLanguage.saved.practiceText("installSystemAudio")
         case .systemAudioUnavailable: AppLanguage.saved.practiceText("systemAudioUnavailable")
         case .systemOutputChanged: AppLanguage.saved.practiceText("systemOutputChanged")
         case .coreAudio(let step, let permission):

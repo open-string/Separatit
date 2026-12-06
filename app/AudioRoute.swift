@@ -19,7 +19,6 @@ enum RouteError: Error {
     case missingModel
     case midiInput
     case virtualOutput
-    case installSystemAudio
     case systemAudioUnavailable
     case systemOutputChanged
     case modelFailed

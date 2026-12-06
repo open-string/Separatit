@@ -47,7 +47,7 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Seperat
   </picture>
 </p>
 
-**macOS 14.1–14.3.** Installiere bei der ersten Aktivierung den mitgelieferten virtuellen Audiotreiber und schalte die Trennung erneut ein. Dieser Modus trennt Audio, das über die Standardausgabe des Systems abgespielt wird. Die Wahl einer einzelnen App erfordert macOS 14.4 oder neuer.
+Unter **macOS 14.1–14.3** bietet Separatit beim ersten Öffnen an, den virtuellen Audiotreiber zu installieren, sofern er benötigt wird. Wenn du **Später** wählst, öffnet sich das Installationsprogramm beim Aktivieren der Trennung. Schalte nach der Installation die Trennung ein, um Audio der Standardausgabe zu trennen. Die Wahl einer einzelnen App erfordert macOS 14.4 oder neuer.
 
 1. Öffne Separatit. Erlaube unter macOS 14.4 oder neuer die Aufnahme von Systemaudio, wenn macOS danach fragt. Als Quelle ist **Systemaudio** voreingestellt. Im Quellenmenü kannst du eine laufende App auswählen.
 2. Schalte oben rechts im Fenster den Schalter **Separatit** ein und spiel etwas ab.

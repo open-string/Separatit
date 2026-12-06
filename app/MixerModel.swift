@@ -187,6 +187,7 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var instrumentIssue: InstrumentIssue?
     @Published private(set) var instrumentReady = false
     @Published private(set) var virtualStatus: VirtualStatus = .idle
+    @Published private(set) var systemAudioInstallStatus: SystemAudioInstallStatus = .idle
     @Published private(set) var levels = Array(repeating: StemLevel(), count: Stem.allCases.count)
     @Published private(set) var jamLevel = StemLevel()
     @Published private(set) var enabled = false
@@ -218,7 +219,12 @@ private final class RouteWorker: @unchecked Sendable {
         case idle, installing, creating, failed
     }
 
+    enum SystemAudioInstallStatus: String {
+        case idle, installing, failed
+    }
+
     var canReset: Bool { jamLevel != StemLevel() || levels.contains { $0 != StemLevel() } }
+    var needsSystemAudioDriver: Bool { !CaptureSource.supportsProcessTaps && VirtualAudioDevice.driverID == nil }
     var outputs: [AudioEndpoint] { endpoints.filter { $0.outputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
     var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
     var monitoringInstrument: Bool { activeRequest?.practice != nil }
@@ -308,6 +314,11 @@ private final class RouteWorker: @unchecked Sendable {
         musicalTyping.close()
     }
 
+    func installSystemAudioDriver() {
+        guard !shuttingDown, needsSystemAudioDriver else { return }
+        systemAudioInstallStatus = VirtualAudioDevice.openInstaller() ? .installing : .failed
+    }
+
     func addVirtualOutput() {
         guard virtualStatus != .creating else { return }
         if VirtualAudioDevice.driverID == nil {
@@ -366,6 +377,7 @@ private final class RouteWorker: @unchecked Sendable {
         if output != currentOutput { output = currentOutput }
         if midiSources != detectedMIDI { midiSources = detectedMIDI }
         if virtualStatus == .installing && VirtualAudioDevice.driverID != nil { addVirtualOutput() }
+        if systemAudioInstallStatus != .idle && !needsSystemAudioDriver { systemAudioInstallStatus = .idle }
 
         if CaptureSource.supportsProcessTaps {
             let availableApps = AudioApplication.available(processes: audioProcesses)
@@ -447,8 +459,8 @@ private final class RouteWorker: @unchecked Sendable {
 
     private func start() {
         guard !shuttingDown else { return }
-        if !CaptureSource.supportsProcessTaps, VirtualAudioDevice.driverID == nil {
-            phase = .failed(VirtualAudioDevice.openInstaller() ? .installSystemAudio : .systemAudioUnavailable)
+        if needsSystemAudioDriver {
+            installSystemAudioDriver()
             return
         }
         failedRequest = nil
