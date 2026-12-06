@@ -124,7 +124,6 @@ struct MixerView: View {
                     .foregroundStyle(Color(Palette.ink))
                 }
             }
-            RecordingNotice(model: model, language: language)
         }
         .font(.system(size: 12))
         .foregroundStyle(Color(Palette.secondary))
@@ -157,8 +156,6 @@ struct MixerView: View {
         HStack(spacing: 0) {
             outputMenu
             Spacer(minLength: 16)
-            RecordingButtons(model: model, language: language)
-                .padding(.trailing, 6)
             Toggle(language.practiceText("practice"), isOn: Binding(
                 get: { model.practiceEnabled }, set: model.setPractice
             ))
@@ -444,68 +441,6 @@ struct MixerView: View {
     private func channelSymbol(_ index: Int) -> String { index < 50 ? "\(index + 1).circle" : "number.circle" }
 }
 
-/// Record, then Stop, then Save, with Discard beside Save while a recording waits to be saved.
-/// The window and the menu bar panel share them.
-struct RecordingButtons: View {
-    @ObservedObject var model: MixerModel
-    let language: AppLanguage
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if model.recordingState == .unsaved { discardButton }
-            recordButton
-        }
-    }
-
-    private var recordButton: some View {
-        let recording = model.recordingState == .recording
-        let title = language.practiceText(model.recordingActionKey)
-        return Button(action: model.toggleRecording) {
-            Image(systemName: symbol)
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .buttonStyle(RoundButtonStyle(
-            foreground: Color(model.recordingState == .unsaved ? Palette.ink : Palette.record),
-            background: recording ? Color(Palette.record).opacity(0.18) : Color(Palette.ink).opacity(0.07),
-            size: 28
-        ))
-        .disabled(!model.canToggleRecording)
-        .opacity(model.canToggleRecording ? 1 : 0.4)
-        .help("\(title) (⇧⌘R)")
-        .accessibilityLabel(title)
-    }
-
-    private var discardButton: some View {
-        Button(action: model.discardRecording) { Image(systemName: "trash") }
-            .buttonStyle(RoundButtonStyle(foreground: Color(Palette.ink), background: Color(Palette.ink).opacity(0.07), size: 28))
-            .help(language.practiceText("discardRecording"))
-            .accessibilityLabel(language.practiceText("discardRecording"))
-    }
-
-    private var symbol: String {
-        switch model.recordingState {
-        case .idle, .starting: "circle.fill"
-        case .recording, .stopping: "stop.fill"
-        case .unsaved, .saving: "square.and.arrow.down"
-        }
-    }
-}
-
-/// Why a recording failed, or that one waits to be saved.
-struct RecordingNotice: View {
-    @ObservedObject var model: MixerModel
-    let language: AppLanguage
-
-    var body: some View {
-        if let issue = model.recordingIssue {
-            Label(language.practiceText(issue.rawValue), systemImage: "exclamationmark.triangle")
-                .fixedSize(horizontal: false, vertical: true)
-        } else if model.recordingState == .unsaved {
-            Text(language.practiceText("unsavedRecording"))
-        }
-    }
-}
-
 /// A track's name, volume slider over its level meter, volume and mute button. The window and the menu bar panel share it.
 struct TrackRow: View {
     let name: String
@@ -537,7 +472,7 @@ struct TrackRow: View {
             Text("\(level.volume)%")
                 .font(.system(size: 12).monospacedDigit())
                 .foregroundStyle(Color(Palette.secondary))
-                // Lines up the percent signs, and keeps 100% centered under the record button.
+                // Lines up the percent signs across tracks.
                 .frame(width: 34, alignment: .trailing)
                 .frame(width: Column.volume)
                 .accessibilityHidden(true)
@@ -723,23 +658,6 @@ struct IconButtonStyle: ButtonStyle {
                 .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.6 : 1)
                 .onHover { hovering = $0 }
         }
-    }
-}
-
-/// The large record and play buttons.
-struct RoundButtonStyle: ButtonStyle {
-    let foreground: Color
-    let background: Color
-    var size: CGFloat = 40
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: (size * 0.35).rounded()))
-            .foregroundStyle(foreground)
-            .frame(width: size, height: size)
-            .background(background, in: .circle)
-            .contentShape([.interaction, .focusEffect], .circle)
-            .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 

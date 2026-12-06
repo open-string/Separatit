@@ -31,7 +31,6 @@ enum Palette {
     static let meter = NSColor(light: NSColor(hex: 0xECECEC), dark: NSColor(white: 1, alpha: 0.09))
     /// The bright green of the app icon's stem and of pressed piano keys. Text on it is black.
     static let accent = NSColor(hex: 0x12CF52)
-    static let record = NSColor(light: NSColor(hex: 0xD92D20), dark: NSColor(hex: 0xFF5A4F))
     /// Marks a button that is on. It sits on ink, so it is darker in dark mode.
     static let active = NSColor(light: .systemGreen, dark: NSColor(hex: 0x087740))
 }

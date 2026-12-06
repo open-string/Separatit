@@ -7,6 +7,9 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ### Fixed
 - Build Separatit for macOS Sonoma 14.4 and later on Apple Silicon.
 
+### Removed
+- Audio recording and WAV export on macOS and Windows.
+
 ## [0.2.0] - 2026-12-03
 
 ### Changed

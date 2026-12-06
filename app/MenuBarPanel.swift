@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// What the menu bar icon opens: recording, a switch for separation and the tracks, drawn as the window draws them,
-/// on a grey translucent panel whatever the app's appearance.
+/// The separation switch and tracks on a translucent menu bar panel.
 struct MenuBarPanel: View {
     @ObservedObject var model: MixerModel
     let openWindow: () -> Void
@@ -49,12 +48,8 @@ struct MenuBarPanel: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Color(Palette.secondary))
                 .accessibilityElement(children: .combine)
-                RecordingNotice(model: model, language: language)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color(Palette.secondary))
             }
             Spacer(minLength: 12)
-            RecordingButtons(model: model, language: language)
             SeparationSwitch(model: model, strings: strings)
                 // Its right edge lines up with the mute buttons' circles.
                 .padding(.trailing, 6)

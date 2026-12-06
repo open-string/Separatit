@@ -1,7 +1,6 @@
 import CoreAudio
 import CoreMIDI
 import Foundation
-import os
 
 /// What went wrong, without wording. `Strings` describes it in the language on screen.
 enum RouteError: Error {
@@ -124,17 +123,14 @@ struct RouteRequest: Equatable {
     let source: CaptureSource
     let output: AudioEndpoint
     let practice: PracticeInput?
-    let separate: Bool
     let tier: SeparationTier
 
-    init(source: CaptureSource, output: AudioEndpoint, practice: PracticeInput?, separate: Bool = true,
-         tier: SeparationTier = .powerSaving) {
+    init(source: CaptureSource, output: AudioEndpoint, practice: PracticeInput?, tier: SeparationTier) {
         self.source = source
         self.output = output
         self.practice = practice
-        self.separate = separate
         // Without separation the tier changes nothing, so it must not restart the route.
-        self.tier = separate ? tier : .powerSaving
+        self.tier = source == .monitorOnly ? .powerSaving : tier
     }
 }
 
@@ -153,10 +149,6 @@ final class AudioRoute {
     private let controls: MixControls
     private let meters: MixMeters
     private var jamGain: JamGain
-    private var outputRate: Double = 0
-    private let recordingArmed = AtomicFlag()
-    private let recordingError = AtomicFlag()
-    private let recording = OSAllocatedUnfairLock<OutputRecording?>(initialState: nil)
 
     init(request: RouteRequest, controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes = MIDINotes()) throws {
         self.controls = controls
@@ -214,7 +206,7 @@ final class AudioRoute {
             if let description {
                 description.name = "Separatit"
                 description.isPrivate = true
-                description.muteBehavior = request.separate ? .mutedWhenTapped : .unmuted
+                description.muteBehavior = .mutedWhenTapped
                 try check(AudioHardwareCreateProcessTap(description, &tap), .createCapture, permission: true)
                 let uid = HAL.string(tap, kAudioTapPropertyUID) ?? description.uuid.uuidString
                 try check(HAL.setList([uid], on: aggregate, kAudioAggregateDevicePropertyTapList), .connectCapture, permission: true)
@@ -240,7 +232,6 @@ final class AudioRoute {
             try validateFormat(outputScope)
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
-            outputRate = rate
             jamGain = JamGain(level: controls.jamTarget, rate: rate)
             if let instrument = request.practice?.midiInstrument {
                 let endpoint: MIDIEndpointRef?
@@ -259,7 +250,7 @@ final class AudioRoute {
                     instrumentLoadFailed = true
                 }
             }
-            if request.separate, description != nil {
+            if description != nil {
                 renderer = try StemRender(rate: Int(rate.rounded()), tier: request.tier, controls: controls, meters: meters)
             }
 
@@ -282,34 +273,6 @@ final class AudioRoute {
     var callbackCount: UInt64 { callbacks.load() }
     var hasSignal: Bool { renderer?.hasSignal.load() ?? false }
     var hasFailed: Bool { renderer?.workerFailed == true }
-
-    var recordingFailed: Bool { recordingError.load() }
-
-    @discardableResult func startRecording() throws -> OutputRecording {
-        let take = try OutputRecording(rate: outputRate, stereo: rightChannel != nil)
-        guard attachRecording(take) else { throw OutputRecording.Failure.unavailable }
-        return take
-    }
-
-    func attachRecording(_ take: OutputRecording) -> Bool {
-        guard proc != nil, !recordingArmed.load(),
-              take.matches(rate: outputRate, stereo: rightChannel != nil), !take.failed else { return false }
-        recording.withLock { $0 = take }
-        recordingError.store(false)
-        recordingArmed.store(true)
-        return true
-    }
-
-    @discardableResult func detachRecording() -> OutputRecording? {
-        recordingArmed.store(false)
-        return recording.withLock { active in
-            let take = active
-            active = nil
-            return take
-        }
-    }
-
-    func stopRecording() -> RecordingTake? { detachRecording()?.finish() }
 
     func stop() {
         if let proc {
@@ -352,15 +315,10 @@ final class AudioRoute {
         let outputR = rightChannel.flatMap { AudioChannel.find($0, in: outputs) }
         if rightChannel != nil && outputR == nil { return }
 
-        var original: (AudioChannel, AudioChannel)?
-        if let tapChannel,
+        if let renderer, let tapChannel,
            let inputL = AudioChannel.find(tapChannel, in: inputs),
            let inputR = AudioChannel.find(tapChannel + 1, in: inputs) {
-            if let renderer {
-                renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
-            } else {
-                original = (inputL, inputR)
-            }
+            renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
         }
 
         // Practice audio is mixed at the device rate after the model's delay line.
@@ -378,14 +336,6 @@ final class AudioRoute {
             jamPeak = midiMonitor.mix(into: outputL, right: outputR, gain: &jamGain)
         }
         meters.recordJam(jamPeak)
-        if recordingArmed.load() {
-            _ = recording.withLockIfAvailableUnchecked { take in
-                // An unmuted tap is already playing through macOS. Add it only to the WAV.
-                take?.append(outputL, outputR, mutedStems: renderer == nil ? nil : controls.mutedStems,
-                             original: original, hasJam: instrumentChannel != nil || midiMonitor != nil)
-                if take?.failed == true { recordingError.store(true) }
-            }
-        }
     }
 
     private func check(_ status: OSStatus, _ step: RouteError.Step, permission: Bool = false) throws {

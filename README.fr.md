@@ -12,7 +12,7 @@
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit sépare un morceau en voix, basse, batterie et autres, en direct"></p>
 
-Separatit écoute ce qui est en cours de lecture (tout le système, ou une seule app comme un navigateur ou un lecteur de musique) et le sépare en temps réel en quatre pistes stéréo. Baissez la voix pour chanter par-dessus, coupez la basse pour la jouer vous-même, ou enregistrez le résultat. La séparation se fait sur votre machine avec le modèle fourni ; aucun son n’est envoyé en ligne.
+Separatit écoute ce qui est en cours de lecture (tout le système, ou une seule app comme un navigateur ou un lecteur de musique) et le sépare en temps réel en quatre pistes stéréo. Baissez la voix pour chanter par-dessus ou coupez la basse pour la jouer vous-même. La séparation se fait sur votre machine avec le modèle fourni ; aucun son n’est envoyé en ligne.
 
 | Plateforme | État | Configuration requise |
 | --- | --- | --- |
@@ -25,12 +25,9 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/media/pick-a-source.gif" alt="Choisissez n’importe quelle source"><br><b>Choisissez n’importe quelle source</b></td>
-    <td width="50%" align="center"><img src="docs/media/play-along.gif" alt="Coupez une partie et jouez-la vous-même"><br><b>Coupez une partie et jouez-la vous-même</b></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/media/jam.gif" alt="Jam avec votre propre instrument"><br><b>Jam avec votre propre instrument</b></td>
-    <td width="50%" align="center"><img src="docs/media/record.gif" alt="Enregistrez votre version"><br><b>Enregistrez votre version</b></td>
+    <td width="33%" align="center"><img src="docs/media/pick-a-source.gif" alt="Choisissez n’importe quelle source"><br><b>Choisissez n’importe quelle source</b></td>
+    <td width="33%" align="center"><img src="docs/media/play-along.gif" alt="Coupez une partie et jouez-la vous-même"><br><b>Coupez une partie et jouez-la vous-même</b></td>
+    <td width="33%" align="center"><img src="docs/media/jam.gif" alt="Jam avec votre propre instrument"><br><b>Jam avec votre propre instrument</b></td>
   </tr>
 </table>
 
@@ -38,7 +35,6 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
 - **Quatre pistes.** Voix, basse, batterie et autres, chacune avec son volume, sa coupure du son et son indicateur de niveau (−48 à 0 dBFS). Double-cliquez sur un curseur pour le ramener à 100 %.
 - **Latence au choix.** Dans **Réglages**, choisissez **Faible latence** (environ 337 ms ; conseillé sur un Mac avec M4 ou ultérieur), **Standard** (environ 417 ms, avec environ deux fois moins de travail GPU) ou **Économie d’énergie** (environ 497 ms, par défaut, avec environ trois fois moins). Votre périphérique de sortie peut en ajouter un peu.
 - **Jam.** Jouez par-dessus avec l’entrée d’une interface audio, un clavier MIDI ou le clavier de l’ordinateur. Le MIDI utilise un piano intégré, ou un instrument AU, VST3 ou VST2 installé sur votre ordinateur.
-- **Enregistrement.** Enregistrez la source d’origine ou le mix séparé, avec votre jeu en Jam, dans un fichier WAV.
 - **Envoi vers d’autres apps.** Envoyez le mix vers une sortie virtuelle mono (macOS) ou vers VB-CABLE (Windows), par exemple pour l’utiliser dans OBS.
 - **Huit langues.** Anglais, chinois simplifié, chinois traditionnel, japonais, coréen, espagnol, français et allemand, avec une apparence claire ou sombre.
 
@@ -57,7 +53,7 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
 
 Arrêter la séparation ou quitter l’app rétablit la lecture normale de la source.
 
-**Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec le bouton d’enregistrement, l’interrupteur Separatit et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Fermer la fenêtre quitte l’app. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
+**Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec l’interrupteur Separatit et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Fermer la fenêtre quitte l’app. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
 
 **Sortie.** Choisissez le périphérique de sortie en bas de la fenêtre. **Ajouter une sortie virtuelle mono…** crée `Separatit Mono`, que d’autres apps peuvent utiliser comme entrée. L’installation du pilote demande l’autorisation d’un administrateur et redémarre le service audio de macOS.
 
@@ -77,11 +73,7 @@ Sans appareil MIDI, Jam ouvre le clavier à l’écran. Choisissez **Clavier de 
 
 Les touches indiquées sont celles d’un clavier AZERTY. Separatit se fie à l’emplacement des touches, pas aux caractères.
 
-Le fader et la coupure du son de la **Piste Jam** s’appliquent à l’écoute comme à l’enregistrement. Votre jeu part directement vers la sortie ; l’accompagnement séparé conserve le retard du modèle.
-
-**Enregistrement.** Cliquez sur le point rouge en bas de la fenêtre, à côté de Jam, ou appuyez sur ⇧⌘R. Si la séparation est désactivée, Separatit enregistre la source telle quelle ; si elle est activée, il enregistre le mix séparé. Votre jeu en Jam est mixé dans le même WAV. À l’arrêt, choisissez où enregistrer le fichier (le Bureau par défaut).
-
-Le nom du fichier contient la date et l’heure de début. Si des pistes sont restées coupées pendant toute la prise, il contient aussi leur nom en anglais, par exemple `2026-12-01 14-30-00 - No Vocals + Bass.wav`.
+Le fader et la coupure du son de la **Piste Jam** s’appliquent à l’écoute. Votre jeu part directement vers la sortie ; l’accompagnement séparé conserve le retard du modèle.
 
 ## Windows (bêta)
 

@@ -37,8 +37,8 @@ import SwiftUI
         self.mixer = mixer
         super.init()
         // Without a visible window, App Nap could slow the mix down.
-        mixer.$enabled.combineLatest(mixer.$practiceEnabled, mixer.$recordingState)
-            .map { separates, jams, recording in separates || jams || recording.capturesAudio }
+        mixer.$enabled.combineLatest(mixer.$practiceEnabled)
+            .map { separates, jams in separates || jams }
             .removeDuplicates()
             .sink { [weak self] in self?.keepAwake($0) }
             .store(in: &subscriptions)
@@ -192,7 +192,7 @@ import SwiftUI
     private func keepAwake(_ enabled: Bool) {
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = enabled
-            ? ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Playing or recording audio")
+            ? ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Processing live audio")
             : nil
     }
 

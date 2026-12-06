@@ -12,7 +12,7 @@
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit splitting a song into vocals, bass, drums and other, live"></p>
 
-Separatit listens to whatever is playing (the whole system, or one app such as a browser or music player) and splits it into four stereo stems in real time. Turn the vocals down and sing along, mute the bass and play it yourself, or record the result. Separation runs on your own machine with the bundled model; no audio is uploaded.
+Separatit listens to whatever is playing (the whole system, or one app such as a browser or music player) and splits it into four stereo stems in real time. Turn the vocals down and sing along, or mute the bass and play it yourself. Separation runs on your own machine with the bundled model; no audio is uploaded.
 
 | Platform | Status | Requirements |
 | --- | --- | --- |
@@ -25,12 +25,9 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/media/pick-a-source.gif" alt="Pick any source"><br><b>Pick any source</b></td>
-    <td width="50%" align="center"><img src="docs/media/play-along.gif" alt="Mute a part and play it yourself"><br><b>Mute a part and play it yourself</b></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="docs/media/jam.gif" alt="Jam with your own instrument"><br><b>Jam with your own instrument</b></td>
-    <td width="50%" align="center"><img src="docs/media/record.gif" alt="Record your version"><br><b>Record your version</b></td>
+    <td width="33%" align="center"><img src="docs/media/pick-a-source.gif" alt="Pick any source"><br><b>Pick any source</b></td>
+    <td width="33%" align="center"><img src="docs/media/play-along.gif" alt="Mute a part and play it yourself"><br><b>Mute a part and play it yourself</b></td>
+    <td width="33%" align="center"><img src="docs/media/jam.gif" alt="Jam with your own instrument"><br><b>Jam with your own instrument</b></td>
   </tr>
 </table>
 
@@ -38,7 +35,6 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
 - **Four stems.** Vocals, bass, drums and other, each with its own volume, mute and level meter (−48 to 0 dBFS). Double-click a slider to return it to 100%.
 - **Choose your latency.** In Settings, pick **Low Latency** (about 337 ms; best on a Mac with M4 or later), **Standard** (about 417 ms, with about half the GPU work) or **Power Saving** (about 497 ms, the default, with about a third). Your output device may add more.
 - **Jam.** Play along with an audio interface input, a MIDI keyboard or your computer keyboard. MIDI uses a built-in piano, or an AU, VST3 or VST2 instrument installed on your computer.
-- **Record.** Save the original source or the separated mix, plus your Jam performance, to a WAV file.
 - **Send to other apps.** Route the mix to a virtual mono output (macOS) or VB-CABLE (Windows), for example into OBS.
 - **Eight languages.** English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French and German, with light and dark appearance.
 
@@ -57,7 +53,7 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
 
 Stopping separation or quitting restores normal playback of the source.
 
-**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the record button, the Separatit switch and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window quits the app. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
+**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the Separatit switch and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window quits the app. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
 
 **Output.** Choose the output device at the bottom of the window. **Add Mono Virtual Output** creates `Separatit Mono`, which other apps can use as an input. Installing the driver asks for administrator approval and restarts the macOS audio service.
 
@@ -75,9 +71,7 @@ Stopping separation or quitting restores normal playback of the source.
 
 The keys are shown for a US layout. Separatit goes by key position, so on other layouts use the keys in the same places.
 
-The Jam Track fader and mute apply to both monitoring and recording. Your playing goes straight to the output; the separated backing keeps the model delay.
-
-**Recording.** Click the red dot at the bottom of the window, next to Jam, or press ⇧⌘R. With separation off, Separatit records the source as is; with separation on, it records the separated mix. Jam is mixed into the same WAV. When you stop, choose where to save the file (the Desktop by default). The file name has the start date and time and, when stems stayed muted for the whole take, their names, for example `2026-12-01 14-30-00 - No Vocals + Bass.wav`.
+The Jam Track fader and mute control live monitoring. Your playing goes straight to the output; the separated backing keeps the model delay.
 
 ## Windows (beta)
 

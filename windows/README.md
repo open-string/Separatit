@@ -12,10 +12,9 @@ The audio host uses WASAPI and WinMM MIDI.
 
 Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build includes the Windows desktop runtime and the GGUF model. The Windows executables are not signed yet, so Windows SmartScreen may ask you to confirm the first launch. Load Windows x64 VST2 or VST3 instruments.
 
-- **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources. Recording works without separation or a virtual endpoint.
+- **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
 - **Output** selects an active WASAPI render endpoint and offers VB-CABLE setup when needed.
-- **Jam** can use an audio interface channel, physical MIDI, or the computer keyboard. The keyboard stays available while Separatit is active. The Jam Track fader and mute affect both monitoring and recorded WAV files. The instrument menu scans Windows VST2 and VST3 locations in a separate process. The sliders button opens the selected plug-in editor.
-- **Record** writes the raw source, or the separated mix plus Jam. Stop opens a WAV save dialog. The default location is the Desktop, and the file name has the date, the time and the English stem names.
+- **Jam** can use an audio interface channel, physical MIDI, or the computer keyboard. The keyboard stays available while Separatit is active. The Jam Track fader and mute control live monitoring. The instrument menu scans Windows VST2 and VST3 locations in a separate process. The sliders button opens the selected plug-in editor.
 - **Settings** provides appearance, language, audio routing and a system tray option. The first-run interface uses the same compact mixer layout as the Mac version.
 
 ## Sending to another app

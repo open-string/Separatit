@@ -24,9 +24,7 @@ public partial class MixerWindow : Window
     private readonly MixerTrack[] tracks;
     private readonly DispatcherTimer meters;
     private readonly Typing typing;
-    private bool separate, jam, recording, changing, allowClose;
-    private bool recordingMono;
-    private Recording? pending;
+    private bool separate, jam, changing;
     private uint source;
     private string? sourceTitle;
     private string? output, isolation, input;
@@ -62,7 +60,7 @@ public partial class MixerWindow : Window
         PreviewKeyDown += Shortcut;
         PreviewKeyUp += (_, e) => { if (typing.KeyUp(e.Key)) e.Handled = true; };
         Application.Current.Deactivated += (_, _) => typing.Release();
-        Closing += BeforeClose;
+        Closing += (_, e) => { if (changing) e.Cancel = true; };
         Closed += (_, _) => { meters.Stop(); typing.Close(); pluginWindow?.Close(); audio.Dispose(); plugin?.Dispose(); DisposeTray(); };
     }
 
@@ -75,7 +73,7 @@ public partial class MixerWindow : Window
     private Route CurrentRoute()
     {
         return new Route(source, isolation, output,
-            separate, recording, jam, input, channel, midi, keyboard, plugin, sendToCable);
+            separate, jam, input, channel, midi, keyboard, plugin, sendToCable);
     }
 
     private async Task ApplyRoute()
@@ -109,11 +107,6 @@ public partial class MixerWindow : Window
             catch (Exception) { }
         }
         jam = false;
-        if (recording)
-        {
-            recording = false;
-            pending = audio.EndTake();
-        }
         try { await audio.Configure(CurrentRoute()); } catch { }
         RefreshControls();
         ShowNotice(error);
@@ -132,13 +125,6 @@ public partial class MixerWindow : Window
         string label = Text(separate ? "stop" : "start");
         AutomationProperties.SetName(SeparateButton, label);
         SeparateButton.ToolTip = label + " (Ctrl+Enter)" + (separate ? $" · {audio.LatencyMilliseconds} ms" : "");
-        RecordMark.Data = Geometry.Parse(recording ? "M 1,1 L 13,1 13,13 1,13 Z" : pending is not null
-            ? "M 7,0 L 7,9 M 3,6 L 7,10 11,6 M 1,9 L 1,13 13,13 13,9" : "M 7,0 A 7,7 0 1 1 6.99,0 Z");
-        RecordMark.Stroke = pending is null ? null : BrushFor("Ink");
-        RecordMark.Fill = pending is null ? BrushFor("Record") : Brushes.Transparent;
-        string recordLabel = Text(recording ? "stopRecording" : pending is not null ? "saveRecording" : "recordOutput");
-        AutomationProperties.SetName(RecordButton, recordLabel);
-        RecordButton.ToolTip = recordLabel + " (Ctrl+Shift+R)";
         JamButton.Background = BrushFor(jam ? "Ink" : "Circle");
         JamButton.Foreground = BrushFor(jam ? "Active" : "Secondary");
         tracks[4].Row.Visibility = jam ? Visibility.Visible : Visibility.Collapsed;
@@ -172,68 +158,6 @@ public partial class MixerWindow : Window
         }
         catch (Exception error) { ShowNotice(error.Message); return false; }
         return true;
-    }
-
-    private async void ToggleRecording(object? sender, RoutedEventArgs? args)
-    {
-        if (changing) return;
-        if (pending is not null) { SaveTake(); return; }
-        if (!recording)
-        {
-            ShowNotice(null);
-            await EditRoute(() =>
-            {
-                recordingMono = sendToCable || IsMonoOutput(output);
-                audio.BeginTake(recordingMono);
-                recording = true;
-            });
-        }
-        else
-        {
-            pending = audio.EndTake();
-            await EditRoute(() => recording = false);
-            SaveTake();
-        }
-    }
-
-    private bool SaveTake()
-    {
-        if (pending is null) return true;
-        if (!pending.HasFrames)
-        {
-            pending.Discard();
-            pending = null;
-            RefreshControls();
-            return true;
-        }
-        var save = new SaveFileDialog
-        {
-            Title = Text("saveRecording"),
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            FileName = pending.FileName,
-            DefaultExt = ".wav",
-            Filter = "WAV audio (*.wav)|*.wav"
-        };
-        if (save.ShowDialog(this) != true) { ShowNotice(Text("unsavedRecording")); return false; }
-        string staging = Path.Combine(Path.GetDirectoryName(save.FileName)!, $".Separatit-{Guid.NewGuid():N}.wav");
-        try
-        {
-            File.Copy(pending.Path, staging);
-            File.Move(staging, save.FileName, true);
-            pending.Discard();
-            pending = null;
-            ShowNotice(null);
-            RefreshControls();
-            return true;
-        }
-        catch (IOException error) { ShowNotice(error.Message); return false; }
-        catch (UnauthorizedAccessException error) { ShowNotice(error.Message); return false; }
-        finally
-        {
-            try { File.Delete(staging); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
     }
 
     private async void ToggleJam(object? sender, RoutedEventArgs? e)
@@ -344,29 +268,15 @@ public partial class MixerWindow : Window
         }
         else if (isolation is not null && !HasIndependentOutput(id, isolation)) return;
 
-        bool endedTake = recording && (send || IsMonoOutput(id)) != recordingMono;
         ShowNotice(send ? Text("cableReceiver") : null);
         await EditRoute(() =>
         {
-            if (endedTake) { pending = audio.EndTake(); recording = false; }
             output = id;
             sendToCable = send;
             if (!send && isolation is null) separate = false;
             OutputButton.Content = name + "  ˅";
         });
         SaveSettings();
-        if (endedTake) SaveTake();
-    }
-
-    private static bool IsMonoOutput(string? id)
-    {
-        try
-        {
-            using var devices = new MMDeviceEnumerator();
-            using var endpoint = id is null ? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : devices.GetDevice(id);
-            return endpoint.AudioClient.MixFormat.Channels == 1;
-        }
-        catch (System.Runtime.InteropServices.COMException) { return false; }
     }
 
     private void ShowInput(object sender, RoutedEventArgs e)
@@ -681,40 +591,7 @@ public partial class MixerWindow : Window
                 e.Handled = true;
             }
         }
-        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.R)
-        {
-            ToggleRecording(null, null); e.Handled = true;
-        }
         else if (jam && keyboard && typing.KeyDown(e.Key, e.IsRepeat)) e.Handled = true;
-    }
-
-    private async void BeforeClose(object? sender, CancelEventArgs e)
-    {
-        if (allowClose) return;
-        if (changing || recording || pending is not null)
-        {
-            e.Cancel = true;
-            if (changing) return;
-            if (recording)
-            {
-                pending = audio.EndTake();
-                await EditRoute(() => recording = false);
-            }
-            if (pending is not null)
-            {
-                var result = MessageBox.Show(this, Text("discardRecordingQuestion"), Text("saveRecording"),
-                    MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
-                if (result == MessageBoxResult.Cancel) return;
-                if (result == MessageBoxResult.Yes)
-                {
-                    pending.Discard();
-                    pending = null;
-                }
-                else if (!SaveTake()) return;
-            }
-            allowClose = true;
-            _ = Dispatcher.InvokeAsync(Close);
-        }
     }
 
     private void ApplyTheme()
@@ -722,9 +599,9 @@ public partial class MixerWindow : Window
         bool dark = appearance == "Dark" || (appearance == "System" &&
             Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0);
         var colors = dark
-            ? new[] { "#202020", "#F5F5F5", "#A3A3A3", "#505050", "#343434", "#47CC73", "#FF5A4F", "#333333", "#2AFFFFFF" }
-            : new[] { "#FFFFFF", "#252525", "#6B6B6B", "#D8D8D8", "#ECECEC", "#12C854", "#D92D20", "#EEEEEE", "#14000000" };
-        string[] keys = ["Surface", "Ink", "Secondary", "Rail", "MeterIdle", "Active", "Record", "Circle", "Hover"];
+            ? new[] { "#202020", "#F5F5F5", "#A3A3A3", "#505050", "#343434", "#47CC73", "#333333", "#2AFFFFFF" }
+            : new[] { "#FFFFFF", "#252525", "#6B6B6B", "#D8D8D8", "#ECECEC", "#12C854", "#EEEEEE", "#14000000" };
+        string[] keys = ["Surface", "Ink", "Secondary", "Rail", "MeterIdle", "Active", "Circle", "Hover"];
         for (int i = 0; i < keys.Length; i++)
             Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])!);
         foreach (var track in tracks) track.ApplyTheme();

@@ -23,20 +23,13 @@ final class MixControls: Sendable {
         ) * 0.01
     }
 
-    var mutedStems: UInt8 {
-        let packed = gains.load()
-        var mask: UInt8 = 0
-        for stem in 0..<4 where (packed >> (stem * 8)) & 255 == 0 { mask |= 1 << stem }
-        return mask
-    }
-
     func setJam(_ volume: Int) { jam.store(UInt64(bitPattern: Int64(volume))) }
 
     var jamTarget: Float { Float(Int64(bitPattern: jam.load())) * 0.01 }
 }
 
 /// Each stem's highest level since its meter last looked, after volume and mute.
-/// Recording is a single atomic operation per stem, so the audio callback never waits.
+/// Each update is a single atomic operation per stem, so the audio callback never waits.
 final class MixMeters: Sendable {
     private let vocals = AtomicUInt64()
     private let bass = AtomicUInt64()

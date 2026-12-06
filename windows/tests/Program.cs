@@ -47,7 +47,6 @@ internal static class Program
         }
 
         Stage("gpu", () => new { status = "passed", discreteGpu = NativeAudio.DiscreteGpu() });
-        Stage("wav", VerifyWave);
         Stage("vbCable", () => VerifyCable(args[2]));
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
@@ -55,32 +54,6 @@ internal static class Program
         File.WriteAllText(Path.Combine(args[1], "windows-smoke.json"),
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         return exit;
-    }
-
-    private static object VerifyWave()
-    {
-        foreach (bool mono in new[] { false, true })
-        {
-            var recording = new Recording(mono);
-            try
-            {
-                var output = new float[AudioMixer.FramesPerBlock * 2];
-                for (int i = 0; i < output.Length; ++i) output[i] = i % 2 == 0 ? .6f : .2f;
-                recording.Write(output, false, [1, 0, 1, 1]);
-                Check(recording.FileName.EndsWith("No Bass.wav"), "The muted stem is missing from the filename.");
-                recording.Write(output, true, [1, 0, 1, 1]);
-                Check(recording.FileName.EndsWith("Full Mix.wav"), "A raw portion must clear the omitted stems.");
-                recording.Close();
-                using var wave = new WaveFileReader(recording.Path);
-                Check(wave.WaveFormat.SampleRate == Rate && wave.WaveFormat.Channels == (mono ? 1 : 2),
-                    "The WAV channel layout does not match the take.");
-                Check(wave.SampleCount == AudioMixer.FramesPerBlock * 2, "The recording lost samples.");
-                var sample = wave.ReadNextSampleFrame();
-                Check(Math.Abs(sample[0] - (mono ? .4f : .6f)) < .0001f, "The WAV mix level is incorrect.");
-            }
-            finally { recording.Discard(); }
-        }
-        return new { status = "passed", stereo = true, mono = true };
     }
 
     private static object VerifyCable(string path)
@@ -98,8 +71,8 @@ internal static class Program
         Check(VBCable.MatchesBasicAdapter("VBAudioVACMME", "ROOT\\VBAudioVACWDM\0Other ID\0\0") &&
             !VBCable.MatchesBasicAdapter("OtherDriver", "VBAudioVACWDM") &&
             !VBCable.MatchesBasicAdapter("VBAudioVACMME", "CABLE Input"), "VB-CABLE identity matching failed.");
-        var output = new Route(0, null, "cable", false, false, false, null, 0, -1, false, null, true);
-        Check(output.HasBacking && output.HasMonitor, "Explicit cable output must send dry audio before separation.");
+        var output = new Route(0, null, "cable", false, false, null, 0, -1, false, null, true);
+        Check(output.HasMonitor, "Explicit cable output must send dry audio before separation.");
         return new { status = "passed", archiveSha256 = manifest.Sha256, verifiesAdapterIdentity = true, dryOutputEnabled = true };
     }
 
@@ -234,7 +207,8 @@ internal static class Program
             Check(window.IsLoaded && window.Title == "Separatit", "The native window did not load.");
             var tracks = window.FindName("Tracks") as StackPanel;
             Check(tracks?.Children.OfType<Grid>().Count(item => item.IsVisible) == 4, "Four stem rows must be visible at startup.");
-            Check(window.FindName("RecordButton") is Button && window.FindName("SeparateButton") is Button &&
+            Check(window.FindName("RecordButton") is null, "The removed recording control must not appear.");
+            Check(window.FindName("SeparateButton") is Button &&
                   window.FindName("SourceButton") is Button && window.FindName("OutputButton") is Button &&
                   window.FindName("JamButton") is Button, "One or more primary controls are missing.");
             var image = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight),

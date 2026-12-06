@@ -11,9 +11,8 @@ using NAudio.Wave.SampleProviders;
 namespace Separatit;
 
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
-    bool Record, bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable)
+    bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable)
 {
-    internal bool HasBacking => Record || HasMonitor;
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
 }
 
@@ -22,18 +21,15 @@ internal sealed class AudioMixer : IDisposable
     internal const int Rate = 48000;
     internal static readonly WaveFormat MixFormat = WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2);
     internal static readonly string[] Names = ["Vocals", "Bass", "Drums", "Other", "Jam Track"];
-    internal const int FramesPerBlock = 256;
-    private const int Block = FramesPerBlock;
+    private const int Block = 256;
     private readonly int[] volumes = [100, 100, 100, 100, 100];
     private readonly int[] muted = new int[5];
     private readonly float[] peaks = new float[5];
     private readonly ConcurrentQueue<uint> midi = new();
     private readonly SemaphoreSlim changes = new(1);
-    private readonly object recordingGate = new();
     private CancellationTokenSource? cancellation;
     private Task? worker;
     private Route? applied;
-    private Recording? take;
 
     internal event Action<string>? Failed;
     internal int LatencyMilliseconds { get; private set; }
@@ -57,7 +53,7 @@ internal sealed class AudioMixer : IDisposable
             if (route == applied && worker is { IsCompleted: false }) return;
             await StopRoute();
             applied = route;
-            if (!route.Separate && !route.HasBacking && !route.Jam) return;
+            if (!route.Separate && !route.HasMonitor && !route.Jam) return;
             cancellation = new CancellationTokenSource();
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var token = cancellation.Token;
@@ -65,22 +61,6 @@ internal sealed class AudioMixer : IDisposable
             await ready.Task;
         }
         finally { changes.Release(); }
-    }
-
-    internal void BeginTake(bool mono)
-    {
-        lock (recordingGate) take ??= new Recording(mono);
-    }
-
-    internal Recording? EndTake()
-    {
-        lock (recordingGate)
-        {
-            var result = take;
-            take = null;
-            result?.Close();
-            return result;
-        }
     }
 
     private async Task StopRoute()
@@ -107,7 +87,7 @@ internal sealed class AudioMixer : IDisposable
                 throw new InvalidOperationException("Use speakers as the Windows default and free VB-CABLE from Audio routing before sending the mix to it.");
             using var virtualSource = route.IsolationEndpoint is not null && route.Process == 0
                 ? new CapturedInput(devices.GetDevice(route.IsolationEndpoint), true, -1) : null;
-            using var process = route.HasBacking && virtualSource is null ? new ProcessAudio(route.Process) : null;
+            using var process = route.HasMonitor && virtualSource is null ? new ProcessAudio(route.Process) : null;
             using var input = route.Jam && route.Input is not null
                 ? new CapturedInput(devices.GetDevice(route.Input), false, route.InputChannel) : null;
             using var keyboard = route.Jam && route.MidiDevice >= 0 ? new MidiIn(route.MidiDevice) : null;
@@ -178,7 +158,6 @@ internal sealed class AudioMixer : IDisposable
         var stems = new float[Block * 8];
         var jam = new float[Block * 2];
         var mix = new float[Block * 2];
-        var recording = new float[Block * 2];
         var bytes = new byte[Block * 2 * sizeof(float)];
         var gain = new float[5];
         var target = new float[5];
@@ -223,8 +202,7 @@ internal sealed class AudioMixer : IDisposable
                     nextHealthCheck += Rate;
                 }
             }
-            bool bypass = split == IntPtr.Zero && route.HasMonitor;
-            if (bypass) Array.Copy(dry, mix, dry.Length);
+            if (split == IntPtr.Zero && route.HasMonitor) Array.Copy(dry, mix, dry.Length);
             Array.Clear(peak);
             if (input is not null) input.Read(jam, 0, jam.Length);
             int eventCount = 0;
@@ -276,14 +254,6 @@ internal sealed class AudioMixer : IDisposable
                 Buffer.BlockCopy(mix, 0, bytes, 0, bytes.Length);
                 playback.AddSamples(bytes, 0, bytes.Length);
             }
-            lock (recordingGate)
-            {
-                if (take is null) continue;
-                var raw = split == IntPtr.Zero && backing is not null;
-                for (var i = 0; i < mix.Length; ++i)
-                    recording[i] = raw && !bypass ? Math.Clamp(dry[i] + mix[i], -1, 1) : mix[i];
-                take.Write(recording, raw, target);
-            }
         }
     }
 
@@ -298,7 +268,6 @@ internal sealed class AudioMixer : IDisposable
         cancellation?.Cancel();
         try { worker?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
         cancellation?.Dispose();
-        EndTake()?.Discard();
         changes.Dispose();
     }
 
@@ -408,47 +377,4 @@ internal sealed class Piano
         }
         return sample;
     }
-}
-
-internal sealed class Recording
-{
-    internal string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"Separatit-{Guid.NewGuid():N}.wav");
-    private readonly DateTime when = DateTime.Now;
-    private readonly WaveFileWriter writer;
-    private readonly float[]? mono;
-    private int mutedForWholeTake = 15;
-    internal bool HasFrames { get; private set; }
-
-    internal Recording(bool monoOutput)
-    {
-        if (monoOutput) mono = new float[AudioMixer.FramesPerBlock];
-        writer = new WaveFileWriter(Path, WaveFormat.CreateIeeeFloatWaveFormat(AudioMixer.Rate, monoOutput ? 1 : 2));
-    }
-
-    internal void Write(float[] data, bool raw, float[] gains)
-    {
-        if (mono is null) writer.WriteSamples(data, 0, data.Length);
-        else
-        {
-            for (int frame = 0; frame < mono.Length; frame++) mono[frame] = .5f * (data[2 * frame] + data[2 * frame + 1]);
-            writer.WriteSamples(mono, 0, mono.Length);
-        }
-        HasFrames = true;
-        if (raw) mutedForWholeTake = 0;
-        else for (var track = 0; track < 4; track++)
-            if (gains[track] > 0) mutedForWholeTake &= ~(1 << track);
-    }
-
-    internal string FileName
-    {
-        get
-        {
-            var absent = AudioMixer.Names.Take(4).Where((_, i) => (mutedForWholeTake & (1 << i)) != 0);
-            var suffix = mutedForWholeTake == 0 ? "Full Mix" : "No " + string.Join(" + ", absent);
-            return $"{when:yyyy-MM-dd HH-mm-ss} - {suffix}.wav";
-        }
-    }
-
-    internal void Close() => writer.Dispose();
-    internal void Discard() => File.Delete(Path);
 }
