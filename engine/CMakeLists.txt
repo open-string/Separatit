@@ -44,15 +44,8 @@ if(SRF_USE_VULKAN)
   target_compile_definitions(srf_net PUBLIC SRF_HAVE_VULKAN)
 endif()
 
-add_library(srf_band STATIC src/band/band_stream.cpp src/band/band_net.cpp)
-target_include_directories(srf_band PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/band)
-if(APPLE)
-  target_link_libraries(srf_band PUBLIC "-framework Accelerate")   # cblas gemm + vvexpf
-endif()
-
 # plain SCNet Sechet engine (macOS Lightweight tier): vendored from scnet_port's
-# scnet_scratch.cpp; Accelerate-only for now (vDSP FFT) — Apple builds only,
-# Windows keeps srf_stream_open_band for the Lightweight tier.
+# scnet_scratch.cpp; Accelerate-only (vDSP FFT), so Apple builds only.
 if(APPLE)
   add_library(srf_scnet STATIC src/scnet/scnet_net.cpp src/scnet/scnet_stream.cpp)
   target_include_directories(srf_scnet PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/scnet)
@@ -61,7 +54,7 @@ endif()
 
 add_library(srf_stream STATIC src/srf_stream.cpp)
 target_include_directories(srf_stream PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(srf_stream PUBLIC srf_net srf_dsp srf_band)
+target_link_libraries(srf_stream PUBLIC srf_net srf_dsp)
 if(APPLE)
   target_link_libraries(srf_stream PUBLIC srf_scnet)
   target_compile_definitions(srf_stream PUBLIC SRF_HAVE_SCNET)
@@ -70,8 +63,6 @@ endif()
 if(SRF_BUILD_TOOLS)
   add_executable(srf_compare tools/srf_compare.cpp)
   target_link_libraries(srf_compare PRIVATE srf_stream)
-  add_executable(band_abi_check tools/band_abi_check.cpp)
-  target_link_libraries(band_abi_check PRIVATE srf_stream)
   if(APPLE)
     add_executable(scnet_abi_check tools/scnet_abi_check.cpp)
     target_link_libraries(scnet_abi_check PRIVATE srf_stream)

@@ -90,7 +90,7 @@ fi
 swiftc -swift-version 5 -target arm64-apple-macosx15.0 -O -I engine \
     "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/MenuBarPanel.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/SplitMark.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/AudioCapturePermission.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/StemRender.swift" "$sources/OutputRecording.swift" "$sources/MusicalTyping.swift" \
     "$staging/plugin-host.o" \
-    "$engine/libsrf_stream.a" "$engine/libsrf_scnet.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" "$engine/libsrf_band.a" \
+    "$engine/libsrf_stream.a" "$engine/libsrf_scnet.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
     "$engine/ggml/src/ggml-blas/libggml-blas.a" "$engine/ggml/src/libggml-cpu.a" \
     "$engine/ggml/src/ggml-metal/libggml-metal.a" \

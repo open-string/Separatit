@@ -39,12 +39,9 @@ srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char
 // backend: as for srf_stream_open_sprime_balanced_on, or NULL for the platform's default.
 enum { SRF_TIER_POWER_SAVING = 0, SRF_TIER_STANDARD = 1, SRF_TIER_LOW_LATENCY = 2 };
 srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const char* backend, char* err, size_t err_len);
-// The band-split model (2.4 M params): smallest and lightest engine, 163 ms of model latency.
-// gguf_path: the band-split GGUF (band_soup_v4_f32.gguf).  delay_ms: as for srf_stream_open.
-srf_stream* srf_stream_open_band(const char* gguf_path, int delay_ms, char* err, size_t err_len);
 // The plain-SCNet Sechet engine (macOS Lightweight tier): 906 ms of algorithmic latency at
 // 80/32/4 plus the scheduling margin.  gguf_path: scnet_plain_t80_f32.gguf.  delay_ms: as for
-// srf_stream_open.  Returns NULL ("not built") on non-Apple builds (they keep the band model).
+// srf_stream_open.  Returns NULL ("not built") on non-Apple builds.
 srf_stream* srf_stream_open_scnet(const char* gguf_path, int delay_ms, char* err, size_t err_len);
 // 1 when this build can run on a discrete GPU, with its description written to name; 0 otherwise.
 int srf_stream_discrete_gpu(char* name, size_t name_len);

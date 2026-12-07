@@ -38,14 +38,6 @@ internal static class NativeAudio
         return Open(error => sep_split_open_on(path, backend, error, error.Length));
     }
 
-    // The band-split model: the smallest engine, runs on the CPU behind 48<->44.1 kHz resamplers
-    // (no GPU or AVX2 requirement).
-    internal static IntPtr OpenBandSeparator(string path)
-        => Open(error => sep_split_open_band(path, error, error.Length));
-
-    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr sep_split_open_band(string path, byte[] error, int length);
-
     // The name of the discrete GPU the separator will use, or null when this PC has none.
     internal static string? DiscreteGpu()
     {

@@ -143,7 +143,9 @@ struct Strings {
         case .lowLatency: lowLatency
         case .standard: standardTier
         case .powerSaving: powerSaving
+        #if os(macOS)
         case .lightweight: lightweightTier
+        #endif
         }
     }
 

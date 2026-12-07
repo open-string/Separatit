@@ -1,7 +1,7 @@
 // scnet_stream.cpp — plain SCNet Sechet engine adapter for the srf_stream C ABI.
 //
-// Resampler + adapter structure copied from band_stream.cpp (same Kaiser-sinc
-// polyphase pair, 160:147).  Sechet schedule: the model timeline starts with
+// Resampler: streaming polyphase Kaiser-windowed sinc, exact 160:147 ratio
+// (per-phase DC normalization).  Sechet schedule: the model timeline starts with
 // `prefill' virtual silence frames (the cold-start roll); pass p runs once the
 // real stream reaches p*step samples, its window reads zeros below prefill,
 // and the emitted block [p*step+blk0, +step) is clipped to the real region —

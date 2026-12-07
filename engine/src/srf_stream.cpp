@@ -23,7 +23,6 @@
 #include "dsp.hpp"
 #include "ggml-backend.h"
 #include "net.hpp"
-#include "band/band_stream.h"
 #if defined(SRF_HAVE_SCNET)
 #include "scnet/scnet_stream.h"
 #endif
@@ -34,7 +33,7 @@ namespace {
 
 long long now_us() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-constexpr int kBandBlock = 4096;    // band path: samples read from the engine per block
+constexpr int kBurstBlock = 4096;   // burst engine: samples read per block
 
 struct StepStats {
     std::vector<double> v;                      // rolling window of the last step times
@@ -63,9 +62,8 @@ struct srf_stream {
     std::unique_ptr<SubRoFormerNet> net;
     std::unique_ptr<StreamingAnalysis> an;
     std::unique_ptr<StreamingSynthesis> sy;
-    std::unique_ptr<srf::band::BandEngine> band;   // set instead of net/an/sy for the band model
 #if defined(SRF_HAVE_SCNET)
-    std::unique_ptr<srf::scnet::ScnetEngine> scnet; // macOS Lightweight tier: plain SCNet Sechet
+    std::unique_ptr<srf::scnet::ScnetEngine> scnet; // Lightweight tier: plain SCNet Sechet
 #endif
 
     // input FIFO (audio -> worker), planar stereo
@@ -96,9 +94,9 @@ struct srf_stream {
 
     size_t in_cap = 0, out_cap = 0;
     int chunk = 0;                              // engine input block = kSamplesPerToken * S
-    std::vector<float> band_out;                // band path: one burst, [ch][t] contiguous
-    std::vector<float> band_ch[8];              // band path: per-channel accumulation
-    std::vector<float> band_blk;                // band path: read() scratch, 8 * kBandBlock
+    std::vector<float> burst_out;               // burst engine: one burst, [ch][t] contiguous
+    std::vector<float> burst_ch[8];             // burst engine: per-channel accumulation
+    std::vector<float> burst_blk;               // burst engine: read() scratch, 8 * kBurstBlock
     std::vector<std::complex<float>> balanced_est; // worker scratch for the emitted spectra
 
     void publish_error(const std::string& msg) {
@@ -145,30 +143,28 @@ struct srf_stream {
 
     // One engine step on `chunk' planar samples [2][chunk] (contiguous, channel-major).
     void engine_push(const float* x) {
-        // band and scnet are burst engines with the same push/read shape
-        auto burst = [&](auto& eng) {
-            eng.push(x, x + chunk, chunk);
-            // accumulate per channel, then lay out one contiguous [ch][t] burst
-            for (int c = 0; c < kStemCount * kChannels; ++c) band_ch[c].clear();
+#if defined(SRF_HAVE_SCNET)
+        if (scnet) {
+            // burst engine: push a chunk, drain whatever became finalized
+            scnet->push(x, x + chunk, chunk);
+            for (int c = 0; c < kStemCount * kChannels; ++c) burst_ch[c].clear();
             for (;;) {
-                const int got = (int)eng.read(band_blk.data(), kBandBlock);
+                const int got = (int)scnet->read(burst_blk.data(), kBurstBlock);
                 if (got <= 0) break;
                 for (int c = 0; c < kStemCount * kChannels; ++c)
-                    band_ch[c].insert(band_ch[c].end(), band_blk.data() + (size_t)c * got,
-                                      band_blk.data() + (size_t)(c + 1) * got);
+                    burst_ch[c].insert(burst_ch[c].end(), burst_blk.data() + (size_t)c * got,
+                                       burst_blk.data() + (size_t)(c + 1) * got);
             }
-            const long long n_out = (long long)band_ch[0].size();
+            const long long n_out = (long long)burst_ch[0].size();
             if (n_out > 0) {
-                band_out.clear();
+                burst_out.clear();
                 for (int c = 0; c < kStemCount * kChannels; ++c)
-                    band_out.insert(band_out.end(), band_ch[c].begin(), band_ch[c].end());
-                append_out(band_out, n_out);
+                    burst_out.insert(burst_out.end(), burst_ch[c].begin(), burst_ch[c].end());
+                append_out(burst_out, n_out);
             }
-            steps = eng.steps();
-        };
-        if (band) { burst(*band); return; }
-#if defined(SRF_HAVE_SCNET)
-        if (scnet) { burst(*scnet); return; }
+            steps = scnet->steps();
+            return;
+        }
 #endif
         const long long t0 = now_us();
         std::vector<float> feats = an->push(x, chunk);
@@ -267,40 +263,6 @@ static srf_stream* open_stream(const char* gguf_path, const StreamConfig& cfg,
     return e.release();
 }
 
-// The band-split model: same host contract as open_stream, but the engine is the 44.1 kHz
-// BandSCNetCausal behind resamplers, with its own latency + the same scheduling margin.
-static srf_stream* open_band_stream(const char* gguf_path, int delay_ms, char* err, size_t err_len) {
-    auto fail = [&](const std::string& m) -> srf_stream* {
-        if (err && err_len) std::snprintf(err, err_len, "%s", m.c_str());
-        return nullptr;
-    };
-    if (!gguf_path || !*gguf_path) return fail("gguf_path is empty");
-
-    std::unique_ptr<srf_stream> e(new (std::nothrow) srf_stream());
-    if (!e) return fail("out of memory");
-    e->chunk = 1024;
-    try {
-        std::string berr;
-        e->band = srf::band::BandEngine::open(gguf_path, berr);
-        if (!e->band) return fail(berr.empty() ? "band engine init failed" : berr);
-    } catch (const std::exception& ex) {
-        return fail(std::string("engine init: ") + ex.what());
-    }
-    if (delay_ms <= 0) {
-        const double latency_ms = double(e->band->latency_host_samples()) * 1000.0 / kSampleRate;
-        delay_ms = (int)(latency_ms + 150.0 + 0.999);   // same 150 ms scheduling margin as the S' path
-    }
-    e->delay = (int)((long long)delay_ms * kSampleRate / 1000);
-    e->in_cap = (size_t)e->chunk * 6 + 16384;
-    e->out_cap = (size_t)e->delay + 19200;
-    for (int c = 0; c < 2; ++c) e->in_ring[c].assign(e->in_cap, 0.0f);
-    for (int c = 0; c < kStemCount * kChannels; ++c) e->out_ring[c].assign(e->out_cap, 0.0f);
-    e->band_blk.assign((size_t)kStemCount * kChannels * kBandBlock, 0.f);
-    e->read_abs = -(long long)e->delay;
-    e->worker = std::thread(&srf_stream::worker_loop, e.get());
-    return e.release();
-}
-
 #if defined(SRF_HAVE_SCNET)
 // The plain-SCNet Sechet model (macOS Lightweight tier): same host contract,
 // the 44.1 kHz engine behind the same polyphase resamplers, cold-start zero
@@ -337,7 +299,7 @@ static srf_stream* open_scnet_stream(const char* gguf_path, int delay_ms, char* 
     e->out_cap = (size_t)e->delay + 73728;
     for (int c = 0; c < 2; ++c) e->in_ring[c].assign(e->in_cap, 0.0f);
     for (int c = 0; c < kStemCount * kChannels; ++c) e->out_ring[c].assign(e->out_cap, 0.0f);
-    e->band_blk.assign((size_t)kStemCount * kChannels * kBandBlock, 0.f);
+    e->burst_blk.assign((size_t)kStemCount * kChannels * kBurstBlock, 0.f);
     e->read_abs = -(long long)e->delay;
     e->worker = std::thread(&srf_stream::worker_loop, e.get());
     return e.release();
@@ -385,16 +347,9 @@ srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, si
     return srf_stream_open_sprime_tier(gguf_path, SRF_TIER_LOW_LATENCY, nullptr, err, err_len);
 }
 
-// The band-split model (2.4 M params): the smallest and lightest engine, 163 ms of model
-// latency (plus the scheduling margin in the delay line).  gguf: band_soup_v4_f32.gguf.
-// delay_ms: host-facing latency of the delay line; 0 = auto.
-srf_stream* srf_stream_open_band(const char* gguf_path, int delay_ms, char* err, size_t err_len) {
-    return open_band_stream(gguf_path, delay_ms, err, err_len);
-}
-
 // The plain-SCNet Sechet engine (macOS Lightweight tier since 12-07): 906 ms of
 // algorithmic latency at 80/32/4 (plus the scheduling margin in the delay line).
-// gguf: scnet_plain_t80_f32.gguf.  delay_ms: as for srf_stream_open_band.
+// gguf: scnet_plain_t80_f32.gguf.  delay_ms: as for srf_stream_open.
 srf_stream* srf_stream_open_scnet(const char* gguf_path, int delay_ms, char* err, size_t err_len) {
 #if defined(SRF_HAVE_SCNET)
     return open_scnet_stream(gguf_path, delay_ms, err, err_len);
@@ -496,17 +451,13 @@ int srf_stream_reset(srf_stream* e) {
     {
         std::lock_guard<std::mutex> g(e->eng_mu);
         try {
-            if (e->band) {
-                std::string berr;
-                if (!e->band->reset(berr)) { e->publish_error(berr); return -1; }
-            }
 #if defined(SRF_HAVE_SCNET)
-            else if (e->scnet) {
+            if (e->scnet) {
                 std::string serr;
                 if (!e->scnet->reset(serr)) { e->publish_error(serr); return -1; }
-            }
+            } else
 #endif
-            else {
+            {
                 e->net->reset(); e->an->reset(); e->sy->reset();
             }
         } catch (const std::exception& ex) { e->publish_error(ex.what()); return -1; }
@@ -522,7 +473,6 @@ long long srf_stream_steps(const srf_stream* e) { return e ? e->steps.load() : -
 double srf_stream_step_ms_p95(const srf_stream* e) {
     if (!e) return -1.0;
     std::lock_guard<std::mutex> g(const_cast<srf_stream*>(e)->eng_mu);
-    if (e->band) return e->band->step_ms_p95();
 #if defined(SRF_HAVE_SCNET)
     if (e->scnet) return e->scnet->step_ms_p95();
 #endif
@@ -531,7 +481,6 @@ double srf_stream_step_ms_p95(const srf_stream* e) {
 double srf_stream_step_ms_total(const srf_stream* e) {
     if (!e) return -1.0;
     std::lock_guard<std::mutex> g(const_cast<srf_stream*>(e)->eng_mu);
-    if (e->band) return e->band->step_ms_total();
 #if defined(SRF_HAVE_SCNET)
     if (e->scnet) return e->scnet->step_ms_total();
 #endif

@@ -82,7 +82,6 @@ jobs:
           Write-Host "VB-CABLE catalog: $($catalog.Status) $($catalog.SignerCertificate.Subject)"
           if ($setup.Status -ne 'Valid' -or $catalog.Status -ne 'Valid') { throw 'VB-CABLE signature verification failed.' }
           & ./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/sprime_k13000ema_f16.gguf ./build/windows-evidence $cable
-          & ./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/band_soup_v4_f32.gguf ./build/windows-evidence $cable
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Summarize the native results
         if: always()

@@ -11,7 +11,7 @@ $native = Join-Path $root "build/windows-$Architecture"
 $stage = Join-Path $root "dist/Separatit-Windows-$Architecture"
 $package = "$stage.zip"
 $platform = "x64"
-$models = @("models/sprime_k13000ema_f16.gguf", "models/band_soup_v4_f32.gguf") | ForEach-Object { Join-Path $root $_ }
+$models = @("models/sprime_k13000ema_f16.gguf") | ForEach-Object { Join-Path $root $_ }
 $driver = Get-Content (Join-Path $PSScriptRoot 'Separatit/Assets/VBCable.json') -Raw | ConvertFrom-Json
 $cableArchive = Join-Path $root 'build/VB-CABLE.zip'
 
@@ -26,7 +26,7 @@ if (!$env:VULKAN_SDK -or !(Test-Path (Join-Path $env:VULKAN_SDK "Bin/glslc.exe")
 
 foreach ($model in $models) {
     if (!(Test-Path $model) -or (Get-Item $model).Length -lt 1048576) {
-        Invoke-Checked "git" @("-C", $root, "lfs", "pull", "--include=models/sprime_k13000ema_f16.gguf,models/band_soup_v4_f32.gguf", "--exclude=")
+        Invoke-Checked "git" @("-C", $root, "lfs", "pull", "--include=models/sprime_k13000ema_f16.gguf", "--exclude=")
     }
     if (!(Test-Path $model) -or (Get-Item $model).Length -lt 1048576) { throw "A separation model is missing: $model" }
 }

@@ -1,8 +1,8 @@
 // scnet_stream.h — plain SCNet Sechet engine adapter for the srf_stream C ABI.
 //
 // The model runs at 44.1 kHz while the host ABI is 48 kHz, so this wraps it
-// in the same streaming polyphase resamplers as the band adapter (copied from
-// band_stream.cpp).  Latency accounting: the Sechet pass has a steady-state
+// in streaming polyphase resamplers (Kaiser-windowed sinc, exact 160:147
+// ratio).  Latency accounting: the Sechet pass has a steady-state
 // oldest-sample age of nfft + (emit-1+look)*hop = 39936 samples @44.1 kHz
 // (906 ms for 80/32/4); a cold-start zero prefill of C = (T-1)*hop virtual
 // frames makes the first emission already sit at that age — first audio after

@@ -12,7 +12,7 @@
 
 #include "scnet_net.h"
 #include "scnet_common.h"
-#include "../band/gguf_min.h"
+#include "gguf_min.h"
 
 #include <atomic>
 #include <chrono>
