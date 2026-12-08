@@ -97,7 +97,7 @@ jobs:
         run: |
           $release = gh release view $env:DRAFT_TAG --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish | ConvertFrom-Json
           if (!$release.isDraft -or $release.targetCommitish -ne $env:SOURCE_SHA -or (git rev-parse HEAD) -ne $env:SOURCE_SHA) { throw 'Wrong draft or commit' }
-          $asset = "dist/Separatit-Windows-x64-GPU-$($env:SOURCE_SHA.Substring(0,7)).zip"
+          $asset = "dist/Separatit-Windows-x64-PlayerMix-$($env:SOURCE_SHA.Substring(0,7)).zip"
           Copy-Item dist/Separatit-Windows-x64-SCNet-test.zip $asset
           gh release upload $env:DRAFT_TAG $asset --repo $env:GITHUB_REPOSITORY --clobber
           exit $LASTEXITCODE
@@ -121,6 +121,9 @@ jobs:
             }
           }
           Get-Service -Name AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType
+      - name: Provision the signed VB-CABLE endpoints on the disposable Windows VM
+        shell: pwsh
+        run: ./windows/tests/Enable-TestCable.ps1 -Archive ./dist/Separatit-Windows-x64-SCNet-test/drivers/VB-CABLE.zip
       # Exercise the same model selection used by the mixer on a GPU-less Windows host.
       - name: Build and run the smoke harness
         shell: pwsh
