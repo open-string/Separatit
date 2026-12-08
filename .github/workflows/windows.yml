@@ -10,6 +10,10 @@ on:
         description: Check the full waveform at one fixed delay on a slowed callback clock
         type: boolean
         default: false
+      eight_workers:
+        description: Use the eight inference workers selected on a twelve-thread desktop
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -48,8 +52,13 @@ jobs:
           }
           Copy-Item b/Release/libopenblas.dll bins
       - name: Compare all eight channels, CPU time and real-time playback
-        if: ${{ ! inputs.controlled_clock }}
+        if: ${{ ! inputs.controlled_clock && ! inputs.eight_workers }}
         run: python .github/bench/compare.py
+      - name: Compare the eight-worker matrix sizes at identical completed work
+        if: ${{ inputs.eight_workers }}
+        env:
+          SCRATCH_WORKERS: '8'
+        run: python .github/bench/compare.py --no-live
       - name: Compare callback output at identical delay with enough CPU time
-        if: ${{ inputs.controlled_clock || inputs.platform == 'windows-2025' }}
+        if: ${{ ! inputs.eight_workers && (inputs.controlled_clock || inputs.platform == 'windows-2025') }}
         run: python .github/bench/compare.py --controlled-clock
