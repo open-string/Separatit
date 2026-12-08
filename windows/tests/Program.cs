@@ -123,7 +123,9 @@ internal static partial class Program
         Check(process.ExitCode == (gpu is null ? 2 : 0), $"Unexpected GPU test exit {process.ExitCode}: {root}");
         Check(gpu is null
             ? root.GetProperty("status").GetString() == "no-discrete-gpu" && !root.TryGetProperty("computeRtf", out _)
-            : root.GetProperty("device").GetString() == $"GPU · {gpu} (Vulkan)" && root.GetProperty("allFourStemsProducedAudio").GetBoolean(),
+            : root.GetProperty("device").GetString() == $"GPU · {gpu} (Vulkan)" && root.GetProperty("allFourStemsProducedAudio").GetBoolean()
+              && root.GetProperty("p95WithinBudget").GetBoolean() && root.GetProperty("p95StepBreakdownMs").GetProperty("vulkanGraphAndWait").GetDouble() > 0
+              && !string.IsNullOrEmpty(root.GetProperty("vulkanCapabilities").GetString()),
             "The packaged GPU diagnostic did not identify the device it ran on.");
         return new { status = "passed", diagnostic = root.Clone() };
     }
@@ -178,7 +180,13 @@ internal static partial class Program
             }
             Check(energy.Sum() > .01, "The engine did not produce any separated audio.");
             pacedP95 = sep_split_p95_ms(engine);
+            Check(NativeAudio.sep_split_p95_profile(engine, out var p) == 20, "Warm-up leaked into the live S′ profile.");
+            double[] phases = [p.AnalysisMs, p.PrepareMs, p.ComputeMs, p.ReadbackMs, p.MasksMs, p.SynthesisMs, p.PublishMs];
+            Check(phases.All(x => double.IsFinite(x) && x >= 0) && p.ComputeMs > 0 && p.SynthesisMs > 0 &&
+                  Math.Abs(phases.Sum() - pacedP95) < .001 && p.TotalMs == pacedP95, "The S′ profile does not explain the measured P95 step.");
             pacedStarved = NativeAudio.sep_split_starved(engine);
+            Check(NativeAudio.sep_split_reset(engine) == 0 && NativeAudio.sep_split_p95_profile(engine, out _) == 0,
+                  "A stream reset retained the previous S′ timing profile.");
         }
         finally { NativeAudio.sep_split_close(engine); }
 

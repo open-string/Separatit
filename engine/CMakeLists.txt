@@ -33,6 +33,10 @@ add_subdirectory(${GGML_DIR} ${CMAKE_CURRENT_BINARY_DIR}/ggml EXCLUDE_FROM_ALL)
 
 add_library(srf_dsp STATIC src/dsp.cpp src/feedback_canceller.cpp src/synth_drums.cpp)
 target_include_directories(srf_dsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include)
+if(MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|x64)$" AND NOT CMAKE_GENERATOR_PLATFORM MATCHES "ARM")
+  # Windows separation already checks AVX2/FMA. Keep independent mic/drum entry points at baseline.
+  set_source_files_properties(src/dsp.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+endif()
 
 add_library(srf_net STATIC src/net.cpp)
 target_include_directories(srf_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

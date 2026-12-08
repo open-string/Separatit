@@ -4,6 +4,7 @@
 #include "srf_stream.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -33,28 +34,39 @@ using namespace srf;
 
 namespace {
 
-long long now_us() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+long long now_ns() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 struct StepStats {
-    std::array<double, 256> times{}, sorted{};
+    std::array<srf_step_profile, 256> times{};
+    std::array<const srf_step_profile*, 256> sorted{};
     size_t count = 0, next = 0;
     std::atomic<double> p95{0.0};
     std::atomic<double> total{0.0};
+    std::mutex profile_mu;
+    srf_step_profile profile{};
+    int profile_count = 0;
 
-    void add(double ms) {
-        total.store(total.load(std::memory_order_relaxed) + ms, std::memory_order_relaxed);
-        times[next] = ms;
+    void add(const srf_step_profile& sample) {
+        total.store(total.load(std::memory_order_relaxed) + sample.total_ms, std::memory_order_relaxed);
+        times[next] = sample;
         next = (next + 1) % times.size();
         count = std::min(count + 1, times.size());
-        std::copy_n(times.begin(), count, sorted.begin());
+        for (size_t i = 0; i < count; ++i) sorted[i] = &times[i];
         const size_t percentile = 95 * (count - 1) / 100;
-        std::nth_element(sorted.begin(), sorted.begin() + percentile, sorted.begin() + count);
-        p95.store(sorted[percentile], std::memory_order_relaxed);
+        std::nth_element(sorted.begin(), sorted.begin() + percentile, sorted.begin() + count,
+                         [](auto a, auto b) { return a->total_ms < b->total_ms; });
+        std::lock_guard<std::mutex> lock(profile_mu);
+        profile = *sorted[percentile];
+        profile_count = (int)count;
+        p95.store(profile.total_ms, std::memory_order_relaxed);
     }
 
     void clear() {
         count = next = 0;
         total = p95 = 0;
+        std::lock_guard<std::mutex> lock(profile_mu);
+        profile = {};
+        profile_count = 0;
     }
 };
 
@@ -134,16 +146,26 @@ struct srf_stream {
         std::fprintf(stderr, "srf_stream: fatal: %s\n", msg.c_str());
     }
 
-    std::vector<float> separate(const float* x) {
+    std::vector<float> separate(const float* x, srf_step_profile& sample) {
+        const auto start = now_ns();
         std::vector<float> feats = an->push(x, chunk);
+        const auto analysis_done = now_ns();
         const int k = int(feats.size() / (size_t(4) * kFeatureChannels * kBands));
         net->add_features(feats.data(), k);
         std::vector<std::complex<float>> local_est;
         auto& est = cfg.optimize_balanced ? balanced_est : local_est;
         est.clear();
         const int emitted = net->step(est);
+        const auto net_done = now_ns();
         if (emitted > 0) sy->push_frames(est.data(), 4 * emitted);
-        return sy->read();                    // [stem * 2 + ch][n_out]
+        auto separated = sy->read();                    // [stem * 2 + ch][n_out]
+        sample.analysis_ms = (analysis_done - start) / 1e6;
+        sample.compute_ms = net->last_ns_compute / 1e6;
+        sample.readback_ms = net->last_ns_readback / 1e6;
+        sample.masks_ms = net->last_ns_mask / 1e6;
+        sample.prepare_ms = (net_done - analysis_done - net->last_ns_compute - net->last_ns_readback - net->last_ns_mask) / 1e6;
+        sample.synthesis_ms = (now_ns() - net_done) / 1e6;
+        return separated;
     }
 
     void reset_engine() {
@@ -164,7 +186,8 @@ struct srf_stream {
         // Do that here, before the host starts its audio callback and mutes the source.
         const std::vector<float> silence(2 * size_t(chunk), 0.f);
         const int tokens = an->latency_tokens + std::max(cfg.R, cfg.W + cfg.A + 1) + cfg.S;
-        for (int i = 0; i < tokens; i += cfg.S) separate(silence.data());
+        srf_step_profile warm{};
+        for (int i = 0; i < tokens; i += cfg.S) separate(silence.data(), warm);
         reset_engine();
     }
 
@@ -191,10 +214,14 @@ struct srf_stream {
             return;
         }
 #endif
-        const long long before = now_us();
-        const auto separated = separate(block);
+        srf_step_profile sample{};
+        const auto start = now_ns();
+        const auto separated = separate(block, sample);
         publish(separated.data(), int64_t(separated.size() / output_channels));
-        step_ms.add((now_us() - before) / 1e3);
+        sample.total_ms = (now_ns() - start) / 1e6;
+        sample.publish_ms = sample.total_ms - (sample.analysis_ms + sample.prepare_ms + sample.compute_ms +
+                                              sample.readback_ms + sample.masks_ms + sample.synthesis_ms);
+        step_ms.add(sample);
         steps.fetch_add(1, std::memory_order_relaxed);
     }
 
@@ -375,6 +402,10 @@ const char* srf_stream_device(const srf_stream* e) {
     return e->net ? e->net->device_description() : "CPU";
 }
 
+int srf_stream_vulkan_info(const srf_stream* e, char* info, size_t size) {
+    return e && e->net && e->net->vulkan_info(info, size);
+}
+
 void srf_stream_close(srf_stream* e) {
     if (!e) return;
     e->stop.store(true, std::memory_order_release);
@@ -451,5 +482,12 @@ double srf_stream_step_audio_ms(const srf_stream* e) {
 
 double srf_stream_step_ms_p95(const srf_stream* e) { return e ? e->step_ms.p95.load() : -1.0; }
 double srf_stream_step_ms_total(const srf_stream* e) { return e ? e->step_ms.total.load() : -1.0; }
+
+int srf_stream_p95_profile(srf_stream* e, srf_step_profile* profile) {
+    if (!e || !profile) return 0;
+    std::lock_guard<std::mutex> lock(e->step_ms.profile_mu);
+    *profile = e->step_ms.profile;
+    return e->step_ms.profile_count;
+}
 
 }  // extern "C"

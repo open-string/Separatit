@@ -626,6 +626,7 @@ struct vk_device_struct {
     vk::Device device;
     uint32_t vendor_id;
     vk::DriverId driver_id;
+    std::string driver_info;
     vk_device_architecture architecture;
     vk_queue compute_queue;
     vk_queue transfer_queue;
@@ -5293,6 +5294,11 @@ static vk_device ggml_vk_get_device(size_t idx) {
         device->properties = props2.properties;
         device->vendor_id = device->properties.vendorID;
         device->driver_id = driver_props.driverID;
+        device->driver_info = driver_props.driverName.data();
+        if (driver_props.driverInfo[0]) {
+            device->driver_info += " ";
+            device->driver_info += driver_props.driverInfo.data();
+        }
 
         if (device->driver_id == vk::DriverId::eMoltenvk) {
             // Disable external_memory_host until https://github.com/KhronosGroup/MoltenVK/pull/2622
@@ -15900,6 +15906,15 @@ ggml_backend_t ggml_backend_vk_init(size_t dev_num) {
 
 bool ggml_backend_is_vk(ggml_backend_t backend) {
     return backend != NULL && ggml_guid_matches(backend->guid, ggml_backend_vk_guid());
+}
+
+bool ggml_backend_vk_runtime_info(ggml_backend_t backend, char * info, size_t size) {
+    if (!ggml_backend_is_vk(backend) || !info || !size) return false;
+    const auto & device = static_cast<ggml_backend_vk_context *>(backend->context)->device;
+    const char * matrix = device->coopmat2 ? "NV_coopmat2" : device->coopmat_support ? "KHR_coopmat" : "none";
+    snprintf(info, size, "%s (driverVersion 0x%08x), FP16 %s, cooperative matrix %s",
+             device->driver_info.c_str(), device->properties.driverVersion, device->fp16 ? "yes" : "no", matrix);
+    return true;
 }
 
 int ggml_backend_vk_get_device_count() {

@@ -22,8 +22,7 @@
 // vector FMA rate.  The synthesis sum is the
 // reference's "one matmul", y[t] = 60 Re sum_k sum_j bb[k, j] up[t - 60 j] exp(j phi_k t), evaluated as
 // y[60 m + lat0 + p] = sum_k sum_d' K[k, d', p] w[k, m - d_max + d'] with the tap, its offset phasor and the factor 60 folded
-// into K (backend.py: wt).  Its inner loops use NEON intrinsics where available (define SRF_DSP_NO_NEON to disable) and a plain
-// C++ fallback elsewhere; both compute the same sum.
+// into K (backend.py: wt). The synthesis sum uses NEON on ARM and independent phase lanes on other targets.
 #include "dsp.hpp"
 #include "fft.hpp"
 
@@ -964,23 +963,26 @@ void synth_kernel(const SynthState& S, int L, int s0, int T, float* out) {
                 }
         }
 #else
-    for (int b = 0; b < NB; ++b)
-        for (int g = 0; g < T; ++g)
-            for (int p = 0; p < kFactor; ++p) {
-                float acc = 0.0f;
-                for (int k = 0; k < K; ++k) {
-                    const size_t row = ((size_t)k * L + s0 + g) * NB + b;
-                    const float* wr = S.wb_re.data() + row;
-                    const float* wi = S.wb_im.data() + row;
-                    const float* kr = S.kre.data() + ((size_t)k * NT) * P + p;
-                    const float* ki = S.kim.data() + ((size_t)k * NT) * P + p;
-                    float part = 0.0f;
-                    for (int d = 0; d < NT; ++d)
-                        part = (part + wr[(size_t)d * NB] * kr[(size_t)d * P]) + wi[(size_t)d * NB] * ki[(size_t)d * P];
-                    acc += part;
+    // A band's tap rows fit in L1. Accumulate its 60 phases (padded to 64) in
+    // parallel, keeping the reference order of the taps and bands in each lane.
+    for (int k = 0; k < K; ++k) {
+        const float* kr = S.kre.data() + (size_t)k * NT * P;
+        const float* ki = S.kim.data() + (size_t)k * NT * P;
+        for (int g = 0; g < T; ++g) {
+            for (int b = 0; b < NB; ++b) {
+                const size_t row = ((size_t)k * L + s0 + g) * NB + b;
+                alignas(32) float part[P]{};
+                for (int d = 0; d < NT; ++d) {
+                    const float re = S.wb_re[row + (size_t)d * NB];
+                    const float im = S.wb_im[row + (size_t)d * NB];
+                    for (int p = 0; p < P; ++p)
+                        part[p] = (part[p] + re * kr[d * P + p]) + im * ki[d * P + p];
                 }
-                out[((size_t)b * T + g) * P + p] = acc;
+                float* dst = out + ((size_t)b * T + g) * P;
+                for (int p = 0; p < P; ++p) dst[p] += part[p];
             }
+        }
+    }
 #endif
 }
 

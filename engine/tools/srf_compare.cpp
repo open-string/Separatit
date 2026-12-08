@@ -136,6 +136,12 @@ int run(const char* model, const char* input, const char* backend, const char* o
     const double busy = srf_stream_step_ms_total(s) / (1000.0 * frames / 48000);
     std::printf("steps %lld, starved samples %lld, step p95 %.2f ms, busy %.0f%%\n", srf_stream_steps(s),
                 srf_stream_starved(s), srf_stream_step_ms_p95(s), 100 * busy);
+    char info[768]{};
+    if (srf_stream_vulkan_info(s, info, sizeof info)) std::printf("%s\n", info);
+    srf_step_profile p{};
+    if (srf_stream_p95_profile(s, &p))
+        std::printf("P95 step %.2f ms: analysis %.2f, prepare/upload %.2f, graph %.2f, readback %.2f, masks %.2f, synthesis %.2f, publish %.2f\n",
+                    p.total_ms, p.analysis_ms, p.prepare_ms, p.compute_ms, p.readback_ms, p.masks_ms, p.synthesis_ms, p.publish_ms);
     const char* failure = srf_stream_error(s);
     const int status = failure ? 1 : 0;
     if (failure) std::fprintf(stderr, "stream error: %s\n", failure);

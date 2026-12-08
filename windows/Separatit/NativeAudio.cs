@@ -48,6 +48,21 @@ internal static class NativeAudio
     internal static extern double sep_split_p95_ms(IntPtr stream);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern double sep_split_total_ms(IntPtr stream);
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct StepProfile
+    {
+        internal double TotalMs, AnalysisMs, PrepareMs, ComputeMs, ReadbackMs, MasksMs, SynthesisMs, PublishMs;
+    }
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int sep_split_p95_profile(IntPtr stream, out StepProfile profile);
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int sep_split_vulkan_info(IntPtr stream, [Out] byte[] info, int length);
+    internal static string? VulkanInfo(IntPtr stream)
+    {
+        var info = new byte[768];
+        if (sep_split_vulkan_info(stream, info, info.Length) == 0) return null;
+        return Encoding.UTF8.GetString(info, 0, Array.IndexOf(info, (byte)0));
+    }
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern long sep_split_steps(IntPtr stream);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]

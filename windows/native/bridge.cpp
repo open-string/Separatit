@@ -153,6 +153,12 @@ API long long sep_split_steps(srf_stream* stream) { return srf_stream_steps(stre
 
 API double sep_split_p95_ms(srf_stream* stream) { return srf_stream_step_ms_p95(stream); }
 
+API int sep_split_p95_profile(srf_stream* stream, srf_step_profile* profile) { return srf_stream_p95_profile(stream, profile); }
+
+API int sep_split_vulkan_info(srf_stream* stream, char* info, int length) {
+    return length > 0 && srf_stream_vulkan_info(stream, info, static_cast<size_t>(length));
+}
+
 
 API int sep_split_process(srf_stream* stream, const float* left, const float* right, int frames, float* out) {
     return srf_stream_process(stream, left, right, frames, out);

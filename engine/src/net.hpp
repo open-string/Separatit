@@ -2,6 +2,7 @@
 // Semantics: SPEC.md §3-§4 (normative: the Python engine). Do not change signatures.
 #pragma once
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -38,6 +39,7 @@ public:
     void model_dims(int& dim, int& heads, int& ffn, int& n_layers) const;
 
     const char* device_description() const;
+    bool vulkan_info(char* info, std::size_t size) const;
     bool uses_vulkan() const;
     void reset();
 
@@ -64,6 +66,8 @@ public:
     // Wall time of the last step() in nanoseconds (0 on the CPU backend for the compute split is acceptable).
     long long last_ns_build = 0;
     long long last_ns_compute = 0;
+    long long last_ns_readback = 0;
+    long long last_ns_mask = 0;
     long long last_ns_total = 0;
 
 private:
