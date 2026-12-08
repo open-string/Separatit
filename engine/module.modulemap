@@ -7,3 +7,8 @@ module CStemPlugins {
     header "include/stem_plugins.h"
     export *
 }
+
+module CFeedbackCanceller {
+    header "include/feedback_canceller.h"
+    export *
+}

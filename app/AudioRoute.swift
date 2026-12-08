@@ -1,6 +1,7 @@
 import CoreAudio
 import CoreMIDI
 import Foundation
+import CFeedbackCanceller
 
 /// What went wrong, without wording. `Strings` describes it in the language on screen.
 enum RouteError: Error {
@@ -143,6 +144,7 @@ final class AudioRoute {
     private var captureChannel: Int?
     private var legacyOutput: LegacySystemOutput?
     private var instrumentChannel: Int?
+    private var feedbackCanceller: OpaquePointer?
     private(set) var midiMonitor: MIDIPracticeMonitor?
     private(set) var instrumentLoadFailed = false
     private var leftChannel = 0
@@ -246,6 +248,9 @@ final class AudioRoute {
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
             jamGain = JamGain(level: controls.jamTarget, rate: rate)
+            if case .audio(let input, _) = request.practice, !input.loopback, !output.loopback {
+                feedbackCanceller = sm_afc_open(Int32(rate.rounded()), rightChannel == nil ? 0 : 1)
+            }
             if let instrument = request.practice?.midiInstrument {
                 let endpoint: MIDIEndpointRef?
                 let notes: MIDINotes
@@ -308,6 +313,8 @@ final class AudioRoute {
         }
         renderer = nil
         midiMonitor = nil
+        sm_afc_close(feedbackCanceller)
+        feedbackCanceller = nil
     }
 
     private func validateFormat(_ scope: AudioObjectPropertyScope) throws {
@@ -342,7 +349,10 @@ final class AudioRoute {
         // Practice audio is mixed at the device rate after the model's delay line.
         jamGain.target = controls.jamTarget
         var jamPeak: Float = 0
-        if let instrumentChannel, let live = AudioChannel.find(instrumentChannel, in: inputs) {
+        let live = instrumentChannel.flatMap { AudioChannel.find($0, in: inputs) }
+        if let feedbackCanceller {
+            jamPeak = jamGain.mixMicrophone(live, into: outputL, right: outputR, afc: feedbackCanceller)
+        } else if let live {
             let frames = min(live.frames, outputL.frames, outputR?.frames ?? outputL.frames)
             for frame in 0..<frames {
                 let sample = live[frame] * jamGain.next()

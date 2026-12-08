@@ -1,3 +1,4 @@
+import CFeedbackCanceller
 import CoreAudio
 import CSprime
 import Foundation
@@ -77,6 +78,14 @@ struct JamGain {
     mutating func next() -> Float {
         current += min(step, max(-step, target - current))
         return current
+    }
+
+    mutating func mixMicrophone(_ input: AudioChannel?, into left: AudioChannel,
+                               right: AudioChannel?, afc: OpaquePointer) -> Float {
+        let frames = min(left.frames, right?.frames ?? left.frames)
+        return sm_afc_mix(afc, input?.samples, Int32(input?.frames ?? 0), Int32(input?.stride ?? 0),
+                          left.samples, Int32(left.stride), right?.samples, Int32(right?.stride ?? 0),
+                          Int32(frames), &current, target)
     }
 }
 

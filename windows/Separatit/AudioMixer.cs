@@ -79,6 +79,7 @@ internal sealed class AudioMixer : IDisposable
     private void Run(Route route, CancellationToken cancellationToken, TaskCompletionSource ready)
     {
         IntPtr split = IntPtr.Zero;
+        IntPtr afc = IntPtr.Zero;
         var initialized = CoInitializeEx(IntPtr.Zero, 0) >= 0;
         try
         {
@@ -121,20 +122,23 @@ internal sealed class AudioMixer : IDisposable
                 DiscardOnBufferOverflow = true,
                 ReadFully = true
             };
-            if (output is not null)
+            if (output is not null && device is not null)
             {
                 IWaveProvider provider = playback;
-                bool monoEndpoint = device?.AudioClient.MixFormat.Channels == 1;
+                bool monoEndpoint = device.AudioClient.MixFormat.Channels == 1;
                 if (monoEndpoint || route.SendToCable)
                 {
                     var mono = new StereoToMonoSampleProvider(playback.ToSampleProvider()) { LeftVolume = .5f, RightVolume = .5f };
                     provider = new SampleToWaveProvider(monoEndpoint ? mono : new MonoToStereoSampleProvider(mono));
                 }
                 output.Init(provider);
+                if (input is { UsesVirtualCable: false } && !route.ComputerKeys && route.MidiDevice < 0 &&
+                    !route.SendToCable && !VBCable.IsBasicAdapter(device))
+                    afc = NativeAudio.sep_afc_open(Rate, monoEndpoint ? 0 : 1);
             }
             output?.Play();
             ready.TrySetResult();
-            Mix(route, split, backing, input?.Source, output is null ? null : playback, cancellationToken);
+            Mix(route, split, afc, backing, input?.Source, output is null ? null : playback, cancellationToken);
             output?.Stop();
         }
         catch (Exception error)
@@ -144,12 +148,13 @@ internal sealed class AudioMixer : IDisposable
         }
         finally
         {
+            if (afc != IntPtr.Zero) NativeAudio.sep_afc_close(afc);
             if (split != IntPtr.Zero) NativeAudio.sep_split_close(split);
             if (initialized) CoUninitialize();
         }
     }
 
-    private void Mix(Route route, IntPtr split, ISampleProvider? backing, ISampleProvider? input,
+    private void Mix(Route route, IntPtr split, IntPtr afc, ISampleProvider? backing, ISampleProvider? input,
         BufferedWaveProvider? playback, CancellationToken token)
     {
         var dry = new float[Block * 2];
@@ -204,7 +209,7 @@ internal sealed class AudioMixer : IDisposable
             }
             if (split == IntPtr.Zero && route.HasMonitor) Array.Copy(dry, mix, dry.Length);
             Array.Clear(peak);
-            if (input is not null) input.Read(jam, 0, jam.Length);
+            int micFrames = (input?.Read(jam, 0, jam.Length) ?? 0) / 2;
             int eventCount = 0;
             while (eventCount < messages.Length && midi.TryDequeue(out var message)) messages[eventCount++] = message;
             var instrument = route.Jam && (route.ComputerKeys || route.MidiDevice >= 0) ? route.Instrument : null;
@@ -233,6 +238,7 @@ internal sealed class AudioMixer : IDisposable
                     }
                 }
 
+                if (afc != IntPtr.Zero) continue; // The native mixer adds the mic, clips, and saves the speaker reference.
                 if (route.Jam)
                 {
                     var note = instrument is null ? voice.Sample() : 0;
@@ -246,6 +252,8 @@ internal sealed class AudioMixer : IDisposable
                 mix[index] = Math.Clamp(mix[index], -1, 1);
                 mix[index + 1] = Math.Clamp(mix[index + 1], -1, 1);
             }
+            if (afc != IntPtr.Zero)
+                peak[4] = NativeAudio.sep_afc_mix(afc, jam, micFrames, mix, Block, ref gain[4], target[4]);
             for (var i = 0; i < peak.Length; i++)
                 Volatile.Write(ref peaks[i], Math.Max(peak[i], Volatile.Read(ref peaks[i]) * .90f));
 
@@ -280,6 +288,7 @@ internal sealed class CapturedInput : IDisposable
     private readonly MMDevice device;
     private readonly WasapiCapture capture;
     internal ISampleProvider Source { get; }
+    internal bool UsesVirtualCable { get; }
 
     internal CapturedInput(MMDevice device, bool loopback, int channel)
     {
@@ -287,6 +296,7 @@ internal sealed class CapturedInput : IDisposable
         capture = loopback ? new WasapiLoopbackCapture(device) : new WasapiCapture(device, true, 18);
         try
         {
+            UsesVirtualCable = !loopback && VBCable.IsBasicAdapter(device);
             var format = capture.WaveFormat;
             var buffer = new BufferedWaveProvider(format) { DiscardOnBufferOverflow = true, ReadFully = true };
             capture.DataAvailable += (_, e) => buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);

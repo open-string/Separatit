@@ -11,9 +11,20 @@
 #include <memory>
 #include <new>
 
+#include "feedback_canceller.h"
 #include "srf_stream.h"
 
 #define API extern "C" __declspec(dllexport)
+
+API sm_afc* sep_afc_open(int rate, int stereo) { return sm_afc_open(rate, stereo); }
+
+API void sep_afc_close(sm_afc* afc) { sm_afc_close(afc); }
+
+API float sep_afc_mix(sm_afc* afc, const float* mic, int mic_frames, float* mix,
+                      int frames, float* gain, float target) {
+    // An explicitly selected WASAPI input channel is duplicated to stereo.
+    return sm_afc_mix(afc, mic, mic_frames, 2, mix, 2, mix + 1, 2, frames, gain, target);
+}
 
 namespace {
 
