@@ -65,7 +65,7 @@ import SwiftUI
             MixerCommands(model: delegate.mixer)
         }
         Settings {
-            SettingsView(model: delegate.mixer, setMenuBarVisible: delegate.menuBar.setVisible,
+            SettingsView(setMenuBarVisible: delegate.menuBar.setVisible,
                          applyTier: delegate.mixer.performanceChanged)
         }
     }

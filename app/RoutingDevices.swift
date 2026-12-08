@@ -103,7 +103,8 @@ enum PracticeInput: Equatable {
 }
 
 struct VirtualAudioDevice {
-    static let twoTrackOutput = Self(uid: "SonicanvasVA_StemMixerTwoTrack_UID", name: "Separatit 2-Track", channels: 2)
+    // Keep the UID so existing sessions in recording apps still refer to the same device.
+    static let twoTrackOutput = Self(uid: "SonicanvasVA_StemMixerTwoTrack_UID", name: "Virtual Device", channels: 2)
     static let systemInput = Self(uid: "SonicanvasVA_StemMixerSystem_UID", name: "Separatit System Audio", channels: 2)
     let uid: String
     let name: String
@@ -111,6 +112,14 @@ struct VirtualAudioDevice {
 
     private static let bundleID = "audio.sonicanvas.virtualaudio"
     private static let configuration: AudioObjectPropertySelector = 0x77766367 // wvcg
+
+    static func isTwoTrackOutput(_ endpoint: AudioEndpoint) -> Bool {
+        guard endpoint.loopback, endpoint.inputs == 2, endpoint.outputs == 2, endpoint.uid != systemInput.uid else {
+            return false
+        }
+        return endpoint.uid == twoTrackOutput.uid
+            || (endpoint.uid.hasPrefix("SonicanvasVA_") && endpoint.name == twoTrackOutput.name)
+    }
 
     static var driverID: AudioObjectID? {
         HAL.objectIDs(HAL.system, kAudioHardwarePropertyPlugInList).first {

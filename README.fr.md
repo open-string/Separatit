@@ -57,7 +57,7 @@ Arrêter la séparation ou quitter l’app rétablit la lecture normale de la so
 
 **Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec l’interrupteur Separatit et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Une fois la fenêtre fermée, Separatit reste dans la barre des menus. Un point vert indique que le moteur de séparation est actif. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
 
-**Sortie.** Choisissez le périphérique de sortie en bas de la fenêtre. Dans **Réglages**, **Ajouter une sortie virtuelle à deux pistes…** crée `Separatit 2-Track`, que d’autres apps peuvent utiliser comme entrée. L’installation du pilote demande l’autorisation d’un administrateur et redémarre le service audio de macOS.
+**Sortie.** Choisissez **Virtual Device** dans le menu de sortie en bas de la fenêtre pour envoyer deux pistes vers une autre app. Dans cette app, sélectionnez ce même périphérique en entrée. Sur une installation plus ancienne, il peut apparaître sous le nom `Separatit 2-Track` dans l’app réceptrice. L’installation du pilote demande l’autorisation d’un administrateur et redémarre le service audio de macOS.
 
 **Sing/Jam.** Cliquez sur **Sing/Jam** en bas à droite, puis choisissez l’entrée d’une interface audio ou un appareil MIDI. Lorsqu’un instrument plug-in est sélectionné, le bouton à curseurs situé à côté (⌥⌘E) ouvre son éditeur. Après avoir installé de nouveaux instruments, choisissez **Rechercher les plug-ins** dans le menu.
 

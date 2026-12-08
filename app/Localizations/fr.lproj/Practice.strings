@@ -1,6 +1,5 @@
 "practice" = "Sing/Jam";
 "chooseOutput" = "Choisir le périphérique de sortie";
-"addVirtual" = "Ajouter une sortie virtuelle à deux pistes…";
 "virtual.installing" = "Terminez l’installation du pilote audio virtuel dans le programme d’installation.";
 "virtual.creating" = "Création de la sortie virtuelle…";
 "virtual.failed" = "Impossible de créer la sortie virtuelle à deux pistes.";
@@ -10,7 +9,6 @@
 "channel" = "Canal %d";
 "inputLost" = "L’entrée d’instrument a été déconnectée.";
 "inputPermission" = "Autoriser le microphone dans Réglages Système";
-"loopback" = "Choisissez une entrée et une sortie distinctes pour éviter une boucle.";
 "afc.failed" = "Impossible d’activer la suppression du larsen du micro.";
 "useHeadphones" = "Mettez un casque avant d’utiliser le micro.";
 "headphonesConnected" = "Casque connecté";

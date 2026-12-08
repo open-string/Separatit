@@ -57,7 +57,7 @@ Stopping separation or quitting restores normal playback of the source.
 
 **Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the Separatit switch and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window keeps Separatit in the menu bar. A green dot on its icon shows when the separation engine is running. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
 
-**Output.** Choose the output device at the bottom of the window. In **Settings**, **Add Two-Track Virtual Output** creates `Separatit 2-Track`, which other apps can use as an input. Installing the driver asks for administrator approval and restarts the macOS audio service.
+**Output.** Choose **Virtual Device** in the output menu at the bottom of the window to send two tracks to another app. Choose that device as the input in the other app. Older installations may list it as `Separatit 2-Track` in the receiving app. Installing the driver asks for administrator approval and restarts the macOS audio service.
 
 **Sing/Jam.** Click **Sing/Jam** at the bottom right and choose an audio interface input or a MIDI device. With an instrument plug-in selected, the sliders button next to it (⌥⌘E) opens its editor. Rescan from the menu after installing new instruments. Without a MIDI device, Sing/Jam opens the on-screen keyboard; choose **Computer Keyboard** in the MIDI input menu or press ⌘K to play while Separatit is in front:
 

@@ -1,6 +1,5 @@
 "practice" = "Sing/Jam";
 "chooseOutput" = "出力デバイスを選択";
-"addVirtual" = "2トラック仮想出力を追加…";
 "virtual.installing" = "インストーラで仮想オーディオドライバのインストールを完了してください。";
 "virtual.creating" = "仮想出力を作成中…";
 "virtual.failed" = "2トラック仮想出力を作成できませんでした。";
@@ -10,7 +9,6 @@
 "channel" = "チャンネル %d";
 "inputLost" = "楽器入力の接続が切れました。";
 "inputPermission" = "システム設定でマイクへのアクセスを許可";
-"loopback" = "ループを防ぐため、異なる入力と出力を選択してください。";
 "afc.failed" = "マイクのハウリング抑制を開始できませんでした。";
 "useHeadphones" = "マイクを使う前にヘッドホンを装着してください";
 "headphonesConnected" = "ヘッドホンを接続しました";

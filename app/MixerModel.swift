@@ -237,7 +237,7 @@ private final class RouteWorker: @unchecked Sendable {
     private var didScanInstruments = false
 
     enum PracticeIssue: String {
-        case inputLost, inputPermission, loopback
+        case inputLost, inputPermission
     }
 
     enum InstrumentIssue: String {
@@ -258,7 +258,13 @@ private final class RouteWorker: @unchecked Sendable {
     var needsSystemAudioDriver: Bool { !CaptureSource.supportsProcessTaps && VirtualAudioDevice.driverID == nil }
     var outputs: [AudioEndpoint] { endpoints.filter { $0.outputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
     var selectedOutputUID: String? { automaticOutputUID ?? outputUID }
-    var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
+    var virtualOutput: AudioEndpoint? {
+        let candidates = outputs.filter(VirtualAudioDevice.isTwoTrackOutput)
+        return candidates.first { $0.uid == outputUID }
+            ?? candidates.first { $0.name == VirtualAudioDevice.twoTrackOutput.name }
+            ?? candidates.first
+    }
+    var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 && !$0.loopback } }
     var monitoringInstrument: Bool { activeRequest?.practice != nil }
     var midiInstrument: MIDIInstrument { midiInstruments.first(where: { $0.id == midiInstrumentID }) ?? .synthDrums }
 
@@ -269,6 +275,7 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     func selectOutput(_ uid: String?) {
+        if virtualStatus == .installing || virtualStatus == .failed { virtualStatus = .idle }
         guard outputUID != uid || automaticOutputUID != nil else { return }
         automaticOutputUID = nil
         outputUID = uid
@@ -367,20 +374,25 @@ private final class RouteWorker: @unchecked Sendable {
         systemAudioInstallStatus = VirtualAudioDevice.openInstaller() ? .installing : .failed
     }
 
-    func addVirtualOutput() {
-        guard virtualStatus != .creating else { return }
+    func selectVirtualOutput() {
+        guard !shuttingDown, virtualStatus != .creating else { return }
+        if let virtualOutput {
+            selectOutput(virtualOutput.uid)
+            return
+        }
         if VirtualAudioDevice.driverID == nil {
             virtualStatus = VirtualAudioDevice.openInstaller() ? .installing : .failed
             return
         }
 
+        let previousOutput = outputUID
         virtualStatus = .creating
         DispatchQueue.global(qos: .userInitiated).async {
-            let success = (try? VirtualAudioDevice.twoTrackOutput.create()) != nil
+            let endpoint = try? VirtualAudioDevice.twoTrackOutput.create()
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.virtualStatus = success ? .idle : .failed
-                if success { self.selectOutput(VirtualAudioDevice.twoTrackOutput.uid) }
+                guard let self, !self.shuttingDown else { return }
+                self.virtualStatus = endpoint == nil ? .failed : .idle
+                if let endpoint, self.outputUID == previousOutput { self.selectOutput(endpoint.uid) }
             }
         }
     }
@@ -442,7 +454,7 @@ private final class RouteWorker: @unchecked Sendable {
         let defaultOutput = LegacySystemOutput.monitorOutputID(systemOutput, devices: devices)
         let selectedMic: String?
         if practiceEnabled, case .audio(let uid, _) = practiceSelection,
-           devices.contains(where: { $0.uid == uid && $0.inputs > 0 && !$0.loopback }) {
+           practiceAudioInputs.contains(where: { $0.uid == uid }) {
             selectedMic = uid
         } else {
             selectedMic = nil
@@ -467,7 +479,7 @@ private final class RouteWorker: @unchecked Sendable {
         }
         if output != currentOutput { output = currentOutput }
         if midiSources != detectedMIDI { midiSources = detectedMIDI }
-        if virtualStatus == .installing && VirtualAudioDevice.driverID != nil { addVirtualOutput() }
+        if virtualStatus == .installing && VirtualAudioDevice.driverID != nil { selectVirtualOutput() }
         if systemAudioInstallStatus != .idle && !needsSystemAudioDriver { systemAudioInstallStatus = .idle }
 
         if CaptureSource.supportsProcessTaps {
@@ -600,10 +612,6 @@ private final class RouteWorker: @unchecked Sendable {
             guard let input = practiceAudioInputs.first(where: { $0.uid == uid }),
                   (0..<input.inputs).contains(channel) else {
                 issue = .inputLost
-                return nil
-            }
-            guard input.uid != output?.uid || !input.loopback else {
-                issue = .loopback
                 return nil
             }
             guard !showsHeadphonePrompt else { return nil }

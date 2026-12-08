@@ -1,6 +1,5 @@
 "practice" = "Sing/Jam";
 "chooseOutput" = "Ausgabegerät wählen";
-"addVirtual" = "Virtuellen Zweispurausgang hinzufügen…";
 "virtual.installing" = "Schließe die Installation des virtuellen Audiotreibers im Installationsprogramm ab.";
 "virtual.creating" = "Virtueller Ausgang wird erstellt…";
 "virtual.failed" = "Der virtuelle Zweispurausgang konnte nicht erstellt werden.";
@@ -10,7 +9,6 @@
 "channel" = "Kanal %d";
 "inputLost" = "Der Instrumenteneingang wurde getrennt.";
 "inputPermission" = "Mikrofonzugriff in den Systemeinstellungen erlauben";
-"loopback" = "Wähle verschiedene Ein- und Ausgänge, um eine Schleife zu vermeiden.";
 "afc.failed" = "Die Rückkopplungsunterdrückung für das Mikrofon konnte nicht gestartet werden.";
 "useHeadphones" = "Setze vor dem Einschalten des Mikrofons Kopfhörer auf.";
 "headphonesConnected" = "Kopfhörer angeschlossen";

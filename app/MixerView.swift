@@ -69,6 +69,13 @@ struct MixerView: View {
             .padding(.top, 16)
             footer
                 .padding(.top, 16)
+            if model.virtualStatus != .idle {
+                Text(language.practiceText("virtual." + model.virtualStatus.rawValue))
+                    .font(.footnote)
+                    .foregroundStyle(Color(Palette.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+            }
             if model.practiceEnabled {
                 practiceControls
                     .padding(.top, 4)
@@ -209,16 +216,24 @@ struct MixerView: View {
     }
 
     private var outputMenu: some View {
-        let output = model.output?.name ?? strings.defaultOutput
+        let name = VirtualAudioDevice.twoTrackOutput.name
+        let output = model.output.map { VirtualAudioDevice.isTwoTrackOutput($0) ? name : $0.name } ?? strings.defaultOutput
         return Menu {
             deviceChoice(strings.defaultOutput, symbol: "speaker.wave.2", selected: model.selectedOutputUID == nil) {
                 model.selectOutput(nil)
             }
             Divider()
-            ForEach(model.outputs.filter { $0.uid != VirtualAudioDevice.twoTrackOutput.uid }) { endpoint in
+            ForEach(model.outputs.filter { !VirtualAudioDevice.isTwoTrackOutput($0) }) { endpoint in
                 deviceChoice(endpoint.name, symbol: outputSymbol(endpoint), selected: model.selectedOutputUID == endpoint.uid) {
                     model.selectOutput(endpoint.uid)
                 }
+            }
+            if let virtualOutput = model.virtualOutput {
+                deviceChoice(name, symbol: "cable.connector", selected: model.selectedOutputUID == virtualOutput.uid,
+                             choose: model.selectVirtualOutput)
+            } else {
+                Button(action: model.selectVirtualOutput) { Label(name, systemImage: "cable.connector") }
+                    .disabled(model.virtualStatus == .creating)
             }
         } label: {
             RouteLabel(name: output, direction: .output)
@@ -280,14 +295,14 @@ struct MixerView: View {
                 Section(language.practiceText("audioInputs")) {
                     ForEach(model.practiceAudioInputs) { endpoint in
                         if endpoint.inputs == 1 {
-                            inputChoice(.audio(endpoint.uid, 0), name: endpoint.name, symbol: inputSymbol(endpoint))
+                            inputChoice(.audio(endpoint.uid, 0), name: endpoint.name, symbol: "music.mic")
                         } else {
                             Menu {
                                 ForEach(0..<endpoint.inputs, id: \.self) { channel in
                                     inputChoice(.audio(endpoint.uid, channel), name: inputName(channel), symbol: channelSymbol(channel))
                                 }
                             } label: {
-                                Label(endpoint.name, systemImage: inputSymbol(endpoint))
+                                Label(endpoint.name, systemImage: "music.mic")
                             }
                         }
                     }
@@ -404,7 +419,7 @@ struct MixerView: View {
         switch model.practiceSelection {
         case .audio(let uid, let channel):
             if let device = model.practiceAudioInputs.first(where: { $0.uid == uid }) {
-                return PickerLabel(symbol: inputSymbol(device), name: device.name,
+                return PickerLabel(symbol: "music.mic", name: device.name,
                                    detail: device.inputs > 1 ? channelSymbol(channel) : nil)
             }
         case .midi(let id):
@@ -453,8 +468,6 @@ struct MixerView: View {
             Label(name, systemImage: symbol)
         }
     }
-
-    private func inputSymbol(_ endpoint: AudioEndpoint) -> String { endpoint.loopback ? "cable.connector" : "music.mic" }
 
     private func outputSymbol(_ endpoint: AudioEndpoint) -> String { endpoint.loopback ? "cable.connector" : "hifispeaker" }
 

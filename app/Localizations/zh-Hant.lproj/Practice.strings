@@ -1,6 +1,5 @@
 "practice" = "Sing/Jam";
 "chooseOutput" = "選擇輸出裝置";
-"addVirtual" = "新增雙軌虛擬輸出…";
 "virtual.installing" = "請在安裝程式中完成虛擬音訊驅動程式安裝。";
 "virtual.creating" = "正在建立虛擬輸出…";
 "virtual.failed" = "無法建立雙軌虛擬輸出。";
@@ -10,7 +9,6 @@
 "channel" = "聲道 %d";
 "inputLost" = "樂器輸入已中斷連線。";
 "inputPermission" = "在系統設定中允許麥克風存取";
-"loopback" = "請選擇不同的輸入和輸出，以避免迴路。";
 "afc.failed" = "無法啟動麥克風回授消除。";
 "useHeadphones" = "開麥前請戴上耳機";
 "headphonesConnected" = "耳機已接入";

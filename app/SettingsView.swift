@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @ObservedObject var model: MixerModel
     let setMenuBarVisible: (Bool) -> Void
     let applyTier: () -> Void
 
@@ -30,29 +29,6 @@ struct SettingsView: View {
                 .pickerStyle(.radioGroup)
             } footer: {
                 note(strings.performanceNote)
-            }
-            Section {
-                let device = VirtualAudioDevice.twoTrackOutput
-                if model.outputs.contains(where: { $0.uid == device.uid }) {
-                    let selected = model.selectedOutputUID == device.uid
-                    Button {
-                        model.selectOutput(device.uid)
-                    } label: {
-                        Label(device.name, systemImage: selected ? "checkmark" : "arrow.right.circle")
-                    }
-                    .disabled(selected)
-                } else {
-                    Button(action: model.addVirtualOutput) {
-                        Label(language.practiceText("addVirtual"), systemImage: "plus")
-                    }
-                    .disabled(model.virtualStatus == .creating)
-                }
-            } header: {
-                Text(language.practiceText("chooseOutput"))
-            } footer: {
-                if model.virtualStatus != .idle {
-                    note(language.practiceText("virtual." + model.virtualStatus.rawValue))
-                }
             }
             Section {
                 Toggle(strings.showInMenuBar, isOn: $showInMenuBar)
