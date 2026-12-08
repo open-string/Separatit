@@ -11,7 +11,8 @@ using NAudio.Wave.SampleProviders;
 namespace Separatit;
 
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
-    bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable)
+    bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable,
+    bool SynthDrums = false)
 {
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
 }
@@ -80,6 +81,7 @@ internal sealed class AudioMixer : IDisposable
     {
         IntPtr split = IntPtr.Zero;
         IntPtr afc = IntPtr.Zero;
+        IntPtr drums = IntPtr.Zero;
         var initialized = CoInitializeEx(IntPtr.Zero, 0) >= 0;
         try
         {
@@ -92,6 +94,11 @@ internal sealed class AudioMixer : IDisposable
             using var input = route.Jam && route.Input is not null
                 ? new CapturedInput(devices.GetDevice(route.Input), false, route.InputChannel) : null;
             using var keyboard = route.Jam && route.MidiDevice >= 0 ? new MidiIn(route.MidiDevice) : null;
+            if (route.Jam && (route.ComputerKeys || keyboard is not null) && route.SynthDrums)
+            {
+                drums = NativeAudio.sep_drums_open(Rate);
+                if (drums == IntPtr.Zero) throw new InvalidOperationException("Could not open the synth drum kit.");
+            }
             if (keyboard is not null)
             {
                 keyboard.MessageReceived += (_, e) =>
@@ -138,7 +145,7 @@ internal sealed class AudioMixer : IDisposable
             }
             output?.Play();
             ready.TrySetResult();
-            Mix(route, split, afc, backing, input?.Source, output is null ? null : playback, cancellationToken);
+            Mix(route, split, afc, drums, backing, input?.Source, output is null ? null : playback, cancellationToken);
             output?.Stop();
         }
         catch (Exception error)
@@ -149,12 +156,13 @@ internal sealed class AudioMixer : IDisposable
         finally
         {
             if (afc != IntPtr.Zero) NativeAudio.sep_afc_close(afc);
+            if (drums != IntPtr.Zero) NativeAudio.sep_drums_close(drums);
             if (split != IntPtr.Zero) NativeAudio.sep_split_close(split);
             if (initialized) CoUninitialize();
         }
     }
 
-    private void Mix(Route route, IntPtr split, IntPtr afc, ISampleProvider? backing, ISampleProvider? input,
+    private void Mix(Route route, IntPtr split, IntPtr afc, IntPtr drums, ISampleProvider? backing, ISampleProvider? input,
         BufferedWaveProvider? playback, CancellationToken token)
     {
         var dry = new float[Block * 2];
@@ -171,6 +179,8 @@ internal sealed class AudioMixer : IDisposable
         var messages = new uint[256];
         var instrumentLeft = new float[Block];
         var instrumentRight = new float[Block];
+        var instrument = route.Jam && (route.ComputerKeys || route.MidiDevice >= 0) ? route.Instrument : null;
+        bool bufferedInstrument = instrument is not null || drums != IntPtr.Zero;
         var bassLeft = BiQuadFilter.LowPassFilter(Rate, 700, .7071f);
         var bassRight = BiQuadFilter.LowPassFilter(Rate, 700, .7071f);
         var clock = Stopwatch.StartNew();
@@ -212,8 +222,8 @@ internal sealed class AudioMixer : IDisposable
             int micFrames = (input?.Read(jam, 0, jam.Length) ?? 0) / 2;
             int eventCount = 0;
             while (eventCount < messages.Length && midi.TryDequeue(out var message)) messages[eventCount++] = message;
-            var instrument = route.Jam && (route.ComputerKeys || route.MidiDevice >= 0) ? route.Instrument : null;
             if (instrument is not null) instrument.Process(messages, eventCount, instrumentLeft, instrumentRight, Block);
+            else if (drums != IntPtr.Zero) NativeAudio.sep_drums_render(drums, messages, eventCount, instrumentLeft, instrumentRight, Block);
             else if (route.Jam && (route.ComputerKeys || route.MidiDevice >= 0))
                 for (var i = 0; i < eventCount; i++)
                 {
@@ -241,10 +251,10 @@ internal sealed class AudioMixer : IDisposable
                 if (afc != IntPtr.Zero) continue; // The native mixer adds the mic, clips, and saves the speaker reference.
                 if (route.Jam)
                 {
-                    var note = instrument is null ? voice.Sample() : 0;
+                    var note = bufferedInstrument ? 0 : voice.Sample();
                     var level = Ramp(ref gain[4], target[4]);
-                    var l = (jam[index] + (instrument is null ? note : instrumentLeft[frame])) * level;
-                    var r = (jam[index + 1] + (instrument is null ? note : instrumentRight[frame])) * level;
+                    var l = (jam[index] + (bufferedInstrument ? instrumentLeft[frame] : note)) * level;
+                    var r = (jam[index + 1] + (bufferedInstrument ? instrumentRight[frame] : note)) * level;
                     mix[index] += l;
                     mix[index + 1] += r;
                     peak[4] = Math.Max(peak[4], Math.Max(Math.Abs(l), Math.Abs(r)));

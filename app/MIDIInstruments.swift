@@ -6,6 +6,7 @@ import CoreAudioKit
 struct MIDIInstrument: Equatable, Identifiable {
     enum Source: Equatable {
         case piano
+        case synthDrums
         case audioUnit(type: UInt32, subtype: UInt32, manufacturer: UInt32)
         case vst(path: String, classID: String)
     }
@@ -15,16 +16,18 @@ struct MIDIInstrument: Equatable, Identifiable {
     let source: Source
 
     static let piano = Self(id: "piano", name: "Piano", source: .piano)
+    static let synthDrums = Self(id: "synth-drums", name: "Synth Drum Kit", source: .synthDrums)
+    static let builtIns = [piano, synthDrums]
 
     var format: String {
         switch source {
-        case .piano: ""
+        case .piano, .synthDrums: ""
         case .audioUnit: "AU"
         case .vst(let path, _): path.lowercased().hasSuffix(".vst3") ? "VST3" : "VST2"
         }
     }
 
-    var isPlugin: Bool { source != .piano }
+    var isPlugin: Bool { !format.isEmpty }
 
     static func available() -> [Self] {
         (audioUnits() + vstInstruments()).sorted {

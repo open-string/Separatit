@@ -13,8 +13,15 @@
 
 #include "feedback_canceller.h"
 #include "srf_stream.h"
+#include "synth_drums.h"
 
 #define API extern "C" __declspec(dllexport)
+
+API sm_drums* sep_drums_open(double rate) { return sm_drums_open(rate); }
+API void sep_drums_close(sm_drums* kit) { sm_drums_close(kit); }
+API void sep_drums_render(sm_drums* kit, const uint32_t* events, int count, float* left, float* right, int frames) {
+    sm_drums_render(kit, events, count, left, right, frames);
+}
 
 API sm_afc* sep_afc_open(int rate, int stereo) { return sm_afc_open(rate, stereo); }
 

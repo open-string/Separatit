@@ -30,6 +30,17 @@
 "systemAudioUnavailable" = "Systemaudio konnte nicht verbunden werden. Prüfe den Audiotreiber und das Ausgabegerät.";
 "systemOutputChanged" = "Die Systemausgabe wurde geändert. Starte die Trennung erneut, um die neue Ausgabe zu verwenden.";
 "builtInPiano" = "Integriertes Klavier";
+"builtInSynthDrums" = "Integriertes Synth-Drumkit";
+"drum.lowTom" = "Tiefes Tom";
+"drum.midTom" = "Mittl. Tom";
+"drum.highTom" = "Hohes Tom";
+"drum.crash" = "Crash";
+"drum.ride" = "Ride";
+"drum.kick" = "Kick";
+"drum.snare" = "Snare";
+"drum.closedHat" = "Hi-Hat zu";
+"drum.openHat" = "Hi-Hat offen";
+"drum.clap" = "Clap";
 "choosePlugin" = "MIDI-Instrument auswählen";
 "editPlugin" = "Plug-in bearbeiten";
 "scanPlugins" = "Plug-ins erneut suchen";

@@ -10,6 +10,14 @@ internal static class NativeAudio
     private const string Dll = "separatit_native.dll";
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr sep_drums_open(double rate);
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void sep_drums_close(IntPtr kit);
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void sep_drums_render(IntPtr kit, [In] uint[] messages, int count,
+        [Out] float[] left, [Out] float[] right, int frames);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr sep_afc_open(int rate, int stereo);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void sep_afc_close(IntPtr afc);

@@ -119,6 +119,7 @@ private struct RouteProgress {
 
 private struct RouteStart {
     let latency: Int
+    let separating: Bool
     let instrumentLoadFailed: Bool
     let feedback: FeedbackStatus
 }
@@ -153,7 +154,8 @@ private final class RouteWorker: @unchecked Sendable {
                                                keyboardNotes: self.keyboardNotes, models: self.models,
                                                stillCurrent: { self.generation.load() == revision })
                     if self.generation.load() == revision { self.route = route }
-                    return RouteStart(latency: route.latency, instrumentLoadFailed: route.instrumentLoadFailed, feedback: route.feedback)
+                    return RouteStart(latency: route.latency, separating: route.isSeparating,
+                                      instrumentLoadFailed: route.instrumentLoadFailed, feedback: route.feedback)
                 }
             }
             guard self.generation.load() == revision else { return }
@@ -220,7 +222,7 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var practiceSelection: PracticeSelection?
     @Published private(set) var practiceIssue: PracticeIssue?
     @Published private(set) var feedback: FeedbackStatus = .inactive
-    @Published private(set) var midiInstruments: [MIDIInstrument] = []
+    @Published private(set) var midiInstruments = MIDIInstrument.builtIns
     @Published private(set) var midiInstrumentID = UserDefaults.standard.string(forKey: "jamMIDIInstrument") ?? MIDIInstrument.piano.id
     @Published private(set) var instrumentScanRunning = false
     @Published private(set) var instrumentIssue: InstrumentIssue?
@@ -230,6 +232,7 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var levels = Array(repeating: StemLevel(), count: Stem.allCases.count)
     @Published private(set) var jamLevel = StemLevel()
     @Published private(set) var enabled = false
+    @Published private(set) var separationRunning = false
 
     private let controls = MixControls()
     private let meters = MixMeters()
@@ -318,6 +321,7 @@ private final class RouteWorker: @unchecked Sendable {
             failedRequest = nil
             refresh()
         }
+        musicalTyping.setDrumKit(midiInstrument == .synthDrums)
         musicalTyping.show()
         musicalTyping.enable()
     }
@@ -325,6 +329,7 @@ private final class RouteWorker: @unchecked Sendable {
     func selectMIDIInstrument(_ instrument: MIDIInstrument) {
         guard midiInstrumentID != instrument.id else { return }
         midiInstrumentID = instrument.id
+        musicalTyping.setDrumKit(instrument == .synthDrums)
         UserDefaults.standard.set(instrument.id, forKey: "jamMIDIInstrument")
         if practiceEnabled { refresh() }
     }
@@ -336,7 +341,7 @@ private final class RouteWorker: @unchecked Sendable {
             let instruments = MIDIInstrument.available()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                self.midiInstruments = instruments
+                self.midiInstruments = MIDIInstrument.builtIns + instruments
                 self.didScanInstruments = true
                 self.instrumentScanRunning = false
                 self.refresh()
@@ -527,6 +532,7 @@ private final class RouteWorker: @unchecked Sendable {
     func shutdown(_ completion: @escaping @MainActor () -> Void) {
         guard !shuttingDown else { return }
         shuttingDown = true
+        separationRunning = false
         instrumentEditor.close()
         musicalTyping.disable()
         worker.shutdown(completion)
@@ -555,6 +561,7 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     private func closeRoute() {
+        separationRunning = false
         resetInstrumentEditor()
         feedback = .inactive
         activeRequest = nil
@@ -652,11 +659,13 @@ private final class RouteWorker: @unchecked Sendable {
         resetInstrumentEditor()
         feedback = .inactive
         activeRequest = request
+        separationRunning = false
         phase = .starting
         worker.change(to: request) { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let state):
+                self.separationRunning = state.separating
                 self.lastCallbacks = 0
                 self.lastHeartbeat = .now
                 self.phase = .waiting(state.latency)

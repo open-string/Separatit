@@ -1,14 +1,18 @@
+import CoreMIDI
 import SwiftUI
 
 @MainActor final class MixerAppDelegate: NSObject, NSApplicationDelegate {
     let mixer = MixerModel()
     private(set) lazy var menuBar = MenuBar(mixer: mixer)
+    private var midiCatalog: MIDIClientRef = 0
 
     // Runs before the first window appears, so it never flashes in the wrong appearance.
     func applicationWillFinishLaunching(_ notification: Notification) { AppAppearance.saved.apply() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         mixer.preloadModel()
+        // CoreMIDI delivers device changes on its first client's run loop. The device poll runs off-main.
+        MIDIClientCreate("Separatit MIDI Devices" as CFString, nil, nil, &midiCatalog)
         LegacySystemOutput.recoverAfterExit()
         menuBar.setVisible(MenuBar.isEnabled)
         // Asked now, so that the first start separates at once.
@@ -22,7 +26,11 @@ import SwiftUI
         }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !menuBar.holdsWindow }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if midiCatalog != 0 { MIDIClientDispose(midiCatalog) }
+    }
 
     // Opening the app again also brings the window back, in case the menu bar has no room for the icon.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -32,6 +40,7 @@ import SwiftUI
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        menuBar.prepareToQuit()
         mixer.shutdown { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }
@@ -39,13 +48,16 @@ import SwiftUI
 
 @main struct StemMixerApp: App {
     @NSApplicationDelegateAdaptor(MixerAppDelegate.self) private var delegate
+    @Environment(\.openWindow) private var openWindow
 
     init() { AppLanguage.saved.applyToSystemMenus() }
 
     var body: some Scene {
         Window("Separatit", id: "mixer") {
             MixerView(model: delegate.mixer)
-                .background(WindowReader { delegate.menuBar.attach($0) })
+                .background(WindowReader { window in
+                    delegate.menuBar.attach(window) { openWindow(id: "mixer") }
+                })
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)

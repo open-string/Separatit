@@ -30,6 +30,17 @@
 "systemAudioUnavailable" = "無法接入系統音訊。請檢查虛擬音效裝置和輸出裝置。";
 "systemOutputChanged" = "系統輸出已切換。重新開啟分離即可使用新輸出。";
 "builtInPiano" = "內建鋼琴";
+"builtInSynthDrums" = "內建合成爵士鼓";
+"drum.lowTom" = "低嗵鼓";
+"drum.midTom" = "中嗵鼓";
+"drum.highTom" = "高嗵鼓";
+"drum.crash" = "碎音鈸";
+"drum.ride" = "疊音鈸";
+"drum.kick" = "大鼓";
+"drum.snare" = "小鼓";
+"drum.closedHat" = "閉鈸";
+"drum.openHat" = "開鈸";
+"drum.clap" = "拍手";
 "choosePlugin" = "選擇 MIDI 樂器";
 "editPlugin" = "編輯外掛";
 "scanPlugins" = "重新掃描外掛";

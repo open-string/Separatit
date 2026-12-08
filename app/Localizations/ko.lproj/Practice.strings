@@ -30,6 +30,17 @@
 "systemAudioUnavailable" = "시스템 오디오를 연결할 수 없습니다. 오디오 드라이버와 출력 장치를 확인하세요.";
 "systemOutputChanged" = "시스템 출력이 변경되었습니다. 새 출력을 사용하려면 분리를 다시 시작하세요.";
 "builtInPiano" = "내장 피아노";
+"builtInSynthDrums" = "내장 신스 드럼 키트";
+"drum.lowTom" = "로우 탐";
+"drum.midTom" = "미드 탐";
+"drum.highTom" = "하이 탐";
+"drum.crash" = "크래시";
+"drum.ride" = "라이드";
+"drum.kick" = "킥";
+"drum.snare" = "스네어";
+"drum.closedHat" = "닫힌 하이햇";
+"drum.openHat" = "열린 하이햇";
+"drum.clap" = "클랩";
 "choosePlugin" = "MIDI 악기 선택";
 "editPlugin" = "플러그인 편집";
 "scanPlugins" = "플러그인 다시 검색";

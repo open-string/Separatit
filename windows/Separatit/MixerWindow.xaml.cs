@@ -73,7 +73,7 @@ public partial class MixerWindow : Window
     private Route CurrentRoute()
     {
         return new Route(source, isolation, output,
-            separate, jam, input, channel, midi, keyboard, plugin, sendToCable);
+            separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit);
     }
 
     private async Task ApplyRoute()
@@ -132,7 +132,7 @@ public partial class MixerWindow : Window
         KeyboardButton.Visibility = jam && keyboard ? Visibility.Visible : Visibility.Collapsed;
         bool showsInstrument = jam && (keyboard || midi >= 0);
         InstrumentButton.Visibility = showsInstrument ? Visibility.Visible : Visibility.Collapsed;
-        InstrumentButton.Content = "♪ " + (plugin?.Instrument.Display ?? Text("builtInPiano")) + "  ˅";
+        InstrumentButton.Content = "♪ " + (plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano")) + "  ˅";
         PluginButton.Visibility = showsInstrument && plugin is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -325,7 +325,8 @@ public partial class MixerWindow : Window
     {
         await ScanInstruments(false);
         var menu = Menu((Button)sender);
-        Add(menu, Text("builtInPiano"), () => SelectInstrument(null), plugin is null);
+        Add(menu, Text("builtInPiano"), () => SelectInstrument(null), plugin is null && !typing.DrumKit);
+        Add(menu, Text("builtInSynthDrums"), () => SelectInstrument(null, drums: true), typing.DrumKit);
         foreach (var instrument in instrumentList ?? [])
             Add(menu, instrument.Display, () => SelectInstrument(instrument), instrument == plugin?.Instrument);
         menu.Items.Add(new Separator());
@@ -362,17 +363,18 @@ public partial class MixerWindow : Window
         await SelectInstrument(found[0]);
     }
 
-    private async Task SelectInstrument(Instrument? instrument)
+    private async Task SelectInstrument(Instrument? instrument, bool drums = false)
     {
-        if (changing || plugin?.Instrument == instrument) return;
+        if (changing || (plugin?.Instrument == instrument && typing.DrumKit == drums)) return;
         var old = plugin;
         VstInstrument? next = null;
         try { if (instrument is not null) next = new VstInstrument(instrument); }
         catch (Exception error) { ShowNotice(error.Message); return; }
         pluginWindow?.Close();
         typing.Release();
-        await EditRoute(() => plugin = next);
+        await EditRoute(() => { plugin = next; typing.SetDrumKit(drums); });
         old?.Dispose();
+        SaveSettings();
     }
 
     private void ShowPlugin(object sender, RoutedEventArgs e)
@@ -610,7 +612,7 @@ public partial class MixerWindow : Window
     private static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.json");
     // Releases up to 0.1.5 used the "Seperatit" spelling for the settings folder.
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
-    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray);
+    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool SynthDrums = false);
 
     internal static string? SavedLanguage()
     {
@@ -634,6 +636,7 @@ public partial class MixerWindow : Window
             appearance = data.Appearance;
             labels.Code = data.Language ?? "en";
             showInTray = data.Tray ?? true;
+            typing.SetDrumKit(data.SynthDrums);
             isolation = data.Isolation;
             if (Endpoints(DataFlow.Render).FirstOrDefault(item => item.Id == data.Output) is { } endpoint)
             {
@@ -651,7 +654,7 @@ public partial class MixerWindow : Window
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-            File.WriteAllText(SettingsFile, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray)));
+            File.WriteAllText(SettingsFile, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit)));
         }
         catch (IOException error) { ShowNotice(error.Message); }
         catch (UnauthorizedAccessException error) { ShowNotice(error.Message); }

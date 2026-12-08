@@ -44,7 +44,7 @@ struct MenuBarPanel: View {
                     .font(.system(size: 15, weight: .semibold))
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Circle()
-                        .fill(Color(model.enabled ? .systemGreen : Palette.track))
+                        .fill(Color(model.separationRunning ? .systemGreen : Palette.track))
                         .frame(width: 7, height: 7)
                         // Centered on the lowercase letters of the first line
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 3.5 }

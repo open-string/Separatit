@@ -334,7 +334,7 @@ struct MixerView: View {
 
     private var instrumentPicker: some View {
         let query = instrumentQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let instruments = ([.piano] + model.midiInstruments).filter {
+        let instruments = model.midiInstruments.filter {
             query.isEmpty || instrumentName($0, includeFormat: true).localizedStandardContains(query)
         }
         return VStack(alignment: .leading, spacing: 8) {
@@ -385,7 +385,8 @@ struct MixerView: View {
     }
 
     private func instrumentName(_ instrument: MIDIInstrument, includeFormat: Bool = false) -> String {
-        if !instrument.isPlugin { return language.practiceText("builtInPiano") }
+        if instrument == .piano { return language.practiceText("builtInPiano") }
+        if instrument == .synthDrums { return language.practiceText("builtInSynthDrums") }
         return includeFormat ? "\(instrument.name) · \(instrument.format)" : instrument.name
     }
 

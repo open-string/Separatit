@@ -34,7 +34,24 @@ import SwiftUI
     ]
     private static let keys = Dictionary(uniqueKeysWithValues: (white + black).map { ($0.code, $0) })
 
+    struct Pad: Identifiable {
+        let code: UInt16
+        let key: String
+        let sound: String
+        let note: UInt8
+        var id: UInt16 { code }
+    }
+    static let pads = [
+        Pad(code: 12, key: "Q", sound: "lowTom", note: 45), Pad(code: 13, key: "W", sound: "midTom", note: 47),
+        Pad(code: 14, key: "E", sound: "highTom", note: 50), Pad(code: 15, key: "R", sound: "crash", note: 49),
+        Pad(code: 17, key: "T", sound: "ride", note: 51),
+        Pad(code: 0, key: "A", sound: "kick", note: 36), Pad(code: 1, key: "S", sound: "snare", note: 38),
+        Pad(code: 2, key: "D", sound: "closedHat", note: 42), Pad(code: 3, key: "F", sound: "openHat", note: 46),
+        Pad(code: 5, key: "G", sound: "clap", note: 39)
+    ]
+
     let notes = MIDINotes()
+    @Published private(set) var drumKit = false
     @Published private(set) var base = 60
     @Published private(set) var velocity = 96
     @Published private(set) var sustain = false
@@ -103,6 +120,16 @@ import SwiftUI
         ready = on
     }
 
+    func setDrumKit(_ on: Bool) {
+        guard drumKit != on else { return }
+        releaseKeys()
+        drumKit = on
+    }
+
+    func playPad(_ pad: Pad, down: Bool) {
+        _ = handleKey(pad.code, down: down, repeating: false, modified: false)
+    }
+
     @objc private func releaseForegroundKeys(_ notification: Notification) {
         releaseKeys()
     }
@@ -126,9 +153,15 @@ import SwiftUI
             return false
         }
         guard ready, !modified else { return false }
-        if let key = Self.keys[code] {
+        let pitch: UInt8?
+        if drumKit {
+            pitch = Self.pads.first { $0.code == code }?.note
+            if pitch == nil && code != 8 && code != 9 { return false }
+        } else {
+            pitch = Self.keys[code].map { UInt8(base + $0.semitone) }
+        }
+        if let pitch {
             if !repeating && pressed[code] == nil {
-                let pitch = UInt8(base + key.semitone)
                 pressed[code] = pitch
                 notes.send(0x90, pitch, UInt8(velocity))
             }
@@ -183,6 +216,44 @@ private struct MusicalTypingView: View {
     private let keyWidth = 34.0
 
     var body: some View {
+        Group {
+            if keyboard.drumKit {
+                VStack(spacing: 6) {
+                    HStack(spacing: 5) { ForEach(MusicalTyping.pads.prefix(5)) { pad($0) } }
+                    HStack(spacing: 5) { ForEach(MusicalTyping.pads.suffix(5)) { pad($0) } }
+                    Text("C/V · " + String(format: language.practiceText("typingVelocity"), keyboard.velocity))
+                        .font(.system(size: 11, design: .monospaced))
+                        .padding(.top, 4)
+                }
+            } else {
+                piano
+            }
+        }
+        .padding(16)
+        .fixedSize()
+    }
+
+    private func pad(_ pad: MusicalTyping.Pad) -> some View {
+        let active = keyboard.pressed[pad.code] != nil
+        let title = language.practiceText("drum." + pad.sound)
+        return VStack(spacing: 3) {
+            Text(pad.key).font(.system(size: 13, weight: .semibold, design: .monospaced))
+            Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .frame(width: 64, height: 47)
+        .foregroundStyle(active ? Color.black : .primary)
+        .background(active ? Color(Palette.accent) : Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(.rect)
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in keyboard.playPad(pad, down: true) }
+            .onEnded { _ in keyboard.playPad(pad, down: false) })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) (\(pad.key))")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { keyboard.playPad(pad, down: true); keyboard.playPad(pad, down: false) }
+    }
+
+    private var piano: some View {
         VStack(spacing: 12) {
             ZStack(alignment: .topLeading) {
                 HStack(spacing: 0) {
@@ -210,8 +281,6 @@ private struct MusicalTypingView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(16)
-        .fixedSize()
     }
 
     private func note(_ key: MusicalTyping.Key, width: Double, height: Double, accidental: Bool) -> some View {

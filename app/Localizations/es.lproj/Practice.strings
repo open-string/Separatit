@@ -30,6 +30,17 @@
 "systemAudioUnavailable" = "No se pudo conectar el audio del sistema. Comprueba el controlador y la salida de audio.";
 "systemOutputChanged" = "Cambió la salida del sistema. Vuelve a iniciar la separación para usar la nueva salida.";
 "builtInPiano" = "Piano integrado";
+"builtInSynthDrums" = "Batería sintetizada integrada";
+"drum.lowTom" = "Tom grave";
+"drum.midTom" = "Tom medio";
+"drum.highTom" = "Tom agudo";
+"drum.crash" = "Crash";
+"drum.ride" = "Ride";
+"drum.kick" = "Bombo";
+"drum.snare" = "Caja";
+"drum.closedHat" = "HH cerrado";
+"drum.openHat" = "HH abierto";
+"drum.clap" = "Palmas";
 "choosePlugin" = "Elegir instrumento MIDI";
 "editPlugin" = "Editar módulo";
 "scanPlugins" = "Volver a buscar módulos";

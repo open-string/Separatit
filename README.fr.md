@@ -34,7 +34,7 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
 - **N’importe quelle source.** Séparez toute la sortie du système, ou choisissez une app en cours d’exécution.
 - **Quatre pistes.** Voix, basse, batterie et autres, chacune avec son volume, sa coupure du son et son indicateur de niveau (−48 à 0 dBFS). Double-cliquez sur un curseur pour le ramener à 100 %.
 - **Latence au choix.** Dans **Réglages**, choisissez **Faible latence** (environ 337 ms ; conseillé sur un Mac avec M4 ou ultérieur), **Standard** (environ 417 ms, avec environ deux fois moins de travail GPU) ou **Économie d’énergie** (environ 497 ms, par défaut, avec environ trois fois moins). Votre périphérique de sortie peut en ajouter un peu.
-- **Sing/Jam.** Jouez par-dessus avec l’entrée d’une interface audio, un clavier MIDI ou le clavier de l’ordinateur. Le MIDI utilise un piano intégré, ou un instrument AU, VST3 ou VST2 installé sur votre ordinateur.
+- **Sing/Jam.** Jouez par-dessus avec l’entrée d’une interface audio, un clavier MIDI ou le clavier de l’ordinateur. Le MIDI utilise le piano intégré, la batterie synthé ou un instrument AU, VST3 ou VST2 installé sur votre ordinateur.
 - **Envoi vers d’autres apps.** Envoyez le mix vers une sortie virtuelle à deux pistes (macOS) ou vers VB-CABLE (Windows), par exemple pour l’utiliser dans OBS.
 - **Huit langues.** Anglais, chinois simplifié, chinois traditionnel, japonais, coréen, espagnol, français et allemand, avec une apparence claire ou sombre.
 
@@ -55,7 +55,7 @@ Sur **macOS 14.1–14.3**, Separatit propose d’installer son pilote audio virt
 
 Arrêter la séparation ou quitter l’app rétablit la lecture normale de la source.
 
-**Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec l’interrupteur Separatit et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Fermer la fenêtre quitte l’app. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
+**Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec l’interrupteur Separatit et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Une fois la fenêtre fermée, Separatit reste dans la barre des menus. Un point vert indique que le moteur de séparation est actif. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
 
 **Sortie.** Choisissez le périphérique de sortie en bas de la fenêtre. Dans **Réglages**, **Ajouter une sortie virtuelle à deux pistes…** crée `Separatit 2-Track`, que d’autres apps peuvent utiliser comme entrée. L’installation du pilote demande l’autorisation d’un administrateur et redémarre le service audio de macOS.
 

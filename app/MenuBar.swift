@@ -1,19 +1,26 @@
 import Combine
 import SwiftUI
 
-/// Keeps the mixer within reach in the menu bar. Minimizing hides the window there instead of in the Dock.
+/// Keeps the mixer within reach after closing its window or minimizing to the menu bar.
 /// Clicking the icon opens a panel with the start button and the tracks. Right-clicking it opens a menu.
 @MainActor final class MenuBar: NSObject, NSPopoverDelegate {
     static let key = "showInMenuBar"
 
-    static var isEnabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static var isEnabled: Bool {
+        let defaults = UserDefaults.standard
+        return defaults.object(forKey: key) == nil || defaults.bool(forKey: key)
+    }
 
-    /// True while the window is hidden in the menu bar. Hiding it counts as closing the last window.
+    /// True while the main window is tucked into the menu bar.
     private(set) var holdsWindow = false
 
     private let mixer: MixerModel
     private weak var window: NSWindow?
+    private var windowClosed = false
+    private var reopenMixer: (() -> Void)?
     private var item: NSStatusItem?
+    private var runningDot: NSView?
+    private var quitting = false
     private var activity: NSObjectProtocol?
     private var subscriptions: Set<AnyCancellable> = []
     /// Watch for a click or key that closes the panel, while it is open.
@@ -42,6 +49,9 @@ import SwiftUI
             .removeDuplicates()
             .sink { [weak self] in self?.keepAwake($0) }
             .store(in: &subscriptions)
+        mixer.$separationRunning.removeDuplicates().sink { [weak self] running in
+            self?.updateIndicator(running)
+        }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification).sink { [weak self] in
             // Double-clicking the title bar can minimize without using the button.
             guard let self, let window, $0.object as? NSWindow === window, item != nil else { return }
@@ -51,52 +61,88 @@ import SwiftUI
             self?.closePanel()
         }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: NSWindow.willCloseNotification).sink { [weak self] in
-            guard let self, let window, $0.object as? NSWindow === window else { return }
-            self.mixer.closeAuxiliaryWindows()
+            guard let self, let window, $0.object as? NSWindow === window, !quitting else { return }
+            // SwiftUI can reuse this same NSWindow when the scene is reopened.
+            self.windowClosed = true
+            self.enterMenuBar(leaving: window)
         }.store(in: &subscriptions)
     }
 
     /// Takes over the minimize button, which ⌘M also uses.
-    func attach(_ window: NSWindow) {
+    func attach(_ window: NSWindow, reopen: @escaping () -> Void) {
         self.window = window
+        reopenMixer = reopen
         let button = window.standardWindowButton(.miniaturizeButton)
         button?.target = self
         button?.action = #selector(minimize)
     }
 
     func setVisible(_ visible: Bool) {
-        if !visible {
+        if !visible && !holdsWindow {
             closePanel()
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
-            // Without the icon, there would be no way back to a hidden window.
-            if holdsWindow { show() }
+            runningDot = nil
         } else if item == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
             item.button?.image = Self.icon
-            item.button?.toolTip = "Separatit"
             item.button?.setAccessibilityLabel("Separatit")
             item.button?.target = self
             item.button?.action = #selector(clicked)
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
             self.item = item
+            if let button = item.button {
+                let dot = RunningDot()
+                dot.translatesAutoresizingMaskIntoConstraints = false
+                button.addSubview(dot)
+                NSLayoutConstraint.activate([
+                    dot.widthAnchor.constraint(equalToConstant: 5),
+                    dot.heightAnchor.constraint(equalToConstant: 5),
+                    dot.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: -8),
+                    dot.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: 6)
+                ])
+                runningDot = dot
+                updateIndicator(mixer.separationRunning)
+            }
         }
     }
+
+    private func updateIndicator(_ running: Bool) {
+        runningDot?.isHidden = !running
+        let status = running ? AppLanguage.saved.strings.separating : ""
+        item?.button?.setAccessibilityValue(status)
+        item?.button?.toolTip = running ? "Separatit · " + status : "Separatit"
+    }
+
+    func prepareToQuit() { quitting = true }
 
     @objc func show() {
         holdsWindow = false
         NSApp.setActivationPolicy(.regular)
-        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
-        window?.makeKeyAndOrderFront(nil)
+        if let window, !windowClosed {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            windowClosed = false
+            reopenMixer?()
+        }
         NSApp.activate()
+        setVisible(Self.isEnabled)
     }
 
     private func hide() {
+        guard let window else { return }
+        enterMenuBar(leaving: window)
+        window.orderOut(nil)
+    }
+
+    private func enterMenuBar(leaving window: NSWindow) {
         holdsWindow = true
+        setVisible(true)
+        mixer.closeAuxiliaryWindows()
         for other in NSApp.windows where other !== window && other.isVisible && other.styleMask.contains(.titled) {
             other.close()
         }
-        window?.orderOut(nil)
         NSApp.setActivationPolicy(.accessory)
     }
 
@@ -204,6 +250,15 @@ import SwiftUI
         image.isTemplate = true
         return image
     }()
+}
+
+/// Keep the waveform templated for both menu-bar appearances and draw the dot in color.
+private final class RunningDot: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.systemGreen.setFill()
+        NSBezierPath(ovalIn: bounds).fill()
+    }
 }
 
 /// Hands over the window that a SwiftUI view ends up in.

@@ -34,7 +34,7 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
 - **Any source.** Separate the whole system output, or pick one running app.
 - **Four stems.** Vocals, bass, drums and other, each with its own volume, mute and level meter (−48 to 0 dBFS). Double-click a slider to return it to 100%.
 - **Choose your latency.** In Settings, pick **Low Latency** (about 337 ms; best on a Mac with M4 or later), **Standard** (about 417 ms, with about half the GPU work) or **Power Saving** (about 497 ms, the default, with about a third). Your output device may add more.
-- **Sing/Jam.** Play along with an audio interface input, a MIDI keyboard or your computer keyboard. MIDI uses a built-in piano, or an AU, VST3 or VST2 instrument installed on your computer.
+- **Sing/Jam.** Play along with an audio interface input, a MIDI keyboard or your computer keyboard. MIDI uses the built-in piano, the synth drum kit, or an AU, VST3 or VST2 instrument installed on your computer.
 - **Send to other apps.** Route the mix to a two-track virtual output (macOS) or VB-CABLE (Windows), for example into OBS.
 - **Eight languages.** English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French and German, with light and dark appearance.
 
@@ -55,7 +55,7 @@ On **macOS 14.1–14.3**, Separatit offers to install its virtual audio driver w
 
 Stopping separation or quitting restores normal playback of the source.
 
-**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the Separatit switch and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window quits the app. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
+**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the Separatit switch and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window keeps Separatit in the menu bar. A green dot on its icon shows when the separation engine is running. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
 
 **Output.** Choose the output device at the bottom of the window. In **Settings**, **Add Two-Track Virtual Output** creates `Separatit 2-Track`, which other apps can use as an input. Installing the driver asks for administrator approval and restarts the macOS audio service.
 

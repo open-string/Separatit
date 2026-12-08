@@ -30,6 +30,17 @@
 "systemAudioUnavailable" = "システムオーディオを接続できませんでした。ドライバと出力デバイスを確認してください。";
 "systemOutputChanged" = "システムの出力が変わりました。新しい出力を使うには、分離を再開してください。";
 "builtInPiano" = "内蔵ピアノ";
+"builtInSynthDrums" = "内蔵シンセドラムキット";
+"drum.lowTom" = "ロータム";
+"drum.midTom" = "ミッドタム";
+"drum.highTom" = "ハイタム";
+"drum.crash" = "クラッシュ";
+"drum.ride" = "ライド";
+"drum.kick" = "キック";
+"drum.snare" = "スネア";
+"drum.closedHat" = "クローズHH";
+"drum.openHat" = "オープンHH";
+"drum.clap" = "クラップ";
 "choosePlugin" = "MIDI 音源を選択";
 "editPlugin" = "プラグインを編集";
 "scanPlugins" = "プラグインを再スキャン";

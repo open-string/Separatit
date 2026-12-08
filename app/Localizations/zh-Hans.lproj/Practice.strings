@@ -30,6 +30,17 @@
 "systemAudioUnavailable" = "无法接入系统音频。请检查虚拟声卡和输出设备。";
 "systemOutputChanged" = "系统输出已切换。重新打开分离开关即可使用新输出。";
 "builtInPiano" = "内置钢琴";
+"builtInSynthDrums" = "内置合成架子鼓";
+"drum.lowTom" = "低通鼓";
+"drum.midTom" = "中通鼓";
+"drum.highTom" = "高通鼓";
+"drum.crash" = "碎音镲";
+"drum.ride" = "叮叮镲";
+"drum.kick" = "底鼓";
+"drum.snare" = "军鼓";
+"drum.closedHat" = "闭镲";
+"drum.openHat" = "开镲";
+"drum.clap" = "拍手";
 "choosePlugin" = "选择 MIDI 乐器";
 "editPlugin" = "编辑插件";
 "scanPlugins" = "重新扫描插件";

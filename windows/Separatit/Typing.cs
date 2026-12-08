@@ -17,6 +17,13 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         [Key.W] = 1, [Key.E] = 3, [Key.T] = 6, [Key.Y] = 8, [Key.U] = 10, [Key.O] = 13, [Key.P] = 15
     };
     private readonly Dictionary<Key, int> held = new();
+    private static readonly Dictionary<Key, (int Note, string Sound)> Pads = new()
+    {
+        [Key.Q] = (45, "lowTom"), [Key.W] = (47, "midTom"), [Key.E] = (50, "highTom"),
+        [Key.R] = (49, "crash"), [Key.T] = (51, "ride"), [Key.A] = (36, "kick"),
+        [Key.S] = (38, "snare"), [Key.D] = (42, "closedHat"), [Key.F] = (46, "openHat"), [Key.G] = (39, "clap")
+    };
+    internal bool DrumKit { get; private set; }
     private readonly HashSet<int> sustained = new();
     private readonly Dictionary<Key, Button> keys = new();
     private Window? panel;
@@ -29,11 +36,17 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
     internal bool KeyDown(Key key, bool repeated)
     {
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return false;
-        if (White.TryGetValue(key, out int step) || Black.TryGetValue(key, out step))
+        int note = -1;
+        if (DrumKit)
+        {
+            if (Pads.TryGetValue(key, out var pad)) note = pad.Note;
+            else if (key is not (Key.C or Key.V)) return false;
+        }
+        else if (White.TryGetValue(key, out int step) || Black.TryGetValue(key, out step)) note = basis + step;
+        if (note >= 0)
         {
             if (!repeated && !held.ContainsKey(key))
             {
-                var note = basis + step;
                 held[key] = note;
                 sustained.Remove(note);
                 play(note, velocity);
@@ -95,6 +108,15 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         send(0xB00100);
     }
 
+    internal void SetDrumKit(bool on)
+    {
+        if (on == DrumKit) return;
+        Release();
+        sustain = false;
+        DrumKit = on;
+        if (panel?.Owner is MixerWindow owner) { Close(); Show(owner); }
+    }
+
     internal void Show(MixerWindow owner)
     {
         if (panel is not null) { panel.Activate(); return; }
@@ -105,16 +127,30 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
             Background = owner.BrushFor("Surface"), Foreground = owner.BrushFor("Ink"), ShowInTaskbar = false
         };
         var body = new StackPanel { Margin = new Thickness(16) };
-        var piano = new Canvas { Width = 340, Height = 92 };
-        int position = 0;
-        foreach (var key in White.Keys) PianoKey(piano, key, position++ * 34, false);
-        int[] blackPositions = [1, 2, 4, 5, 6, 8, 9];
-        position = 0;
-        foreach (var key in Black.Keys) PianoKey(piano, key, blackPositions[position++] * 34 - 11.5, true);
-        body.Children.Add(piano);
+        var surface = new Canvas { Width = 340, Height = 92 };
+        if (DrumKit)
+        {
+            int index = 0;
+            foreach (var (key, pad) in Pads)
+            {
+                var button = new Button { Content = key + "\n" + owner.Text("drum." + pad.Sound),
+                    Width = 65, Height = 43, FontSize = 10, Focusable = false };
+                AddKey(surface, button, key, index % 5 * 68, index / 5 * 47);
+                index++;
+            }
+        }
+        else
+        {
+            int position = 0;
+            foreach (var key in White.Keys) PianoKey(surface, key, position++ * 34, false);
+            int[] blackPositions = [1, 2, 4, 5, 6, 8, 9];
+            position = 0;
+            foreach (var key in Black.Keys) PianoKey(surface, key, blackPositions[position++] * 34 - 11.5, true);
+        }
+        body.Children.Add(surface);
         status = new TextBlock { Margin = new Thickness(0, 11, 0, 8), FontFamily = new FontFamily("Consolas"), HorizontalAlignment = HorizontalAlignment.Center };
         body.Children.Add(status);
-        body.Children.Add(new TextBlock
+        if (!DrumKit) body.Children.Add(new TextBlock
         {
             Text = owner.Text("typingControls"), FontSize = 11,
             Foreground = owner.BrushFor("Secondary"), HorizontalAlignment = HorizontalAlignment.Center
@@ -138,20 +174,26 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
             BorderThickness = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Bottom,
             Padding = new Thickness(0, 0, 0, 8), Focusable = false
         };
+        AddKey(piano, button, key, offset, 0);
+    }
+
+    private void AddKey(Canvas surface, Button button, Key key, double x, double y)
+    {
         button.PreviewMouseLeftButtonDown += (_, _) => KeyDown(key, false);
         button.PreviewMouseLeftButtonUp += (_, _) => KeyUp(key);
         button.LostMouseCapture += (_, _) => KeyUp(key);
         keys[key] = button;
         Highlight(key);
-        Canvas.SetLeft(button, offset);
-        piano.Children.Add(button);
+        Canvas.SetLeft(button, x);
+        Canvas.SetTop(button, y);
+        surface.Children.Add(button);
     }
 
     private void Highlight(Key key)
     {
         if (!keys.TryGetValue(key, out var button)) return;
         bool active = held.ContainsKey(key);
-        bool black = Black.ContainsKey(key);
+        bool black = !DrumKit && Black.ContainsKey(key);
         button.Background = new SolidColorBrush(active ? Color.FromRgb(18, 207, 82)
             : black ? Color.FromRgb(38, 38, 38) : Color.FromRgb(235, 235, 235));
         button.Foreground = black && !active ? Brushes.White : Brushes.Black;
@@ -159,6 +201,8 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
 
     private void RefreshStatus()
     {
-        if (status is not null) status.Text = $"Octave {basis / 12 - 1}   Velocity {velocity}   {(sustain ? "■" : "□")} Tab";
+        if (status is not null && panel?.Owner is MixerWindow owner)
+            status.Text = DrumKit ? "C/V · " + owner.Text("typingVelocity", velocity) :
+                $"Octave {basis / 12 - 1}   Velocity {velocity}   {(sustain ? "■" : "□")} Tab";
     }
 }

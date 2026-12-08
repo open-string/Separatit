@@ -300,6 +300,7 @@ final class AudioRoute {
     deinit { stop() }
 
     var latency: Int { renderer?.latencyMilliseconds ?? 0 }
+    var isSeparating: Bool { renderer != nil }
     var callbackCount: UInt64 { callbacks.load() }
     var hasSignal: Bool { renderer?.hasSignal.load() ?? false }
     var hasFailed: Bool { renderer?.workerFailed == true }

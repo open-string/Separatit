@@ -34,7 +34,7 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Seperat
 - **Jede Quelle.** Trenne die gesamte Systemausgabe oder wähle eine laufende App aus.
 - **Vier Spuren.** Gesang, Bass, Schlagzeug und Andere, jeweils mit eigener Lautstärke, Stummschaltung und Pegelanzeige (−48 bis 0 dBFS). Ein Doppelklick auf einen Regler setzt ihn auf 100 % zurück.
 - **Wählbare Latenz.** Wähle in den **Einstellungen** **Niedrige Latenz** (etwa 337 ms; für Macs mit M4 oder neuer empfohlen), **Standard** (etwa 417 ms, mit etwa halb so viel GPU-Last) oder **Energie sparen** (etwa 497 ms, voreingestellt, mit etwa einem Drittel). Dein Ausgabegerät kann noch etwas dazu addieren.
-- **Sing/Jam.** Spiel mit über einen Eingang deines Audio-Interfaces, ein MIDI-Keyboard oder die Computertastatur. MIDI nutzt ein eingebautes Klavier oder ein AU-, VST3- oder VST2-Instrument, das auf deinem Computer installiert ist.
+- **Sing/Jam.** Spiel mit über einen Eingang deines Audio-Interfaces, ein MIDI-Keyboard oder die Computertastatur. MIDI nutzt das integrierte Klavier, das Synth-Drumkit oder ein AU-, VST3- oder VST2-Instrument, das auf deinem Computer installiert ist.
 - **An andere Apps senden.** Leite den Mix an einen virtuellen Zweispurausgang (macOS) oder an VB-CABLE (Windows) weiter, zum Beispiel in OBS.
 - **Acht Sprachen.** Englisch, vereinfachtes Chinesisch, traditionelles Chinesisch, Japanisch, Koreanisch, Spanisch, Französisch und Deutsch, mit hellem und dunklem Erscheinungsbild.
 
@@ -55,7 +55,7 @@ Unter **macOS 14.1–14.3** bietet Separatit beim ersten Öffnen an, den virtuel
 
 Wenn du die Trennung stoppst oder die App beendest, wird die Quelle wieder normal wiedergegeben.
 
-**Menüleiste.** Das Symbol in der Menüleiste ist standardmäßig eingeschaltet. Beim Minimieren werden das Fenster und das Dock-Symbol ausgeblendet, während die Trennung weiterläuft. Klicke auf das Symbol, um ein Bedienfeld mit dem Schalter Separatit und der Lautstärke jeder Spur zu öffnen, über das du auch das Fenster wieder öffnen kannst; mit einem Rechtsklick kannst du die Trennung starten oder stoppen oder die App beenden. Wenn du das Fenster schließt, wird die App beendet. Schaltest du das Symbol in den **Einstellungen** (⌘,) aus, wird das Fenster stattdessen ins Dock minimiert.
+**Menüleiste.** Das Symbol in der Menüleiste ist standardmäßig eingeschaltet. Beim Minimieren werden das Fenster und das Dock-Symbol ausgeblendet, während die Trennung weiterläuft. Klicke auf das Symbol, um ein Bedienfeld mit dem Schalter Separatit und der Lautstärke jeder Spur zu öffnen, über das du auch das Fenster wieder öffnen kannst; mit einem Rechtsklick kannst du die Trennung starten oder stoppen oder die App beenden. Nach dem Schließen des Fensters bleibt Separatit in der Menüleiste. Ein grüner Punkt zeigt an, dass die Trennung läuft. Schaltest du das Symbol in den **Einstellungen** (⌘,) aus, wird das Fenster stattdessen ins Dock minimiert.
 
 **Ausgabe.** Wähle das Ausgabegerät unten im Fenster. In den **Einstellungen** erstellt **Virtuellen Zweispurausgang hinzufügen…** `Separatit 2-Track`, das andere Apps als Eingang verwenden können. Für die Installation des Treibers ist die Freigabe durch einen Administrator nötig; danach wird der Audiodienst von macOS neu gestartet.
 

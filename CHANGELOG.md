@@ -5,9 +5,11 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ## [Unreleased]
 
 ### Added
+- Play the built-in synth drum kit from MIDI pads, the computer keyboard or the on-screen pads in Sing/Jam.
 - Automatically cancel acoustic feedback when monitoring a microphone on macOS and Windows.
 
 ### Changed
+- Closing the Mac mixer keeps it in the menu bar. A green dot marks an active separation engine.
 - On macOS 14.1–14.3, offer the included virtual audio driver on first launch when needed.
 - On macOS, Power Saving keeps 80 ms more playback in reserve to absorb brief system load spikes.
 

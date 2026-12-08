@@ -6,6 +6,7 @@ import CoreMIDI
 import Foundation
 import os
 import CStemPlugins
+import CSynthDrums
 
 // The input callback and output render share a bounded preallocated queue.
 final class MIDINotes: @unchecked Sendable {
@@ -53,8 +54,8 @@ final class MIDINotes: @unchecked Sendable {
         }
     }
 
-    func drain(_ consume: (UnsafePointer<UInt32>?, Int) -> Void) {
-        guard lock.try() else {
+    func drain(if includeMIDI: Bool = true, _ consume: (UnsafePointer<UInt32>?, Int) -> Void) {
+        guard includeMIDI, lock.try() else {
             consume(nil, 0)
             return
         }
@@ -77,6 +78,7 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
     private enum Backend {
         case audioUnit(AudioUnit, channels: UInt32, owner: AVAudioUnit?)
         case vst(OpaquePointer)
+        case synthDrums(OpaquePointer)
     }
 
     private let notes: MIDINotes
@@ -115,6 +117,9 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
 
     private static func makeInstrument(_ instrument: MIDIInstrument, rate: Double) throws -> Backend {
         switch instrument.source {
+        case .synthDrums:
+            guard let kit = sm_drums_open(rate) else { throw RouteError.midiInput }
+            return .synthDrums(kit)
         case .vst(let path, let classID):
             let open = {
                 var message = [CChar](repeating: 0, count: 256)
@@ -204,11 +209,14 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
         switch backend {
         case .audioUnit(_, _, let owner): owner != nil
         case .vst: true
+        case .synthDrums: false
         }
     }
 
     @MainActor func requestEditor(_ completion: @escaping @MainActor (NSViewController?) -> Void) {
         switch backend {
+        case .synthDrums:
+            completion(nil)
         case .vst(let plugin):
             guard let pointer = sm_vst_editor_view(plugin) else { completion(nil); return }
             completion(Self.viewController(for: Unmanaged<NSView>.fromOpaque(pointer).takeUnretainedValue()))
@@ -273,12 +281,15 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
 
     private func render(_ count: Int, includeMIDI: Bool) -> Bool {
         switch backend {
-        case .vst(let plugin):
-            let render = { (words: UnsafePointer<UInt32>?, size: Int) in
-                sm_vst_process(plugin, words, Int32(size), self.samples,
-                               self.samples.advanced(by: Self.capacity), Int32(count))
+        case .synthDrums(let kit):
+            notes.drain(if: includeMIDI) { words, size in
+                sm_drums_render(kit, words, Int32(size), samples, samples.advanced(by: Self.capacity), Int32(count))
             }
-            if includeMIDI { notes.drain(render) } else { render(nil, 0) }
+            return true
+        case .vst(let plugin):
+            notes.drain(if: includeMIDI) { words, size in
+                sm_vst_process(plugin, words, Int32(size), samples, samples.advanced(by: Self.capacity), Int32(count))
+            }
             return true
         case .audioUnit(let unit, let channels, _):
             if includeMIDI {
@@ -316,6 +327,8 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
         if port != 0 { MIDIPortDispose(port) }
         if client != 0 { MIDIClientDispose(client) }
         switch backend {
+        case .synthDrums(let kit):
+            sm_drums_close(kit)
         case .vst(let plugin):
             if Thread.isMainThread { sm_vst_close(plugin) }
             else {
