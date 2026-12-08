@@ -62,7 +62,10 @@ import SwiftUI
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         .commands {
-            MixerCommands(model: delegate.mixer)
+            MixerCommands(model: delegate.mixer) {
+                delegate.menuBar.show()
+                UserDefaults.standard.set(false, forKey: TourStep.finishedKey)
+            }
         }
         Settings {
             SettingsView(setMenuBarVisible: delegate.menuBar.setVisible,
@@ -73,6 +76,7 @@ import SwiftUI
 
 private struct MixerCommands: Commands {
     @ObservedObject var model: MixerModel
+    let showTour: () -> Void
     @AppStorage(AppLanguage.key) private var language = AppLanguage.english
 
     var body: some Commands {
@@ -98,6 +102,10 @@ private struct MixerCommands: Commands {
             Button(strings.reset, action: model.resetMix)
                 .disabled(!model.canReset)
                 .keyboardShortcut("0", modifiers: [.command])
+        }
+        // There is no help book, so the Help menu offers the guide instead.
+        CommandGroup(replacing: .help) {
+            Button(language.practiceText("tour.show"), action: showTour)
         }
     }
 }

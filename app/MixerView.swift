@@ -4,6 +4,7 @@ struct MixerView: View {
     @ObservedObject var model: MixerModel
     @AppStorage(AppLanguage.key) private var language = AppLanguage.english
     @AppStorage("answeredSystemAudioDriverPrompt") private var answeredSystemAudioDriverPrompt = false
+    @AppStorage(TourStep.finishedKey) private var finishedTour = false
     @State private var showsSystemAudioDriverPrompt = false
     @State private var showsInstrumentPicker = false
     @State private var instrumentQuery = ""
@@ -85,6 +86,15 @@ struct MixerView: View {
         .frame(width: 488)
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(Color(Palette.ink))
+        .overlayPreferenceValue(TourTargets.self) { targets in
+            ZStack {
+                if !finishedTour {
+                    Tour(model: model, language: language, targets: targets) { finishedTour = true }
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: finishedTour)
+        }
     }
 
     // The switch sits above the mute column, with its name beside it.
@@ -99,10 +109,12 @@ struct MixerView: View {
                     }
                     separationIndicator
                 }
+                .tourTarget(.source)
                 sourceDetails
             }
             Spacer(minLength: 16)
             SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
+                .tourTarget(.separate)
                 .frame(height: 40)
         }
     }
@@ -207,6 +219,7 @@ struct MixerView: View {
             .toggleStyle(.button)
             .buttonStyle(PillButtonStyle(active: model.practiceEnabled))
             .fixedSize(horizontal: true, vertical: false)
+            .tourTarget(.jam)
             SettingsLink { Image(systemName: "gearshape") }
                 .buttonStyle(IconButtonStyle())
                 .help("\(strings.settings) (⌘,)")
@@ -488,6 +501,8 @@ struct TrackRow: View {
     let setVolume: (Double) -> Void
     let toggleMute: () -> Void
     let takePeak: () -> Float
+    /// The step of the guide that points at this track's mute button.
+    var tourStep: TourStep?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -522,6 +537,7 @@ struct TrackRow: View {
             .accessibilityRepresentation {
                 Toggle(strings.mute(name), isOn: Binding(get: { level.muted }, set: { _ in toggleMute() }))
             }
+            .tourTarget(tourStep)
             .frame(width: Column.mute)
         }
         .frame(height: 50)
@@ -533,7 +549,7 @@ extension TrackRow {
         self.init(
             name: strings.name(stem), level: model.levels[stem.rawValue], shortcut: stem.shortcut, running: model.enabled,
             strings: strings, setVolume: { model.setVolume($0, for: stem) }, toggleMute: { model.toggleMute(stem) },
-            takePeak: { model.takePeak(stem) }
+            takePeak: { model.takePeak(stem) }, tourStep: TourStep(muting: stem)
         )
     }
 

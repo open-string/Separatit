@@ -49,3 +49,17 @@
 "typingVelocity" = "Vélocité %d";
 "typingSustain" = "Sustain";
 "typingControls" = "Z/X Octave · C/V Vél. · 1/2 Bend · 3–8 Mod.";
+"tour.source.title" = "Lancez un son.";
+"tour.source.body" = "Choisissez une app ou la sortie du système comme source.";
+"tour.separate.title" = "Quatre pistes, en direct.";
+"tour.separate.body" = "Activez l’interrupteur. Voix, basse, batterie et autres, chacune avec son volume.";
+"tour.vocals.title" = "Coupez les voix, chantez.";
+"tour.vocals.body" = "Entraînez-vous à chanter sur les pistes restantes.";
+"tour.drums.title" = "Coupez la batterie. À vous.";
+"tour.drums.body" = "Retirez une partie et jouez-la vous-même, avec le groupe.";
+"tour.jam.title" = "Sing/Jam. Vous êtes à la batterie.";
+"tour.jam.body" = "Les touches de l’ordinateur jouent la batterie intégrée. Un clavier MIDI ou un micro conviennent aussi.";
+"tour.next" = "Suivant";
+"tour.skip" = "Passer";
+"tour.done" = "Terminé";
+"tour.show" = "Visite guidée";

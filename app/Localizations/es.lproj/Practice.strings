@@ -49,3 +49,17 @@
 "typingVelocity" = "Velocidad %d";
 "typingSustain" = "Sostenido";
 "typingControls" = "Z/X Octava · C/V Vel. · 1/2 Bend · 3–8 Mod.";
+"tour.source.title" = "Reproduce audio.";
+"tour.source.body" = "Elige una app o la salida del sistema como fuente.";
+"tour.separate.title" = "Cuatro pistas, en directo.";
+"tour.separate.body" = "Activa el interruptor. Voces, bajo, batería y otros, cada pista con su volumen.";
+"tour.vocals.title" = "Silencia las voces y canta.";
+"tour.vocals.body" = "Practica el canto con las demás pistas.";
+"tour.drums.title" = "Silencia la batería. Te toca.";
+"tour.drums.body" = "Quita una parte y tócala tú, con la banda.";
+"tour.jam.title" = "Sing/Jam. La batería eres tú.";
+"tour.jam.body" = "Las teclas del ordenador tocan la batería integrada. También sirven un teclado MIDI o un micrófono.";
+"tour.next" = "Siguiente";
+"tour.skip" = "Omitir";
+"tour.done" = "Listo";
+"tour.show" = "Visita guiada";

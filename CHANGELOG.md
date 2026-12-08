@@ -7,6 +7,7 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ### Added
 - Play the built-in synth drum kit from MIDI pads, the computer keyboard or the on-screen pads in Sing/Jam.
 - Automatically cancel acoustic feedback when monitoring a microphone on macOS and Windows.
+- A first-run guide in the Mac mixer, following the website's "How it works": choose a source, flip the Separatit switch, mute the vocals, mute the drums and open Sing/Jam. Using the highlighted control moves it on. Help > Quick Tour shows it again.
 
 ### Changed
 - On Mac, confirm headphones in a compact dialog before microphone monitoring starts.

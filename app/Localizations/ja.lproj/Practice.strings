@@ -49,3 +49,17 @@
 "typingVelocity" = "ベロシティ %d";
 "typingSustain" = "サスティン";
 "typingControls" = "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション";
+"tour.source.title" = "音楽を再生。";
+"tour.source.body" = "アプリまたはシステムの出力を音源に選びます。";
+"tour.separate.title" = "リアルタイムで4つのステムに。";
+"tour.separate.body" = "スイッチをオンに。ボーカル、ベース、ドラム、その他を、それぞれの音量で。";
+"tour.vocals.title" = "ボーカルをミュートして、歌おう。";
+"tour.vocals.body" = "残りのトラックに合わせて歌を練習できます。";
+"tour.drums.title" = "ドラムをミュート。あなたの番です。";
+"tour.drums.body" = "パートをひとつ抜いて、バンドと一緒に自分で演奏しましょう。";
+"tour.jam.title" = "Sing/Jam。あなたがドラマー。";
+"tour.jam.body" = "コンピュータのキーボードで内蔵ドラムキットを叩けます。MIDIキーボードやマイクも使えます。";
+"tour.next" = "次へ";
+"tour.skip" = "スキップ";
+"tour.done" = "完了";
+"tour.show" = "クイックツアー";

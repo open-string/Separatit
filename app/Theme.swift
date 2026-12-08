@@ -24,6 +24,8 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 /// Semantic label contrast in light mode, with the mixer's light ink on macOS dark grey.
 enum Palette {
     static let ground = NSColor(light: .white, dark: .windowBackgroundColor)
+    /// The guide's card. In dark mode it is lighter than the ground it floats over.
+    static let card = NSColor(light: .white, dark: NSColor(hex: 0x3A3A3A))
     static let ink = NSColor(light: .labelColor, dark: NSColor(hex: 0xF5F5F5))
     static let secondary = NSColor(light: NSColor(hex: 0x6B6B6B), dark: NSColor(hex: 0xA3A3A3))
     // Translucent in dark mode, because the system's grey differs between macOS versions.

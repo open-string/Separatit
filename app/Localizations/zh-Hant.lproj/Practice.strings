@@ -49,3 +49,17 @@
 "typingVelocity" = "力度 %d";
 "typingSustain" = "延音";
 "typingControls" = "Z/X 八度 · C/V 力度 · 1/2 彎音 · 3–8 調變";
+"tour.source.title" = "播放音訊。";
+"tour.source.body" = "選擇一個 App 或系統輸出作為音源。";
+"tour.separate.title" = "即時，分成四軌。";
+"tour.separate.body" = "打開開關。人聲、貝斯、鼓和其他樂器，各有自己的音量。";
+"tour.vocals.title" = "將人聲靜音，跟著唱。";
+"tour.vocals.body" = "跟著其餘的音軌練習演唱。";
+"tour.drums.title" = "將鼓靜音。換你來打。";
+"tour.drums.body" = "拿掉一個聲部，自己來演奏，樂團還在。";
+"tour.jam.title" = "Sing/Jam，你來打鼓。";
+"tour.jam.body" = "用電腦鍵盤就能打內建的爵士鼓，也可以接 MIDI 鍵盤或麥克風。";
+"tour.next" = "下一步";
+"tour.skip" = "略過";
+"tour.done" = "完成";
+"tour.show" = "新手導覽";

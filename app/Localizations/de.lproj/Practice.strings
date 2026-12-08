@@ -49,3 +49,17 @@
 "typingVelocity" = "Anschlag %d";
 "typingSustain" = "Haltepedal";
 "typingControls" = "Z/X Oktave · C/V Anschlag · 1/2 Bend · 3–8 Mod.";
+"tour.source.title" = "Spiel Audio ab.";
+"tour.source.body" = "Wähle eine App oder die Systemausgabe als Quelle.";
+"tour.separate.title" = "Vier Spuren, live.";
+"tour.separate.body" = "Leg den Schalter um. Gesang, Bass, Schlagzeug und Andere, jede Spur mit eigener Lautstärke.";
+"tour.vocals.title" = "Gesang stumm, sing mit.";
+"tour.vocals.body" = "Übe das Singen zu den übrigen Spuren.";
+"tour.drums.title" = "Schlagzeug stumm. Du bist dran.";
+"tour.drums.body" = "Nimm einen Part heraus und spiel ihn selbst, mit der Band.";
+"tour.jam.title" = "Sing/Jam. Du sitzt am Schlagzeug.";
+"tour.jam.body" = "Die Computertasten spielen das integrierte Drumkit. Ein MIDI-Keyboard oder ein Mikrofon geht auch.";
+"tour.next" = "Weiter";
+"tour.skip" = "Überspringen";
+"tour.done" = "Fertig";
+"tour.show" = "Kurze Tour";

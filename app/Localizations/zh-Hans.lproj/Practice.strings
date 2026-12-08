@@ -49,3 +49,17 @@
 "typingVelocity" = "力度 %d";
 "typingSustain" = "延音";
 "typingControls" = "Z/X 八度 · C/V 力度 · 1/2 弯音 · 3–8 调制";
+"tour.source.title" = "播放音频。";
+"tour.source.body" = "选择一个应用或系统输出作为音源。";
+"tour.separate.title" = "实时，分成四轨。";
+"tour.separate.body" = "打开开关。人声、贝斯、鼓和其他乐器，各有自己的音量。";
+"tour.vocals.title" = "静音人声，跟着唱。";
+"tour.vocals.body" = "跟着剩余的音轨练习演唱。";
+"tour.drums.title" = "静音鼓。换你来打。";
+"tour.drums.body" = "去掉一个声部，自己来演奏，乐队还在。";
+"tour.jam.title" = "Sing/Jam，你来打鼓。";
+"tour.jam.body" = "电脑键盘就能打内置的架子鼓，也可以接 MIDI 键盘或麦克风。";
+"tour.next" = "下一步";
+"tour.skip" = "跳过";
+"tour.done" = "完成";
+"tour.show" = "新手引导";

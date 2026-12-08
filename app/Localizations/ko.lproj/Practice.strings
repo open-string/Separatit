@@ -49,3 +49,17 @@
 "typingVelocity" = "벨로시티 %d";
 "typingSustain" = "서스테인";
 "typingControls" = "Z/X 옥타브 · C/V 벨로시티 · 1/2 벤드 · 3–8 모듈레이션";
+"tour.source.title" = "오디오를 재생하세요.";
+"tour.source.body" = "앱이나 시스템 출력을 음원으로 선택하세요.";
+"tour.separate.title" = "실시간으로, 네 개의 스템.";
+"tour.separate.body" = "스위치를 켜세요. 보컬, 베이스, 드럼, 그 외를 각각의 음량으로.";
+"tour.vocals.title" = "보컬을 끄고 따라 부르세요.";
+"tour.vocals.body" = "나머지 트랙에 맞춰 노래를 연습하세요.";
+"tour.drums.title" = "드럼을 끄세요. 이제 내 차례.";
+"tour.drums.body" = "한 파트를 빼고 밴드와 함께 직접 연주하세요.";
+"tour.jam.title" = "Sing/Jam. 내가 드러머.";
+"tour.jam.body" = "컴퓨터 키보드로 내장 드럼 키트를 연주합니다. MIDI 키보드나 마이크도 쓸 수 있습니다.";
+"tour.next" = "다음";
+"tour.skip" = "건너뛰기";
+"tour.done" = "완료";
+"tour.show" = "둘러보기";
