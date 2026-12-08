@@ -9,6 +9,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <complex>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -28,6 +29,9 @@
 #include "audio_fifo.hpp"
 #include "dsp.hpp"
 #include "ggml-backend.h"
+#ifdef SRF_HAVE_VULKAN
+#include "ggml-vulkan.h"
+#endif
 #include "net.hpp"
 
 using namespace srf;
@@ -181,13 +185,38 @@ struct srf_stream {
         sy->reset();
     }
 
-    void warm_up() {
-        // GPU drivers lazily build kernels for the first padded windows and the full-context graph.
-        // Do that here, before the host starts its audio callback and mutes the source.
-        const std::vector<float> silence(2 * size_t(chunk), 0.f);
-        const int tokens = an->latency_tokens + std::max(cfg.R, cfg.W + cfg.A + 1) + cfg.S;
+    void warm_up(double* measured_p95) {
+        // The optional probe exercises full-context attention, mask readback and
+        // stereo synthesis before the worker or its playback clock is started.
+        std::vector<float> block(2 * size_t(chunk), 0.f);
+        if (measured_p95) {
+            for (int i = 0; i < chunk; ++i) {
+                const double angle = i * 6.283185307179586 / kSampleRate;
+                block[i] = float(.16 * std::sin(125 * angle) + .09 * std::sin(575 * angle));
+                block[chunk + i] = float(.14 * std::sin(150 * angle) + .11 * std::sin(675 * angle));
+            }
+        }
+        const int lookback = std::max(cfg.R, cfg.W + cfg.A + 1);
+        const int tokens = an->latency_tokens + (measured_p95 ? std::max(cfg.N, lookback) : lookback) + cfg.S;
         srf_step_profile warm{};
-        for (int i = 0; i < tokens; i += cfg.S) separate(silence.data(), warm);
+        for (int i = 0; i < tokens; i += cfg.S) separate(block.data(), warm);
+        if (measured_p95) {
+            std::array<double, 12> times;
+            std::array<double, 4> energy{};
+            for (auto& ms : times) {
+                const auto start = now_ns();
+                const auto pcm = separate(block.data(), warm);
+                ms = (now_ns() - start) / 1e6;
+                if (pcm.empty() || pcm.size() % output_channels != 0)
+                    throw std::runtime_error("GPU calibration produced an incomplete audio block");
+                const size_t stem_size = pcm.size() / energy.size();
+                for (size_t i = 0; i < pcm.size(); ++i) energy[i / stem_size] += double(pcm[i]) * pcm[i];
+            }
+            for (double e : energy) if (!std::isfinite(e) || e <= 0)
+                throw std::runtime_error("GPU calibration produced invalid four-stem audio");
+            // Nearest-rank P95 over twelve complete, synchronized steps.
+            *measured_p95 = *std::max_element(times.begin(), times.end());
+        }
         reset_engine();
     }
 
@@ -250,7 +279,7 @@ struct srf_stream {
 
 static srf_stream* open_stream(const char* gguf_path, const StreamConfig& cfg,
                                double analysis_half_ms, double synth_half_ms, const char* backend,
-                               int delay_ms, char* err, size_t err_len, int extra_margin_ms = 0) {
+                               int delay_ms, char* err, size_t err_len, int extra_margin_ms = 0, double* measured_p95 = nullptr) {
     auto fail = [&](const std::string& m) -> srf_stream* {
         if (err && err_len) std::snprintf(err, err_len, "%s", m.c_str());
         return nullptr;
@@ -278,7 +307,7 @@ static srf_stream* open_stream(const char* gguf_path, const StreamConfig& cfg,
         else for (int b = 0; b < kBands; ++b) bank.fc[(size_t)b] = w.sb_f_center[(size_t)b];
         e->an = std::make_unique<StreamingAnalysis>(bank);
         e->sy = std::make_unique<StreamingSynthesis>(w.sb_up.data(), w.sb_f_center.data(), int(e->half_ms_sy));
-        if (backend_name == "metal" || e->net->uses_vulkan()) e->warm_up();
+        if (backend_name == "metal" || e->net->uses_vulkan()) e->warm_up(measured_p95);
 
         // Auto delay covers the analysis/lookahead window and 150 ms of scheduling margin.
         if (delay_ms <= 0) {
@@ -310,7 +339,8 @@ srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, i
     return open_stream(gguf_path, {S, A, R, N, W}, analysis_half_ms, synth_half_ms, backend, delay_ms, err, err_len);
 }
 
-srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const char* backend, char* err, size_t err_len) {
+srf_stream* srf_stream_open_sprime_profiled(const char* gguf_path, int tier, const char* backend, double* measured_p95, char* err, size_t err_len) {
+    if (measured_p95) *measured_p95 = 0;
 #if defined(SRF_HAVE_METAL)
     const std::string name = backend && *backend ? backend : "metal";
 #else
@@ -330,7 +360,11 @@ srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const c
     cfg.optimize_balanced = name != "cpu";
     // Power Saving uses larger bursts. Its default Metal playback reserve absorbs GPU scheduling spikes.
     const int extra_margin = name == "metal" && tier == SRF_TIER_POWER_SAVING ? 80 : 0;
-    return open_stream(gguf_path, cfg, 62, 16, name.c_str(), 0, err, err_len, extra_margin);
+    return open_stream(gguf_path, cfg, 62, 16, name.c_str(), 0, err, err_len, extra_margin, measured_p95);
+}
+
+srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const char* backend, char* err, size_t err_len) {
+    return srf_stream_open_sprime_profiled(gguf_path, tier, backend, nullptr, err, err_len);
 }
 
 srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char* backend, char* err, size_t err_len) {
@@ -397,6 +431,33 @@ int srf_stream_discrete_gpu(char* name, size_t name_len) {
     }
 }
 
+int srf_stream_vulkan_adapter(int ordinal, char* id, char* name, char* key, size_t size,
+                              unsigned long long* free_bytes, unsigned long long* total_bytes) {
+#ifdef SRF_HAVE_VULKAN
+    if (ordinal < 0 || !id || !name || !key || !size || !free_bytes || !total_bytes) return 0;
+    try {
+        const auto reg = ggml_backend_vk_reg();
+        if (!reg) return 0;
+        for (size_t i = 0; i < ggml_backend_reg_dev_count(reg); ++i) {
+            auto dev = ggml_backend_reg_dev_get(reg, i);
+            // Vulkan runtimes can also enumerate software and virtual devices.
+            if (ggml_backend_dev_type(dev) != GGML_BACKEND_DEVICE_TYPE_GPU ||
+                !ggml_backend_vk_get_discrete_key(int(i), key, size) || ordinal-- != 0) continue;
+            size_t available, total;
+            ggml_backend_dev_memory(dev, &available, &total);
+            *free_bytes = available;
+            *total_bytes = total;
+            std::snprintf(id, size, "%s", ggml_backend_dev_name(dev));
+            std::snprintf(name, size, "%s", ggml_backend_dev_description(dev));
+            return 1;
+        }
+    } catch (...) { }
+#else
+    (void)ordinal; (void)id; (void)name; (void)key; (void)size; (void)free_bytes; (void)total_bytes;
+#endif
+    return 0;
+}
+
 const char* srf_stream_device(const srf_stream* e) {
     if (!e) return nullptr;
     return e->net ? e->net->device_description() : "CPU";
@@ -404,6 +465,10 @@ const char* srf_stream_device(const srf_stream* e) {
 
 int srf_stream_vulkan_info(const srf_stream* e, char* info, size_t size) {
     return e && e->net && e->net->vulkan_info(info, size);
+}
+
+unsigned long long srf_stream_peak_model_bytes(const srf_stream* e) {
+    return e && e->net ? e->net->peak_model_bytes() : 0;
 }
 
 void srf_stream_close(srf_stream* e) {

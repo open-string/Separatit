@@ -53,6 +53,7 @@ internal static partial class Program
         }
 
         Stage("gpu", () => new { status = "passed", discreteGpu = NativeAudio.DiscreteGpu() });
+        Stage("gpuProfileSelection", VerifyGpuProfiles);
         Stage("vbCable", () => VerifyCable(args[2]));
         Stage("scnetSelection", () =>
         {
@@ -70,14 +71,16 @@ internal static partial class Program
                     catch (GpuUnavailableException) { }
                     continue;
                 }
-                var stream = NativeAudio.OpenSelectedSeparator(mode);
+                var stream = NativeAudio.OpenSelectedSeparator(mode, out var tuning);
                 try
                 {
-                    bool cpu = mode == EngineMode.Cpu || gpu is null;
-                    Check(NativeAudio.DeviceLabel(stream) == (cpu ? "CPU · SCNet" : $"GPU · {gpu} (Vulkan)"),
+                    bool cpu = tuning?.Selected == null;
+                    var chosen = tuning?.Adapters.FirstOrDefault(a => a.Key == tuning.Selected?.AdapterKey);
+                    Check(NativeAudio.DeviceLabel(stream) == (cpu ? "CPU · SCNet" : $"GPU · {chosen?.Name} (Vulkan)")
+                          && (!cpu || mode != EngineMode.Gpu),
                         "The device of the opened model does not match the selection.");
                     double budget = NativeAudio.sep_split_step_audio_ms(stream);
-                    Check(cpu ? budget > 740 && budget < 746 : budget == 160, "Wrong model or GPU step size.");
+                    Check(cpu ? budget > 740 && budget < 746 : budget is 80 or 160 or 240, "Wrong model or GPU step size.");
                 }
                 finally { NativeAudio.sep_split_close(stream); }
             }
@@ -116,14 +119,14 @@ internal static partial class Program
         start.ArgumentList.Add("--test-gpu");
         start.ArgumentList.Add(report);
         using var process = Process.Start(start)!;
-        if (!process.WaitForExit(120000)) { process.Kill(entireProcessTree: true); throw new TimeoutException("GPU test timed out."); }
+        if (!process.WaitForExit(600000)) { process.Kill(entireProcessTree: true); throw new TimeoutException("GPU test timed out."); }
         using var json = JsonDocument.Parse(File.ReadAllText(report));
         var root = json.RootElement;
         string? gpu = NativeAudio.DiscreteGpu();
         Check(process.ExitCode == (gpu is null ? 2 : 0), $"Unexpected GPU test exit {process.ExitCode}: {root}");
         Check(gpu is null
             ? root.GetProperty("status").GetString() == "no-discrete-gpu" && !root.TryGetProperty("computeRtf", out _)
-            : root.GetProperty("device").GetString() == $"GPU · {gpu} (Vulkan)" && root.GetProperty("allFourStemsProducedAudio").GetBoolean()
+            : NativeAudio.GpuAdapters().Any(a => root.GetProperty("device").GetString() == $"GPU · {a.Name} (Vulkan)") && root.GetProperty("allFourStemsProducedAudio").GetBoolean()
               && root.GetProperty("p95WithinBudget").GetBoolean() && root.GetProperty("p95StepBreakdownMs").GetProperty("vulkanGraphAndWait").GetDouble() > 0
               && !string.IsNullOrEmpty(root.GetProperty("vulkanCapabilities").GetString()),
             "The packaged GPU diagnostic did not identify the device it ran on.");

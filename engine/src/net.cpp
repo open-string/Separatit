@@ -34,6 +34,7 @@
 #include "gguf.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -341,6 +342,7 @@ struct SubRoFormerNet::Impl {
     // config / modes
     StreamConfig cfg;
     bool is_metal = false, f32w = false, capture = true;
+    bool protect_up_projection = false;
     bool is_vulkan = false;
     bool std_ops = false;                            // compose the SRF ops from standard ggml ops (non CPU / Metal backends)
     int abl_attn = 0, abl_gemm = 0, bug_slot_shift = 0, debug = 0;
@@ -385,6 +387,8 @@ struct SubRoFormerNet::Impl {
     std::vector<float> last_mask;                     // [N]
     // graphs
     std::map<std::string, std::unique_ptr<Graph>> graphs;
+    ggml_gallocr_t step_workspace = nullptr;
+    std::atomic<uint64_t> peak_model_bytes{0};
     std::unique_ptr<Graph> rebase_graph;
     int rebase_shift = 0;
     Graph* cur = nullptr;                             // graph of the last step
@@ -421,6 +425,7 @@ SubRoFormerNet::Impl::~Impl() {
     cur = nullptr;
     graphs.clear();
     rebase_graph.reset();
+    if (step_workspace) ggml_gallocr_free(step_workspace);
     if (dbuf) ggml_backend_buffer_free(dbuf);
     if (dctx) ggml_free(dctx);
     if (wbuf) ggml_backend_buffer_free(wbuf);
@@ -448,6 +453,7 @@ void SubRoFormerNet::Impl::init(const std::string& gguf, const StreamConfig& c, 
     init_backend(backend_name);
 #if defined(SRF_HAVE_VULKAN)
     is_vulkan = ggml_backend_is_vk(backend);
+    protect_up_projection = is_vulkan && ggml_backend_vk_uses_matrix_cores(backend);
 #endif
 #if defined(SRF_HAVE_METAL)
     is_metal = ggml_backend_is_metal(backend);
@@ -463,6 +469,10 @@ void SubRoFormerNet::Impl::init(const std::string& gguf, const StreamConfig& c, 
     kvtype = (!ggml_backend_is_cpu(backend) && !f32w && env_int("SRF_NET_KV_F16", 1)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
     load_weights(gguf);
     init_data();
+    if (is_vulkan && cfg.optimize_balanced && !capture && !debug) {
+        step_workspace = ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend));
+        if (!step_workspace) throw std::runtime_error("net: cannot create Vulkan step allocator");
+    }
     reset_state();
 }
 
@@ -658,7 +668,7 @@ void SubRoFormerNet::Impl::load_weights(const std::string& path) {
             uw2[kk * D + (size_t)d] = uw[src];          // N index of the GEMM: j * 128 + c  (output is (ch | frame, band))
         }
         w.down_w = mk_w({512, D}, wtype); upload(w.down_w, dw2);
-        w.up_w = mk_w({D, 512}, wtype); upload(w.up_w, uw2);
+        w.up_w = mk_w({D, 512}, protect_up_projection ? GGML_TYPE_F32 : wtype); upload(w.up_w, uw2);
         scalar(w.down_b, "down.bias", D);
         scalar(w.up_b, "up.bias", 128);
     }
@@ -717,7 +727,7 @@ void SubRoFormerNet::Impl::init_data() {
     const int64_t Bn = kBands;
     for (int l = 0; l < NL; ++l) {
         kvring.push_back(mk_d({2 * kDH, Np, H, Bn}, kvtype));
-        kv_tmp.push_back(mk_d({kDH, Np, H, Bn}, GGML_TYPE_F32));       // re-base scratch (k half only)
+        if (!is_vulkan) kv_tmp.push_back(mk_d({kDH, Np, H, Bn}, GGML_TYPE_F32));
     }
     max_k = C / kFPS;                                  // a step digests at most a full ring of frames
     raw_ring = mk_d({kFD, C, Bn}, GGML_TYPE_F32);
@@ -786,6 +796,12 @@ Graph* SubRoFormerNet::Impl::get_graph(const StepParams& sp, long long& ns_build
     auto it = graphs.find(sig);
     if (it != graphs.end()) { ns_build = 0; return it->second.get(); }
     const long long t0 = now_ns();
+    if (step_workspace) {
+        // Only one step runs at a time. Discard every binding to the old arena
+        // before planning the new shape. The steady shape survives between steps.
+        cur = nullptr;
+        graphs.clear();
+    }
     Graph* g = build_graph(sp);
     ns_build = now_ns() - t0;
     if ((int)graphs.size() >= kMaxCachedGraphs) {   // evict the least recently used graph
@@ -799,13 +815,24 @@ Graph* SubRoFormerNet::Impl::get_graph(const StepParams& sp, long long& ns_build
 }
 
 void SubRoFormerNet::Impl::compute(Graph* g) {
-    // Each cached graph owns its allocator and keeps its tensor bindings until eviction.
+    auto allocator = g->galloc ? g->galloc : step_workspace;
     if (!cfg.optimize_balanced || !g->allocated) {
-        if (!ggml_gallocr_alloc_graph(g->galloc, g->gf)) {
-            if (!ggml_gallocr_reserve(g->galloc, g->gf)) throw std::runtime_error("net: cannot reserve the graph memory");
-            if (!ggml_gallocr_alloc_graph(g->galloc, g->gf)) throw std::runtime_error("net: cannot allocate the graph");
-        }
+        // The reusable buffer grows to the largest startup/steady shape. Each
+        // fresh graph needs its own placement plan even when node counts match.
+        if (!g->galloc && !ggml_gallocr_reserve(allocator, g->gf))
+            throw std::runtime_error("net: cannot reserve the shared graph memory");
+        if (!ggml_gallocr_alloc_graph(allocator, g->gf) &&
+            (!g->galloc || !ggml_gallocr_reserve(allocator, g->gf) || !ggml_gallocr_alloc_graph(allocator, g->gf)))
+            throw std::runtime_error("net: cannot allocate the graph");
         g->allocated = true;
+        if (is_vulkan) {
+            uint64_t bytes = ggml_backend_buffer_get_size(wbuf) + ggml_backend_buffer_get_size(dbuf);
+            if (step_workspace) bytes += ggml_gallocr_get_buffer_size(step_workspace, 0);
+            for (const auto& entry : graphs)
+                if (entry.second->galloc) bytes += ggml_gallocr_get_buffer_size(entry.second->galloc, 0);
+            if (rebase_graph) bytes += ggml_gallocr_get_buffer_size(rebase_graph->galloc, 0);
+            peak_model_bytes.store(std::max(bytes, peak_model_bytes.load(std::memory_order_relaxed)), std::memory_order_relaxed);
+        }
     }
     if (ggml_backend_graph_compute(backend, g->gf) != GGML_STATUS_SUCCESS) throw std::runtime_error("net: graph compute failed");
     // ggml_backend_graph_compute already synchronizes before returning.
@@ -883,6 +910,10 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         return std_ops ? std_rms(ctx, x, s, bias, eps, ty) : ggml_srf_rms(ctx, x, s, bias, eps, ty);
     };
     auto swiglu = [&](ggml_tensor* x, ggml_tensor* bias, ggml_type ty) -> ggml_tensor* {
+        if (is_vulkan && cfg.optimize_balanced) {
+            auto* fused = ggml_srf_swiglu(ctx, x, bias, ty);
+            if (ggml_backend_supports_op(backend, fused)) return fused;
+        }
         return std_ops ? std_swiglu(ctx, x, bias, ty) : ggml_srf_swiglu(ctx, x, bias, ty);
     };
     auto add3 = [&](ggml_tensor* a, ggml_tensor* bias, ggml_tensor* x, ggml_type ty) -> ggml_tensor* {
@@ -1022,23 +1053,31 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         // ---- time attention (per band): the stream is (d | token, band)
         ggml_tensor* hn = rms(hin, wt.n1, nullptr, kRmsEps, rt);
         ggml_tensor* qkvr = mm(wt.qkv.w, b.r2(hn, D, nR * Bn));      // raw qkv GEMM output [3D, R*B]
-        ggml_tensor* y = nrrope(b.r3(qkvr, 3 * D, nR, Bn),
-                                         pos_in, w.rope, wt.nrw, kRmsEps);   // [3D, R, B]: qr | (k, v interleaved by head)
-        if (l == 0 && capture) {
-            // reference intermediates: q0/k0 recomputed from the raw GEMM output (capture-only), q1/k1/v views of y
-            ggml_tensor* kq4 = b.vw4(y, kDH, H, nR, Bn, f4(2 * kDH), r3, r3 * (size_t)nR, f4(D));
-            ggml_tensor* vv4 = b.vw4(y, kDH, H, nR, Bn, f4(2 * kDH), r3, r3 * (size_t)nR, f4(D + kDH));
-            cap("l00_q0", rms(b.vw3(qkvr, D, nR, Bn, r3, r3 * (size_t)nR, 0), wt.nq, ggml_view_1d(ctx, wt.nrw, D, 0), kRmsEps, GGML_TYPE_F32));
-            cap("l00_k0", rms(b.vw3(qkvr, D, nR, Bn, r3, r3 * (size_t)nR, f4(D)), wt.nk, ggml_view_1d(ctx, wt.nrw, D, f4(D)), kRmsEps, GGML_TYPE_F32));
-            cap("l00_q1", ggml_cont(ctx, b.vw3(y, D, nR, Bn, r3, r3 * (size_t)nR, 0)));
-            cap("l00_k1", b.r3(ggml_cont(ctx, kq4), D, nR, Bn));
-            cap("l00_v", b.r3(ggml_cont(ctx, vv4), D, nR, Bn));
+        ggml_tensor *q4, *kv_rows;
+        if (streaming_vulkan) {
+            auto heads = std_attention_heads(ctx, b.r3(qkvr, 3 * D, nR, Bn), pos_in, wt.nrw, kRmsEps);
+            auto split = [&](ggml_tensor* t) {
+                return b.vw4(t, kDH, H, nR, Bn, f4(kDH), t->nb[1], t->nb[2], 0);
+            };
+            q4 = split(heads.q);
+            // Only K and V go into the ring. Keep Q in place for the attention kernel.
+            kv_rows = ggml_permute(ctx, ggml_concat(ctx, split(heads.k), split(heads.v), 0), 0, 2, 1, 3);
+        } else {
+            ggml_tensor* y = nrrope(b.r3(qkvr, 3 * D, nR, Bn), pos_in, w.rope, wt.nrw, kRmsEps);   // [3D, R, B]: qr | (k, v interleaved by head)
+            if (l == 0 && capture) {
+                // reference intermediates: q0/k0 recomputed from the raw GEMM output (capture-only), q1/k1/v views of y
+                ggml_tensor* kq4 = b.vw4(y, kDH, H, nR, Bn, f4(2 * kDH), r3, r3 * (size_t)nR, f4(D));
+                ggml_tensor* vv4 = b.vw4(y, kDH, H, nR, Bn, f4(2 * kDH), r3, r3 * (size_t)nR, f4(D + kDH));
+                cap("l00_q0", rms(b.vw3(qkvr, D, nR, Bn, r3, r3 * (size_t)nR, 0), wt.nq, ggml_view_1d(ctx, wt.nrw, D, 0), kRmsEps, GGML_TYPE_F32));
+                cap("l00_k0", rms(b.vw3(qkvr, D, nR, Bn, r3, r3 * (size_t)nR, f4(D)), wt.nk, ggml_view_1d(ctx, wt.nrw, D, f4(D)), kRmsEps, GGML_TYPE_F32));
+                cap("l00_q1", ggml_cont(ctx, b.vw3(y, D, nR, Bn, r3, r3 * (size_t)nR, 0)));
+                cap("l00_k1", b.r3(ggml_cont(ctx, kq4), D, nR, Bn));
+                cap("l00_v", b.r3(ggml_cont(ctx, vv4), D, nR, Bn));
+            }
+            q4 = b.vw4(y, kDH, H, nR, Bn, f4(kDH), r3, r3 * (size_t)nR, 0);
+            kv_rows = b.vw4(y, 2 * kDH, nR, H, Bn, r3, f4(2 * kDH), r3 * (size_t)nR, f4(D));
         }
-        // K / V ring: the R fresh head vectors (k and v of one slot packed as 64 dims) go to slots ids[t]; the fresh
-        // K/V are visible to the fresh queries
-        ggml_tensor* kv_after = ggml_set_rows(ctx, kvring[(size_t)l],
-                b.vw4(y, 2 * kDH, nR, H, Bn, r3, f4(2 * kDH), r3 * (size_t)nR, f4(D)), ids_in);
-        ggml_tensor* q4 = b.vw4(y, kDH, H, nR, Bn, f4(kDH), r3, r3 * (size_t)nR, 0);
+        auto* kv_after = ggml_set_rows(ctx, kvring[(size_t)l], kv_rows, ids_in);
         const size_t rs = 2 * (size_t)kDH * ts;                        // ring row stride (one slot's 64 dims)
         ggml_tensor* o = skip_attn == 1 ? ggml_cont(ctx, q4) :
                       attn(q4,
@@ -1072,6 +1111,10 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         const size_t ues = ggml_type_size(upin->type);   // upin may be F16 (SRF_NET_HACT bit 1/8)
         if (capture) cap("upin", ggml_cont(ctx, ggml_permute(ctx, b.vw4(upin, D, nU, 1, Bn, D * ues * (size_t)Bn, 0, D * ues, 0), 3, 1, 2, 0)));    // reference (f | t, ., d)
         ggml_tensor* gup = mm(w.up_w, upin);                                                          // [512 = (j, c), rows = (t, b)]
+        // This residual can exceed 65504. Cooperative matrix kernels can round
+        // the operand before their FP32 accumulation, so keep this GEMM in FP32.
+        if (protect_up_projection && gup->op == GGML_OP_MUL_MAT)
+            ggml_mul_mat_set_lowering(gup, GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS);
         ggml_tensor* upo = b.vw4(gup, kFD, 4, nU, Bn, f4(kFD), f4(kFD * 4) * (size_t)Bn, f4(kFD * 4), 0);        // (c | j, t, b): strides 128 | 128 | 512 | 512 floats
         ggml_tensor* xu = b.add(b.r3(ggml_cont(ctx, upo), kFD, 4 * nU, Bn), w.up_b);                  // [128, 4nU, B] = (c | frame, b)
         ggml_tensor* xenc = b.vw3(pre_c, kFD, 4 * nU, Bn, f4(kFD), f4(4 * nR * kFD), f4(4 * t0 * kFD));
@@ -1122,7 +1165,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
             }
         }
     }
-    g->galloc = ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend));
+    if (!step_workspace) g->galloc = ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend));
     return g.release();
 }
 
@@ -1141,7 +1184,8 @@ void SubRoFormerNet::Impl::rebase(int shift) {
             const size_t ts = ggml_type_size(kv->type);
             ggml_tensor* kview = ggml_view_4d(ctx, kv, kDH, Np, H, kBands, 2 * kDH * ts, 2 * (size_t)kDH * Np * ts,
                                               2 * (size_t)kDH * Np * H * ts, 0);        // the k half of every row
-            ggml_tensor* t = ggml_cpy(ctx, kview, kv_tmp[(size_t)l]);                   // k half -> f32 scratch
+            // Vulkan's graph allocator reuses this scratch across the six layers.
+            ggml_tensor* t = is_vulkan ? ggml_cast(ctx, kview, GGML_TYPE_F32) : ggml_cpy(ctx, kview, kv_tmp[(size_t)l]);
             ggml_tensor* r = std_ops ? std_rope(ctx, t, rebase_pos) : ggml_srf_rope(ctx, t, nullptr, w.rope, 2, -shift);         // (v is never rotated)
             roots.push_back(ggml_cpy(ctx, r, kview));                                   // scratch -> k half
         }
@@ -1260,6 +1304,8 @@ const char* SubRoFormerNet::device_description() const {
 }
 
 bool SubRoFormerNet::uses_vulkan() const { return impl_->is_vulkan; }
+
+uint64_t SubRoFormerNet::peak_model_bytes() const { return impl_->peak_model_bytes.load(std::memory_order_relaxed); }
 
 bool SubRoFormerNet::vulkan_info(char* info, size_t size) const {
 #if defined(SRF_HAVE_VULKAN)

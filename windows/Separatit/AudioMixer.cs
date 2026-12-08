@@ -85,7 +85,7 @@ internal sealed class AudioMixer : IDisposable
         {
             if (worker is { IsCompleted: false } && applied is not null && route == (applied with { Engine = route.Engine }) &&
                 (route.Engine == applied.Engine || !route.Separate ||
-                 await Task.Run(() => NativeAudio.ResolveEngine(route.Engine) == NativeAudio.ResolveEngine(applied.Engine))))
+                 await Task.Run(() => NativeAudio.RoutingMode(route.Engine) == NativeAudio.RoutingMode(applied.Engine))))
             {
                 applied = route;
                 return;

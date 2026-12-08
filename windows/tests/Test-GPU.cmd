@@ -6,7 +6,7 @@ if not exist "%~dp0Separatit.exe" (
     exit /b 1
 )
 set "report=%TEMP%\Separatit-GPU-report.json"
-echo Testing GPU separation for 20 seconds. Please exit the mixer before running this test.
+echo Profiling all GPU tiers, then testing 20 seconds of real-time separation. Please exit the mixer before running this test.
 if exist "%report%" del /q "%report%"
 start "" /wait "%~dp0Separatit.exe" --test-gpu "%report%"
 set "result=%ERRORLEVEL%"

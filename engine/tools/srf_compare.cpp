@@ -138,6 +138,7 @@ int run(const char* model, const char* input, const char* backend, const char* o
                 srf_stream_starved(s), srf_stream_step_ms_p95(s), 100 * busy);
     char info[768]{};
     if (srf_stream_vulkan_info(s, info, sizeof info)) std::printf("%s\n", info);
+    std::printf("peak model-owned GPU bytes %llu\n", srf_stream_peak_model_bytes(s));
     srf_step_profile p{};
     if (srf_stream_p95_profile(s, &p))
         std::printf("P95 step %.2f ms: analysis %.2f, prepare/upload %.2f, graph %.2f, readback %.2f, masks %.2f, synthesis %.2f, publish %.2f\n",

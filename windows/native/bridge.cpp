@@ -116,6 +116,22 @@ API int sep_gpu_name(char* name, int length) {
     return srf_stream_discrete_gpu(name, length > 0 ? static_cast<size_t>(length) : 0);
 }
 
+API int sep_gpu_adapter(int ordinal, char* id, char* name, char* key, int size,
+                        unsigned long long* free_bytes, unsigned long long* total_bytes) {
+    if (!vulkan_loader_present() || size <= 0) return 0;
+    return srf_stream_vulkan_adapter(ordinal, id, name, key, size_t(size), free_bytes, total_bytes);
+}
+
+API srf_stream* sep_gpu_probe(const char* path, const char* device, int tier, double* p95, char* error, int size) {
+    if (!vulkan_loader_present() || !device || std::strncmp(device, "dev:Vulkan", 10) != 0) {
+        if (size > 0) std::snprintf(error, size, "A Vulkan adapter and driver are required.");
+        return nullptr;
+    }
+    return srf_stream_open_sprime_profiled(path, tier, device, p95, error, size > 0 ? size_t(size) : 0);
+}
+
+API unsigned long long sep_split_peak_model_bytes(srf_stream* stream) { return srf_stream_peak_model_bytes(stream); }
+
 // SCNet runs independently of the ggml backend registry and the Vulkan loader.
 API srf_stream* sep_split_open_on(const char* path, const char* backend, char* error, int length) {
     const size_t size = length > 0 ? static_cast<size_t>(length) : 0;
