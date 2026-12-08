@@ -26,14 +26,9 @@ internal sealed class GpuTuning
     internal GpuTuning(IReadOnlyList<GpuAdapter> adapters) => Adapters = adapters;
 
     // Keep at most one model resident, including when two GPUs share a laptop's power budget.
-    internal IntPtr Select(bool requireGpu, GpuChoice? cached, bool exhaustive,
+    internal IntPtr Select(GpuChoice? cached, bool exhaustive,
         Func<GpuAdapter, int, (IntPtr Stream, double Ms)> probe, Action<IntPtr> close)
     {
-        if (Adapters.Count == 0)
-        {
-            if (requireGpu) throw new GpuUnavailableException();
-            return IntPtr.Zero;
-        }
         var tested = new List<Candidate>();
         IntPtr held = IntPtr.Zero;
         Candidate? current = null;
@@ -98,17 +93,14 @@ internal sealed class GpuTuning
                     if (live != null) tested.Add(live);
                 }
             }
-            // Prefer the shortest tier with headroom. With none, minimize deadline
-            // risk. Explicit GPU mode can report the best available over-budget result.
+            // If no tier has headroom, keep the GPU and minimize deadline risk.
             var ranked = tested.OrderBy(c => c.Load > Headroom)
                 .ThenBy(c => c.Load <= Headroom ? c.Budget : int.MaxValue).ThenBy(c => c.Load);
             foreach (var fit in ranked)
             {
-                if (!requireGpu && fit.Load > 1) continue;
                 var live = fit == current ? current : Measure(fit.Adapter, fit.Tier, fit.Budget);
-                if (live != null && (requireGpu || live.Load <= 1)) return Take(live);
+                if (live != null) return Take(live);
             }
-            if (!requireGpu) return IntPtr.Zero;
             throw new InvalidOperationException(Attempts.LastOrDefault()?.Error ?? "No Vulkan profile could run the model.");
         }
         finally { Release(); }

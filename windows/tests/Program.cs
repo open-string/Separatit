@@ -77,7 +77,7 @@ internal static partial class Program
                 var stream = NativeAudio.OpenSelectedSeparator(mode, out var tuning);
                 try
                 {
-                    bool cpu = tuning?.Selected == null;
+                    bool cpu = mode == EngineMode.Cpu || gpu is null;
                     var chosen = tuning?.Adapters.FirstOrDefault(a => a.Key == tuning.Selected?.AdapterKey);
                     Check(NativeAudio.DeviceLabel(stream) == (cpu ? "CPU · SCNet" : $"GPU · {chosen?.Name} (Vulkan)")
                           && (!cpu || mode != EngineMode.Gpu),

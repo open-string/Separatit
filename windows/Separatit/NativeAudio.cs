@@ -88,8 +88,11 @@ internal static class NativeAudio
     internal const string BalancedModel = "sprime_v2_f16.gguf";
     internal const string ScnetModel = "scnet_plain_t80_f32.gguf";
 
+    internal static EngineMode ResolveEngine(EngineMode requested, bool hasDiscreteGpu) =>
+        requested == EngineMode.Automatic ? (hasDiscreteGpu ? EngineMode.Gpu : EngineMode.Cpu) : requested;
+
     internal static EngineMode RoutingMode(EngineMode mode) =>
-        mode == EngineMode.Automatic && GpuAdapters().Count == 0 ? EngineMode.Cpu : mode;
+        ResolveEngine(mode, mode == EngineMode.Automatic && GpuAdapters().Count > 0);
 
     internal static IntPtr OpenSelectedSeparator(EngineMode requested) => OpenSelectedSeparator(requested, out _);
 
@@ -98,31 +101,25 @@ internal static class NativeAudio
         CheckCpu();
         string models = Path.Combine(AppContext.BaseDirectory, "models");
         tuning = null;
-        if (requested != EngineMode.Cpu)
+        if (requested == EngineMode.Cpu) return OpenSeparator(Path.Combine(models, ScnetModel), "scnet");
+
+        var adapters = GpuAdapters();
+        tuning = new GpuTuning(adapters);
+        if (ResolveEngine(requested, adapters.Count > 0) == EngineMode.Cpu)
+            return OpenSeparator(Path.Combine(models, ScnetModel), "scnet");
+        if (adapters.Count == 0) throw new GpuUnavailableException();
+
+        string path = Path.Combine(models, BalancedModel);
+        string signature = tuning.Signature(path);
+        (IntPtr, double) Probe(GpuAdapter adapter, int tier)
         {
-            var adapters = GpuAdapters();
-            tuning = new GpuTuning(adapters);
-            string path = Path.Combine(models, BalancedModel);
-            if (adapters.Count > 0 && (requested == EngineMode.Gpu || File.Exists(path)))
-            {
-                string signature = tuning.Signature(path);
-                (IntPtr, double) Probe(GpuAdapter adapter, int tier)
-                {
-                    double ms = 0;
-                    var stream = Open(error => sep_gpu_probe(path, "dev:" + adapter.Id, tier, out ms, error, error.Length));
-                    return (stream, ms);
-                }
-                var handle = tuning.Select(requested == EngineMode.Gpu, exhaustive ? null : GpuTuning.Read(signature),
-                                           exhaustive, Probe, sep_split_close);
-                if (handle != IntPtr.Zero)
-                {
-                    tuning.Save(signature);
-                    return handle;
-                }
-            }
-            else if (requested == EngineMode.Gpu) throw new GpuUnavailableException();
+            double ms = 0;
+            var stream = Open(error => sep_gpu_probe(path, "dev:" + adapter.Id, tier, out ms, error, error.Length));
+            return (stream, ms);
         }
-        return OpenSeparator(Path.Combine(models, ScnetModel), "scnet");
+        var handle = tuning.Select(exhaustive ? null : GpuTuning.Read(signature), exhaustive, Probe, sep_split_close);
+        tuning.Save(signature);
+        return handle;
     }
 
     internal static string DeviceLabel(IntPtr stream) =>
