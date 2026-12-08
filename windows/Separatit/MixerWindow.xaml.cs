@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -26,6 +27,8 @@ public partial class MixerWindow : Window
     private readonly MixerTrack[] tracks;
     private bool quitting;
     private string? displayedStatus;
+    private bool syncingSwitch;
+    private KeyValuePair<uint, string>[] sourceApps = [];
     private bool finishedTour;
     private string? outputTitle;
     private readonly DispatcherTimer meters;
@@ -206,7 +209,7 @@ public partial class MixerWindow : Window
         SeparateButton.IsEnabled = !changing;
         UpdateStatus(force: true);
         UpdateMeterTimer();
-        SplitMark.Stroke = BrushFor(separate ? "Active" : "Surface");
+        SyncSwitches();
         string label = Text(separate ? "stop" : "start");
         AutomationProperties.SetName(SeparateButton, label);
         SeparateButton.ToolTip = label + " (Ctrl+Enter)" + (running ? " · " + Text("latency", audio.LatencyMilliseconds) : "");
@@ -223,6 +226,25 @@ public partial class MixerWindow : Window
         InstrumentButton.ToolTip = InstrumentButton.Content;
         InputButton.ToolTip = InputButton.Content;
         PluginButton.Visibility = showsInstrument && plugin is not null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SyncSwitches()
+    {
+        syncingSwitch = true;
+        try
+        {
+            SeparateButton.IsChecked = separate;
+            if (traySwitch is not null) traySwitch.IsChecked = separate;
+        }
+        finally { syncingSwitch = false; }
+    }
+
+    private void SwitchChanged(object sender, RoutedEventArgs args)
+    {
+        if (syncingSwitch) return;
+        // Reflect the accepted route, including when routing setup is cancelled.
+        SyncSwitches();
+        ToggleSeparate(sender, args);
     }
 
     private async void ToggleSeparate(object? sender, RoutedEventArgs? e)
@@ -289,9 +311,31 @@ public partial class MixerWindow : Window
 
     private async void ShowKeyboard(object sender, RoutedEventArgs e) => await PickKeyboard();
 
-    private void ShowSource(object sender, RoutedEventArgs e)
+    private async void ShowSource(object sender, RoutedEventArgs e)
     {
-        var menu = Menu((Button)sender);
+        var menu = Menu(SourceButton);
+        void Populate()
+        {
+            menu.Items.Clear();
+            Add(menu, Text("systemAudio"), () => SetSource(0, Text("systemAudio")), source == 0);
+            if (sourceApps.Length > 0) menu.Items.Add(new Separator());
+            foreach (var app in sourceApps)
+                Add(menu, app.Value, () => SetSource(app.Key, app.Value), source == app.Key);
+        }
+        Populate();
+        menu.IsOpen = true;
+        try
+        {
+            var apps = await Task.Run(ListSourceApps);
+            if (quitting || SourceButton.ContextMenu != menu || sourceApps.SequenceEqual(apps)) return;
+            sourceApps = apps;
+            if (menu.IsOpen) Populate();
+        }
+        catch (Win32Exception error) { ShowNotice(error.Message); }
+    }
+
+    private static KeyValuePair<uint, string>[] ListSourceApps()
+    {
         var entries = new Dictionary<uint, string>();
         foreach (var process in Process.GetProcesses())
         {
@@ -300,17 +344,20 @@ public partial class MixerWindow : Window
                 try
                 {
                     if (process.Id == Environment.ProcessId || process.MainWindowHandle == IntPtr.Zero) continue;
-                    entries[(uint)process.Id] = process.ProcessName;
+                    string name = process.ProcessName;
+                    try
+                    {
+                        var description = process.MainModule?.FileVersionInfo.FileDescription;
+                        if (!string.IsNullOrWhiteSpace(description)) name = description;
+                    }
+                    catch (Win32Exception) { }
+                    entries[(uint)process.Id] = name;
                 }
                 catch (InvalidOperationException) { }
                 catch (Win32Exception) { }
             }
         }
-        Add(menu, Text("systemAudio"), () => SetSource(0, Text("systemAudio")), source == 0);
-        menu.Items.Add(new Separator());
-        foreach (var item in entries.OrderBy(item => item.Value))
-            Add(menu, item.Value, () => SetSource(item.Key, item.Value), source == item.Key);
-        menu.IsOpen = true;
+        return entries.OrderBy(item => item.Value, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.Key).ToArray();
     }
 
     private async Task SetSource(uint id, string title)
@@ -398,7 +445,7 @@ public partial class MixerWindow : Window
     private void ShowInput(object sender, RoutedEventArgs e)
     {
         var menu = Menu((Button)sender);
-        Add(menu, Text("noInput"), () => SetInput(null, 0, -1, Text("chooseInput")));
+        Add(menu, Text("noInput"), () => SetInput(null, 0, -1, Text("chooseInput")), input is null && midi < 0 && !keyboard);
         menu.Items.Add(new Separator());
         foreach (var item in Endpoints(DataFlow.Capture).Where(item => !item.IsCable))
         {

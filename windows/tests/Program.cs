@@ -276,7 +276,7 @@ internal static partial class Program
             var tracks = window.FindName("Tracks") as StackPanel;
             Check(tracks?.Children.OfType<Grid>().Count(item => item.IsVisible) == 4, "Four stem rows must be visible at startup.");
             Check(window.FindName("RecordButton") is null, "The removed recording control must not appear.");
-            Check(window.FindName("SeparateButton") is Button &&
+            Check(window.FindName("SeparateButton") is System.Windows.Controls.Primitives.ToggleButton &&
                   window.FindName("SourceButton") is Button && window.FindName("OutputButton") is Button &&
                   window.FindName("JamButton") is Button, "One or more primary controls are missing.");
             VerifyMixerInteractions(window, output, settings);

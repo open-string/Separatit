@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
@@ -13,7 +14,8 @@ public partial class MixerWindow
     private Window? trayPanel;
     private MixerTrack[]? trayTracks;
     private TextBlock? trayStatus;
-    private Button? traySwitch, openMixer;
+    private ToggleButton? traySwitch;
+    private Button? openMixer;
     private Drawing.Icon? idleIcon, activeIcon;
     private long dismissedTrayAt = -1000;
 
@@ -77,7 +79,8 @@ public partial class MixerWindow
         if (trayPanel is null) return;
         trayStatus!.Text = status == Text("waiting") ? status : status + " · " + (sourceTitle ?? Text("systemAudio"));
         trayStatus.ToolTip = trayStatus.Text;
-        traySwitch!.Content = Text(separate ? "stop" : "start");
+        traySwitch!.ToolTip = Text(separate ? "stop" : "start");
+        System.Windows.Automation.AutomationProperties.SetName(traySwitch, (string)traySwitch.ToolTip);
         traySwitch.IsEnabled = !changing;
         openMixer!.Content = Text("openMixer");
         trayTracks![4].Row.Visibility = jam ? Visibility.Visible : Visibility.Collapsed;
@@ -122,9 +125,9 @@ public partial class MixerWindow
         panel.SetResourceReference(ForegroundProperty, "Ink");
         var body = new StackPanel { Margin = new Thickness(16, 12, 12, 8) };
         var header = new DockPanel();
-        traySwitch = new Button { Style = (Style)FindResource("QuietButton"), Padding = new Thickness(8, 5, 8, 5) };
-        traySwitch.SetResourceReference(BackgroundProperty, "Circle");
-        traySwitch.Click += (_, _) => ToggleSeparate(null, null);
+        traySwitch = new ToggleButton { Style = (Style)FindResource("MixerSwitch") };
+        traySwitch.Checked += SwitchChanged;
+        traySwitch.Unchecked += SwitchChanged;
         DockPanel.SetDock(traySwitch, Dock.Right);
         header.Children.Add(traySwitch);
         var title = new StackPanel();

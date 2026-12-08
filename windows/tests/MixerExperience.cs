@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -90,11 +91,19 @@ internal static partial class Program
         window.ShowTour();
         Click(TourButton("tour.skip"));
         Click(reset);
+        var separation = (ToggleButton)window.FindName("SeparateButton");
+        window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+        {
+            var route = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
+            route.Close();
+        });
+        separation.IsChecked = true;
+        Check(separation.IsChecked == false, "Cancelling routing must leave the separation switch off.");
         var mainSlider = Children<Slider>(tracks).First();
         mainSlider.Value = 72;
         window.SetAppearance("Dark");
         window.SetLanguage("zh-Hans");
-        Check(window.SourceLabel.Text == "来源" || (window.SourceLabel.Text == window.Text("source") && window.SourceLabel.Text != "Source"), "Language did not change.");
+        Check(window.SourceLabel.Text == window.Text("source") && window.SourceLabel.Text != "Source", "Language did not change.");
         Picture(window, Path.Combine(output, "mixer-dark-zh.png"));
         window.Close();
         Check(!window.IsVisible && window.IsLoaded, "Closing with the tray enabled must keep the main window alive.");

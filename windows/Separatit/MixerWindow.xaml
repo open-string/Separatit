@@ -42,18 +42,28 @@
     </DataTemplate></Setter.Value>
    </Setter>
   </Style>
-  <Style x:Key="RoundButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
-   <Setter Property="Width" Value="40" />
-   <Setter Property="Height" Value="40" />
+  <Style x:Key="MixerSwitch" TargetType="ToggleButton">
+   <Setter Property="Cursor" Value="Hand" />
+   <Setter Property="MinHeight" Value="36" />
+   <Setter Property="Foreground" Value="{DynamicResource Ink}" />
    <Setter Property="Template">
     <Setter.Value>
-     <ControlTemplate TargetType="Button">
-      <Border x:Name="Fill" CornerRadius="24" Background="{TemplateBinding Background}">
-       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-      </Border>
+     <ControlTemplate TargetType="ToggleButton">
+      <StackPanel x:Name="Target" Orientation="Horizontal" Background="Transparent" VerticalAlignment="Center">
+       <ContentPresenter x:Name="Title" VerticalAlignment="Center" Margin="0,0,8,0" />
+       <Border x:Name="Pill" Width="40" Height="23" CornerRadius="12" Background="{DynamicResource Rail}">
+        <Ellipse x:Name="Knob" Width="19" Height="19" Margin="2" HorizontalAlignment="Left"
+                 Fill="White" Stroke="#24000000" StrokeThickness="0.7" />
+       </Border>
+      </StackPanel>
       <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.8" /></Trigger>
-       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Fill" Property="Opacity" Value="0.45" /></Trigger>
+       <Trigger Property="Content" Value="{x:Null}"><Setter TargetName="Title" Property="Visibility" Value="Collapsed" /></Trigger>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Active}" />
+        <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
+       </Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Target" Property="Opacity" Value="0.85" /></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Target" Property="Opacity" Value="0.6" /></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate>
     </Setter.Value>
@@ -110,7 +120,7 @@
  <Grid x:Name="MixerSurface">
  <StackPanel Margin="36,12,24,18">
   <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <StackPanel>
     <DockPanel LastChildFill="True" HorizontalAlignment="Left">
      <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
@@ -122,12 +132,8 @@
    </StackPanel>
    <Button Grid.Column="1" x:Name="ResetButton" Content="↶" FontSize="20" Click="ResetMix"
       Style="{StaticResource QuietButton}" ToolTip="Reset Mix (Ctrl+0)" AutomationProperties.Name="Reset Mix" />
-   <Button Grid.Column="2" x:Name="SeparateButton" Style="{StaticResource RoundButton}" Background="{DynamicResource Ink}"
-      Click="ToggleSeparate" ToolTip="Start Separating (Ctrl+Enter)" AutomationProperties.Name="Start Separating">
-    <Path x:Name="SplitMark" Width="20" Height="17" Stretch="Uniform" StrokeThickness="1.6"
-     StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{DynamicResource Surface}"
-     Data="M 0,8 L 5,8 M 5,8 C 10,8 10,0 16,0 L 20,0 M 5,8 C 10,8 10,5 16,5 L 20,5 M 5,8 C 10,8 10,11 16,11 L 20,11 M 5,8 C 10,8 10,16 16,16 L 20,16" />
-   </Button>
+   <ToggleButton Grid.Column="2" x:Name="SeparateButton" Content="Separatit" FontWeight="Medium" Style="{StaticResource MixerSwitch}"
+     Checked="SwitchChanged" Unchecked="SwitchChanged" AutomationProperties.Name="Separatit" />
   </Grid>
   <TextBlock x:Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"
     Foreground="{DynamicResource Secondary}" />

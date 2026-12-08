@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -13,7 +14,7 @@ public partial class MixerWindow
     private int tourStep;
     private Button? tourNext, tourSkip;
 
-    private Button TourTarget => tourStep switch
+    private ButtonBase TourTarget => tourStep switch
     {
         0 => SourceButton, 1 => SeparateButton, 2 => tracks[0].MuteButton,
         3 => tracks[2].MuteButton, _ => JamButton
@@ -33,7 +34,7 @@ public partial class MixerWindow
 
     private void TourResized(object sender, SizeChangedEventArgs args) => RenderTour();
 
-    private void TourAction(Button control)
+    private void TourAction(ButtonBase control)
     {
         if (TourLayer.Visibility == Visibility.Visible && control == TourTarget) AdvanceTour();
     }
@@ -69,8 +70,8 @@ public partial class MixerWindow
         }
         else if (e.Key == Key.Tab)
         {
-            Button[] order = tourSkip is null ? [TourTarget, tourNext!] : [TourTarget, tourSkip, tourNext!];
-            int index = Array.IndexOf(order, Keyboard.FocusedElement as Button);
+            ButtonBase[] order = tourSkip is null ? [TourTarget, tourNext!] : [TourTarget, tourSkip, tourNext!];
+            int index = Array.IndexOf(order, Keyboard.FocusedElement as ButtonBase);
             int dir = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
             order[(index + dir + order.Length) % order.Length].Focus();
         }
