@@ -17,7 +17,7 @@ Separatit hört mit, was gerade abgespielt wird (das ganze System oder eine einz
 | Plattform | Status | Voraussetzungen |
 | --- | --- | --- |
 | macOS | [Mac-Download · notarisiertes DMG · Build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 oder neuer |
-| Windows | [Demnächst · Beta-Quellcode](windows/README.md) | Windows 11 x64 und eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber |
+| Windows | [Windows-Beta herunterladen](https://openstring.fyi/download) | Windows 11 x64 und eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber |
 
 Die folgende Mac-Anleitung bezieht sich auf Version 0.2.0, Build 16 in diesem Repository. [GitHub-Releases](https://github.com/open-string/Seperatit/releases)
 

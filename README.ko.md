@@ -17,7 +17,7 @@ Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 
 | 플랫폼 | 상태 | 요구 사항 |
 | --- | --- | --- |
 | macOS | [Mac용 다운로드 · 공증된 DMG · 빌드 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 이상 |
-| Windows | [공개 예정 · 베타 소스](windows/README.md) | Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
+| Windows | [Windows 베타 다운로드](https://openstring.fyi/download) | Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
 
 아래 macOS 사용법은 이 저장소의 0.2.0 빌드 16을 기준으로 합니다. [GitHub 릴리스](https://github.com/open-string/Seperatit/releases)
 

@@ -1,6 +1,6 @@
 # Separatit for Windows (beta)
 
-Separatit for Windows is a native WPF mixer for Windows 11 x64. The Windows download is marked **Incoming** on the website. The beta can be built from this repository. [Download status](https://openstring.fyi/download) · [Build instructions](#building)
+Separatit for Windows is a native WPF mixer for Windows 11 x64. The Windows x64 beta is available on Openstring. You can build it from this repository. [Download for Windows](https://openstring.fyi/download) · [Build instructions](#building)
 
 Windows loads the same Sonicanvas S′ Balanced FP16 GGUF as the Mac app, with the same four stems and 700 Hz bass filter. [Bundled weights](../models/sprime_k13000ema_f16.gguf) · [SubRoformer model and paper citation](../README.md#model-and-citation)
 
@@ -21,7 +21,7 @@ Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build inc
 
 ## Sending to another app
 
-Open **Output → Install VB-CABLE** once, approve the VB-Audio installer, choose **Install Driver**, then restart Windows. The Windows ZIP includes the original VB-Audio package. When run from a build without a bundled copy, Separatit opens the same setup with an official download. A VB-CABLE that is already installed and active appears in the menu automatically.
+Open **Output → Install VB-CABLE** once, approve the VB-Audio installer, choose **Install Driver**, then restart Windows. Separatit fetches and verifies the original installer from VB-Audio when you request it in the website build. Locally built packages include the original archive. A VB-CABLE that is already installed and active appears in the menu automatically.
 
 In Separatit, choose **Output → VB-CABLE → Other apps**. Then select **CABLE Output** as the audio input in OBS or your receiving app.
 

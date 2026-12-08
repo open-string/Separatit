@@ -17,7 +17,7 @@ Separatit écoute ce qui est en cours de lecture (tout le système, ou une seule
 | Plateforme | État | Configuration requise |
 | --- | --- | --- |
 | macOS | [Télécharger pour Mac · DMG notarié · build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 ou version ultérieure |
-| Windows | [À venir · code source en bêta](windows/README.md) | Windows 11 x64 et un GPU dédié (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour |
+| Windows | [Télécharger la bêta Windows](https://openstring.fyi/download) | Windows 11 x64 et un GPU dédié (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour |
 
 Le guide macOS ci-dessous décrit la version 0.2.0, build 16, de ce dépôt. [Versions sur GitHub](https://github.com/open-string/Seperatit/releases)
 

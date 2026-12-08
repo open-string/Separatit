@@ -17,7 +17,7 @@ Separatit escucha lo que se está reproduciendo (todo el sistema o una sola app,
 | Plataforma | Estado | Requisitos |
 | --- | --- | --- |
 | macOS | [Descargar para Mac · DMG notarizado · build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 o posterior |
-| Windows | [Próximamente · código en beta](windows/README.md) | Windows 11 x64 y una GPU dedicada (NVIDIA, AMD Radeon o Intel Arc) con el controlador al día |
+| Windows | [Descargar la beta para Windows](https://openstring.fyi/download) | Windows 11 x64 y una GPU dedicada (NVIDIA, AMD Radeon o Intel Arc) con el controlador al día |
 
 La guía de macOS describe la versión 0.2.0, build 16, de este repositorio. [Versiones en GitHub](https://github.com/open-string/Seperatit/releases)
 

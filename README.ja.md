@@ -17,7 +17,7 @@ Separatit は、システム全体の音声、またはブラウザや音楽プ�
 | プラットフォーム | 状態 | 動作環境 |
 | --- | --- | --- |
 | macOS | [Mac 版をダウンロード · 公証済み DMG · ビルド 12](https://openstring.fyi/download) | Apple Silicon、macOS 14.1 以降 |
-| Windows | [公開予定 · ベータ版のソース](windows/README.md) | Windows 11 x64、および最新のドライバを入れた独立 GPU（NVIDIA、AMD Radeon、Intel Arc） |
+| Windows | [Windows ベータ版をダウンロード](https://openstring.fyi/download) | Windows 11 x64、および最新のドライバを入れた独立 GPU（NVIDIA、AMD Radeon、Intel Arc） |
 
 以下の macOS 向けの説明は、このリポジトリのバージョン 0.2.0、ビルド 16 に対応しています。 [GitHub のリリース履歴](https://github.com/open-string/Seperatit/releases)
 

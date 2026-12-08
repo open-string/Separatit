@@ -17,7 +17,7 @@ Separatit 可以捕获整个系统的声音，也可以只捕获某个应用（�
 | 平台 | 状态 | 要求 |
 | --- | --- | --- |
 | macOS | [下载 Mac 版 · 已公证 DMG · Build 12](https://openstring.fyi/zh/download) | Apple Silicon，macOS 14.1 或更新版本 |
-| Windows | [即将推出 · Beta 源码](windows/README.md) | Windows 11 x64，并配有独立显卡（NVIDIA、AMD Radeon 或 Intel Arc），显卡驱动保持最新 |
+| Windows | [下载 Windows 测试版](https://openstring.fyi/zh/download) | Windows 11 x64，并配有独立显卡（NVIDIA、AMD Radeon 或 Intel Arc），显卡驱动保持最新 |
 
 下方 macOS 使用说明对应本仓库的 0.2.0 Build 16。 [GitHub 发布记录](https://github.com/open-string/Seperatit/releases)
 

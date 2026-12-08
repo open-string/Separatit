@@ -17,7 +17,7 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 | 平台 | 狀態 | 需求 |
 | --- | --- | --- |
 | macOS | [下載 Mac 版 · 已公證 DMG · Build 12](https://openstring.fyi/zh/download) | Apple Silicon，macOS 14.1 或更新版本 |
-| Windows | [即將推出 · Beta 原始碼](windows/README.md) | Windows 11 x64，並配備獨立顯示卡（NVIDIA、AMD Radeon 或 Intel Arc），驅動程式保持最新 |
+| Windows | [下載 Windows 測試版](https://openstring.fyi/zh/download) | Windows 11 x64，並配備獨立顯示卡（NVIDIA、AMD Radeon 或 Intel Arc），驅動程式保持最新 |
 
 下方 macOS 使用說明以本儲存庫的 0.2.0 Build 16 為準。 [GitHub 發布紀錄](https://github.com/open-string/Seperatit/releases)
 
