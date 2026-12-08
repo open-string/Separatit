@@ -4,39 +4,41 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch**
 
-[![macOS](https://github.com/open-string/Separatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Separatit/actions/workflows/macos.yml)
-[![Windows](https://github.com/open-string/Separatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
+[![macOS](https://github.com/open-string/Seperatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/macos.yml)
+[![Windows](https://github.com/open-string/Seperatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **Trenne Gesang, Bass, Schlagzeug und andere Instrumente live aus jedem Audio, das auf deinem Computer läuft.**
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit trennt einen Song live in Gesang, Bass, Schlagzeug und Andere"></p>
 
-Separatit hört mit, was gerade abgespielt wird (das ganze System oder eine einzelne App wie einen Browser oder Musikplayer), und teilt es in Echtzeit in vier Stereospuren auf. Dreh den Gesang leiser und sing mit, oder schalte den Bass stumm und spiel ihn selbst. Die Trennung läuft mit dem mitgelieferten Modell auf deinem eigenen Rechner; es wird kein Audio hochgeladen.
+Separatit hört mit, was gerade abgespielt wird (das ganze System oder eine einzelne App wie einen Browser oder Musikplayer), und teilt es in Echtzeit in vier Stereospuren auf. Dreh den Gesang leiser und sing mit, oder schalte den Bass stumm und spiel ihn selbst. Dein Audio bleibt auf deinem Rechner. Dort übernimmt das mitgelieferte [SubRoformer-Modell S′ Balanced](#modell-und-quellen) die Trennung.
 
 | Plattform | Status | Voraussetzungen |
 | --- | --- | --- |
-| macOS | Stabil | Apple Silicon, macOS 14.1 oder neuer |
-| Windows | **Beta** | Windows 11 x64 und eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber |
+| macOS | [Mac-Download · notarisiertes DMG · Build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 oder neuer |
+| Windows | [Demnächst · Beta-Quellcode](windows/README.md) | Windows 11 x64 und eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber |
 
-Lade die neueste Version unter [Releases](https://github.com/open-string/Seperatit/releases) herunter. Verwende unter macOS das notarisierte DMG.
+Die folgende Mac-Anleitung bezieht sich auf Version 0.2.0, Build 16 in diesem Repository. [GitHub-Releases](https://github.com/open-string/Seperatit/releases)
 
 ## Funktionen
 
-<table>
-  <tr>
-    <td width="33%" align="center"><img src="docs/media/pick-a-source.gif" alt="Beliebige Quelle wählen"><br><b>Beliebige Quelle wählen</b></td>
-    <td width="33%" align="center"><img src="docs/media/play-along.gif" alt="Spur stummschalten und selbst spielen"><br><b>Spur stummschalten und selbst spielen</b></td>
-    <td width="33%" align="center"><img src="docs/media/jam.gif" alt="Jam mit deinem eigenen Instrument"><br><b>Jam mit deinem eigenen Instrument</b></td>
-  </tr>
-</table>
+[Demo ansehen · 44 s](https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s)
 
 - **Jede Quelle.** Trenne die gesamte Systemausgabe oder wähle eine laufende App aus.
 - **Vier Spuren.** Gesang, Bass, Schlagzeug und Andere, jeweils mit eigener Lautstärke, Stummschaltung und Pegelanzeige (−48 bis 0 dBFS). Ein Doppelklick auf einen Regler setzt ihn auf 100 % zurück.
-- **Wählbare Latenz.** Wähle in den **Einstellungen** **Niedrige Latenz** (etwa 337 ms; für Macs mit M4 oder neuer empfohlen), **Standard** (etwa 417 ms, mit etwa halb so viel GPU-Last) oder **Energie sparen** (etwa 497 ms, voreingestellt, mit etwa einem Drittel). Dein Ausgabegerät kann noch etwas dazu addieren.
-- **Sing/Jam.** Spiel mit über einen Eingang deines Audio-Interfaces, ein MIDI-Keyboard oder die Computertastatur. MIDI startet mit dem integrierten Synth-Drumkit. Du kannst auch das integrierte Klavier oder ein installiertes AU-, VST3- oder VST2-Instrument wählen.
+- Auf dem Mac stehen drei Latenzstufen zur Wahl. **Niedrige Latenz** liegt bei etwa 337 ms (empfohlen ab M4), **Standard** bei 417 ms und **Energie sparen** bei 577 ms. Der voreingestellte Energiesparmodus benötigt am wenigsten GPU-Zeit. Hinzu kommt die Latenz des Ausgabegeräts.
+- Mit **Sing/Jam** kannst du über ein Mikrofon mitsingen oder mit MIDI, der Computertastatur oder den Drum-Pads auf dem Bildschirm mitspielen. Das integrierte Synth-Drumkit ist voreingestellt. Mac und Windows unterstützen VST3- und VST2-Instrumente, auf dem Mac stehen auch Audio Units zur Verfügung.
 - **An andere Apps senden.** Leite den Mix an einen virtuellen Zweispurausgang (macOS) oder an VB-CABLE (Windows) weiter, zum Beispiel in OBS.
 - **Acht Sprachen.** Englisch, vereinfachtes Chinesisch, traditionelles Chinesisch, Japanisch, Koreanisch, Spanisch, Französisch und Deutsch, mit hellem und dunklem Erscheinungsbild.
+
+## Modell und Quellen
+
+Separatit verwendet S′ Balanced, die Streaming-Variante von SubRoformer aus dem Sonicanvas-Projekt. Die Mac- und Windows-Apps enthalten dieselben FP16-Gewichte im GGUF-Format und trennen Stereo-Audio bei 48 kHz. [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+
+Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
+
+[Offizieller SubRoformer-Code](https://github.com/ArchiMickey/SubRoformer) · [Modellgewichte der Autoren](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
 
 ## Separatit unter macOS verwenden
 
@@ -49,21 +51,30 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Seperat
 
 Unter **macOS 14.1–14.3** bietet Separatit beim ersten Öffnen an, den virtuellen Audiotreiber zu installieren, sofern er benötigt wird. Wenn du **Später** wählst, öffnet sich das Installationsprogramm beim Aktivieren der Trennung. Schalte nach der Installation die Trennung ein, um Audio der Standardausgabe zu trennen. Die Wahl einer einzelnen App erfordert macOS 14.4 oder neuer.
 
-1. Öffne Separatit. Erlaube unter macOS 14.4 oder neuer die Aufnahme von Systemaudio, wenn macOS danach fragt. Als Quelle ist **Systemaudio** voreingestellt. Im Quellenmenü kannst du eine laufende App auswählen.
+1. Beim Öffnen der App wird das Modell für die gewählte Latenzstufe im Hintergrund geladen. Erlaube unter macOS 14.4 oder neuer die Aufnahme von Systemaudio, wenn macOS danach fragt. Als Quelle ist **Systemaudio** voreingestellt. Im Quellenmenü kannst du eine laufende App auswählen.
 2. Schalte oben rechts im Fenster den Schalter **Separatit** ein und spiel etwas ab.
 3. Stell die vier Spuren ein. Der Mix wird über das ausgewählte Ausgabegerät wiedergegeben, das anfangs der Standardausgabe von macOS folgt.
 
 Wenn du die Trennung stoppst oder die App beendest, wird die Quelle wieder normal wiedergegeben.
 
-**Menüleiste.** Das Symbol in der Menüleiste ist standardmäßig eingeschaltet. Beim Minimieren werden das Fenster und das Dock-Symbol ausgeblendet, während die Trennung weiterläuft. Klicke auf das Symbol, um ein Bedienfeld mit dem Schalter Separatit und der Lautstärke jeder Spur zu öffnen, über das du auch das Fenster wieder öffnen kannst; mit einem Rechtsklick kannst du die Trennung starten oder stoppen oder die App beenden. Nach dem Schließen des Fensters bleibt Separatit in der Menüleiste. Ein grüner Punkt zeigt an, dass die Trennung läuft. Schaltest du das Symbol in den **Einstellungen** (⌘,) aus, wird das Fenster stattdessen ins Dock minimiert.
+**Menüleiste.** Das Symbol in der Menüleiste ist standardmäßig eingeschaltet. Beim Minimieren werden das Fenster und das Dock-Symbol ausgeblendet, während die Trennung weiterläuft. Klicke auf das Symbol, um ein Bedienfeld mit dem Schalter Separatit und der Lautstärke jeder Spur zu öffnen, über das du auch das Fenster wieder öffnen kannst; mit einem Rechtsklick kannst du die Trennung starten oder stoppen oder die App beenden. Nach dem Schließen des Fensters bleibt Separatit in der Menüleiste. Ein grüner Punkt unten links am Symbol zeigt an, dass die Trennung läuft. Schaltest du das Symbol in den **Einstellungen** (⌘,) aus, wird das Fenster stattdessen ins Dock minimiert.
 
-**Ausgabe.** Wähle **Virtual Device** im Ausgabemenü unten im Fenster, um zwei Spuren an eine andere App zu senden. Wähle dort dasselbe Gerät als Eingang. Bei älteren Installationen kann es dort als `Separatit 2-Track` erscheinen. Für die Installation des Treibers ist die Freigabe durch einen Administrator nötig; danach wird der Audiodienst von macOS neu gestartet.
+**Ausgabe.** Wähle im Ausgabemenü **Virtual Device** und richte dieses Gerät in OBS oder deiner DAW als zwei Mono-Eingänge ein. Kanal 1 enthält die Begleitung und die per MIDI oder Computertastatur gespielten Instrumente. Kanal 2 führt das in Sing/Jam gewählte Mikrofon- oder Interface-Signal und bleibt stumm, wenn dieser Eingang aus ist. Ältere Geräte können in der empfangenden App als `Separatit 2-Track` erscheinen. Falls der Treiber fehlt, öffnet sich das mitgelieferte Installationsprogramm. Es benötigt Administratorrechte und startet den macOS-Audiodienst neu.
 
-**Sing/Jam.** Klicke unten rechts auf **Sing/Jam** und wähle einen Eingang deines Audio-Interfaces oder ein MIDI-Gerät. Ist ein Plug-in-Instrument ausgewählt, öffnet die Reglertaste daneben (⌥⌘E) seinen Editor. Wähle nach der Installation neuer Instrumente im Menü **Plug-ins erneut suchen**.
+**Mikrofon.** Wähle in **Sing/Jam** das Mikrofon oder einen Eingang des Audio-Interfaces. Schließe Kopfhörer an und klicke zum Abhören auf **Kopfhörer angeschlossen**. Erkennt Separatit Kopfhörer, schaltet es die Wiedergabe darauf um. Beim Abhören über physische Audiogeräte reduziert die automatische Rückkopplungsunterdrückung (AFC) das Pfeifen.
 
-Ohne MIDI-Gerät öffnet Sing/Jam die Bildschirmtastatur. Wähle im MIDI-Eingangsmenü **Computertastatur** oder drück ⌘K, um zu spielen, solange Separatit im Vordergrund ist:
+**Drum-Pads.** Ohne angeschlossenes MIDI-Gerät öffnet Sing/Jam die Bildschirmtastatur. Du kannst sie auch mit ⌘K öffnen. Klicke auf ein Pad oder spiele mit `Q W E R T` drei Toms und zwei Becken. `A S D F G` spielen Kick, Snare, geschlossene und offene Hi-Hat sowie Clap. `C` und `V` ändern die Anschlagstärke.
 
-| Tasten | Funktion |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
+    <img src="docs/media/drum-pads-light.png" width="372" alt="Zehn Pads des integrierten Synth-Drumkits mit Tastenbelegung">
+  </picture>
+</p>
+
+Das integrierte Drumkit und das Klavier sind sofort spielbereit. Separatit sucht Plug-ins, wenn du die Instrumentenliste öffnest oder ein zuvor gewähltes externes Instrument wiederherstellst. Wähle nach einer Installation **Plug-ins erneut suchen**. Mit ⌥⌘E öffnest du den Editor des gewählten Plug-ins.
+
+| Tasten für Klavier und Plug-ins | Funktion |
 | --- | --- |
 | A S D F G H J K L Ö | Weiße Tasten |
 | W E T Z U O P | Schwarze Tasten |
@@ -107,7 +118,7 @@ Der Build bettet das Modell in die App ein und signiert sie lokal. Setze `STEM_M
 | `app/` | macOS-App (SwiftUI, Core Audio) |
 | `windows/` | Windows-App (WPF, WASAPI), native Brücke und Smoke-Tests |
 | `engine/` | Streaming-Trennungsengine (C/C++ auf einer mitgelieferten ggml-Kopie), Plug-in-Host und virtueller Audiotreiber für macOS |
-| `models/` | SubRoFormer-S′-Balanced-Modell (GGUF, Git LFS) |
+| `models/` | S′ Balanced, die Streaming-Variante von SubRoformer (GGUF, Git LFS) |
 | `scripts/` | Build, Signierung und Notarisierung unter macOS |
 
 Die Engine ist in [engine/README.md](engine/README.md) beschrieben.

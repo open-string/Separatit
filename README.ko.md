@@ -4,39 +4,41 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-[![macOS](https://github.com/open-string/Separatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Separatit/actions/workflows/macos.yml)
-[![Windows](https://github.com/open-string/Separatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
+[![macOS](https://github.com/open-string/Seperatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/macos.yml)
+[![Windows](https://github.com/open-string/Seperatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **컴퓨터에서 재생 중인 모든 오디오를 보컬, 베이스, 드럼, 그 외 악기로 실시간 분리합니다.**
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit이 곡을 보컬, 베이스, 드럼, 그 외로 실시간 분리하는 모습"></p>
 
-Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 같은 앱 하나의 소리를 받아 네 개의 스테레오 트랙으로 실시간 분리합니다. 보컬을 줄이고 따라 부르거나, 베이스를 음소거하고 직접 연주할 수 있습니다. 분리는 함께 제공되는 모델로 내 컴퓨터에서 처리되며, 오디오는 업로드되지 않습니다.
+Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 같은 앱 하나의 소리를 받아 네 개의 스테레오 트랙으로 실시간 분리합니다. 보컬을 줄이고 따라 부르거나, 베이스를 음소거하고 직접 연주할 수 있습니다. 오디오는 SubRoformer 기반의 [S′ Balanced 모델](#모델-및-인용)을 사용해 컴퓨터 안에서 처리합니다.
 
 | 플랫폼 | 상태 | 요구 사항 |
 | --- | --- | --- |
-| macOS | 정식 버전 | Apple Silicon, macOS 14.1 이상 |
-| Windows | **베타** | Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
+| macOS | [Mac용 다운로드 · 공증된 DMG · 빌드 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 이상 |
+| Windows | [공개 예정 · 베타 소스](windows/README.md) | Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
 
-최신 버전은 [Releases](https://github.com/open-string/Seperatit/releases)에서 내려받으세요. macOS에서는 공증된 DMG를 사용하세요.
+아래 macOS 사용법은 이 저장소의 0.2.0 빌드 16을 기준으로 합니다. [GitHub 릴리스](https://github.com/open-string/Seperatit/releases)
 
 ## 기능
 
-<table>
-  <tr>
-    <td width="33%" align="center"><img src="docs/media/pick-a-source.gif" alt="어떤 음원이든 선택"><br><b>어떤 음원이든 선택</b></td>
-    <td width="33%" align="center"><img src="docs/media/play-along.gif" alt="파트를 음소거하고 직접 연주"><br><b>파트를 음소거하고 직접 연주</b></td>
-    <td width="33%" align="center"><img src="docs/media/jam.gif" alt="내 악기로 Jam"><br><b>내 악기로 Jam</b></td>
-  </tr>
-</table>
+[데모 보기 · 44초](https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s)
 
 - **모든 음원**: 시스템 전체 출력을 분리하거나, 실행 중인 앱 하나를 고를 수 있습니다.
 - **네 개의 트랙**: 보컬, 베이스, 드럼, 그 외. 트랙마다 볼륨, 음소거, 레벨 미터(−48~0 dBFS)가 있습니다. 슬라이더를 두 번 클릭하면 100%로 돌아갑니다.
-- **지연 시간 선택**: '설정'에서 '낮은 지연'(약 337ms, M4 이상 칩이 탑재된 Mac 권장), '표준'(약 417ms, GPU 부하 약 절반), '절전'(약 497ms, 기본값, GPU 부하 약 3분의 1) 중에서 고를 수 있습니다. 출력 장치에 따라 지연이 조금 더 늘어날 수 있습니다.
-- **Sing/Jam**: 오디오 인터페이스 입력, MIDI 키보드 또는 컴퓨터 키보드로 함께 연주할 수 있습니다. 기본 MIDI 악기는 내장 신스 드럼 키트입니다. 내장 피아노나 컴퓨터에 설치된 AU, VST3, VST2 악기도 선택할 수 있습니다.
+- Mac에서는 분리 지연을 세 단계로 설정할 수 있습니다. 저지연은 약 337 ms(M4 이상 권장), 표준은 약 417 ms, 기본 절전 모드는 약 577 ms입니다. 절전 모드는 GPU를 가장 적게 사용합니다. 실제 재생에는 출력 장치의 지연도 더해집니다.
+- **Sing/Jam**에서 마이크로 노래하거나 MIDI, 컴퓨터 키보드, 화면의 드럼 패드로 연주할 수 있습니다. 기본 악기는 내장 신시사이저 드럼 키트입니다. Mac과 Windows 모두 VST3 및 VST2 악기를 지원하며 Mac에서는 Audio Unit도 사용할 수 있습니다.
 - **다른 앱으로 보내기**: 믹스를 2트랙 가상 출력(macOS)이나 VB-CABLE(Windows)로 보내 OBS 등에서 사용할 수 있습니다.
 - **8개 언어**: 영어, 중국어 간체, 중국어 번체, 일본어, 한국어, 스페인어, 프랑스어, 독일어를 지원하며, 라이트 모드와 다크 모드를 지원합니다.
+
+## 모델 및 인용
+
+Separatit은 Sonicanvas가 SubRoformer를 바탕으로 만든 스트리밍 모델 S′ Balanced를 사용합니다. Mac과 Windows 앱에 같은 FP16 GGUF 가중치가 포함되어 있으며 기기에서 48 kHz 스테레오 오디오를 분리합니다. [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+
+Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
+
+[SubRoformer 공식 코드](https://github.com/ArchiMickey/SubRoformer) · [저자가 공개한 모델 가중치](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
 
 ## macOS에서 사용하기
 
@@ -49,21 +51,30 @@ Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 
 
 **macOS 14.1–14.3**에서는 Separatit을 처음 열 때 필요한 경우 함께 제공된 가상 오디오 드라이버를 설치하라는 안내가 표시됩니다. ‘나중에’를 선택하면 분리를 시작할 때 설치 프로그램이 열립니다. 설치 후 스위치를 켜면 시스템 기본 출력으로 재생되는 오디오를 분리합니다. 앱을 개별적으로 선택하려면 macOS 14.4 이상이 필요합니다.
 
-1. Separatit을 엽니다. macOS 14.4 이상에서는 안내에 따라 시스템 오디오 녹음을 허용하세요. 음원은 기본적으로 ‘시스템 오디오’이며, 음원 메뉴에서 실행 중인 앱을 고를 수도 있습니다.
+1. 앱을 열면 선택한 모드의 분리 모델을 백그라운드에서 미리 불러옵니다. macOS 14.4 이상에서는 안내에 따라 시스템 오디오 녹음을 허용하세요. 음원은 기본적으로 ‘시스템 오디오’이며, 음원 메뉴에서 실행 중인 앱을 고를 수도 있습니다.
 2. 윈도우 오른쪽 위의 Separatit 스위치를 켜고 오디오를 재생합니다.
 3. 네 트랙을 조절합니다. 믹스는 선택한 출력 장치로 재생되며, 처음에는 macOS 기본 출력을 따릅니다.
 
 분리를 중지하거나 앱을 종료하면 음원이 원래대로 재생됩니다.
 
-**메뉴 막대**: 메뉴 막대 아이콘은 기본적으로 표시됩니다. 최소화하면 분리는 계속되고 윈도우와 Dock 아이콘이 숨겨집니다. 아이콘을 클릭하면 Separatit 스위치, 각 트랙의 볼륨이 있는 패널이 열리고, 여기에서 윈도우를 다시 열 수도 있습니다. 오른쪽 클릭하면 분리를 시작하거나 중지하고 앱을 종료할 수 있습니다. 윈도우를 닫아도 Separatit은 메뉴 막대에 남습니다. 아이콘의 초록색 점은 분리 엔진이 실행 중임을 나타냅니다. '설정'(⌘,)에서 아이콘을 끄면 최소화할 때 Dock으로 들어갑니다.
+**메뉴 막대**: 메뉴 막대 아이콘은 기본적으로 표시됩니다. 최소화하면 분리는 계속되고 윈도우와 Dock 아이콘이 숨겨집니다. 아이콘을 클릭하면 Separatit 스위치, 각 트랙의 볼륨이 있는 패널이 열리고, 여기에서 윈도우를 다시 열 수도 있습니다. 오른쪽 클릭하면 분리를 시작하거나 중지하고 앱을 종료할 수 있습니다. 윈도우를 닫아도 Separatit은 메뉴 막대에 남습니다. 아이콘 왼쪽 아래의 초록색 점은 분리 엔진이 실행 중임을 나타냅니다. '설정'(⌘,)에서 아이콘을 끄면 최소화할 때 Dock으로 들어갑니다.
 
-**출력**: 윈도우 하단의 출력 메뉴에서 **Virtual Device**를 선택하면 다른 앱으로 두 트랙을 보낼 수 있습니다. 받는 앱에서는 같은 장치를 입력으로 선택합니다. 이전 버전에서 만든 장치는 받는 앱에서 `Separatit 2-Track`으로 표시될 수 있습니다. 드라이버를 설치하려면 관리자 승인이 필요하며, 설치 후 macOS 오디오 서비스가 다시 시작됩니다.
+**출력**　출력 메뉴에서 **Virtual Device**를 선택한 뒤 OBS나 DAW에서 같은 장치를 두 개의 모노 입력으로 설정하세요. 채널 1에는 반주와 MIDI 또는 컴퓨터 키보드로 연주한 악기 소리가 들어갑니다. 채널 2에는 Sing/Jam에서 선택한 마이크나 오디오 인터페이스 입력이 들어가며, 해당 입력을 끄면 무음이 됩니다. 이전 버전에서 만든 장치는 수신 앱에 `Separatit 2-Track`으로 표시될 수 있습니다. 드라이버가 필요하면 동봉된 설치 프로그램이 열립니다. 설치 시 관리자 승인이 필요하며 macOS 오디오 서비스가 다시 시작됩니다.
 
-**Sing/Jam**: 윈도우 오른쪽 아래의 'Sing/Jam'을 클릭하고 오디오 인터페이스 입력이나 MIDI 장치를 선택합니다. 악기 플러그인을 선택한 상태에서는 옆의 슬라이더 버튼(⌥⌘E)으로 편집기를 열 수 있습니다. 새 악기를 설치한 뒤에는 메뉴에서 '플러그인 다시 검색'을 선택하세요.
+**마이크 모니터링**　**Sing/Jam**에서 마이크나 오디오 인터페이스 입력을 선택하세요. 헤드폰을 연결하고 **헤드폰 연결 완료**를 누르면 모니터링이 시작됩니다. 헤드폰이 감지되면 재생 출력이 자동으로 전환됩니다. 실제 입출력 장치로 마이크를 모니터링할 때는 음향 피드백 제거(AFC)가 하울링을 줄입니다.
 
-MIDI 장치가 없으면 Sing/Jam은 화면 키보드를 엽니다. MIDI 입력 메뉴에서 '컴퓨터 키보드'를 선택하거나 ⌘K를 누르면, Separatit이 앞에 있는 동안 키보드로 연주할 수 있습니다.
+**드럼 패드**　MIDI 장치가 없을 때 Sing/Jam을 켜거나 ⌘K를 누르면 연주용 키보드가 열립니다. 패드를 클릭하거나 `Q W E R T`로 세 종류의 탐과 두 종류의 심벌을, `A S D F G`로 킥, 스네어, 닫힌 하이햇, 열린 하이햇, 클랩을 연주하세요. `C`와 `V`로 벨로시티를 조절합니다.
 
-| 키 | 동작 |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
+    <img src="docs/media/drum-pads-light.png" width="372" alt="내장 신시사이저 드럼 키트의 패드 10개와 해당 키">
+  </picture>
+</p>
+
+내장 드럼과 피아노는 바로 연주할 수 있습니다. 악기 목록을 열거나 이전에 선택한 외부 악기를 복원할 때 플러그인을 검색합니다. 새 악기를 설치한 뒤에는 ‘플러그인 다시 검색’을 선택하세요. ⌥⌘E를 누르면 선택한 플러그인의 편집기가 열립니다.
+
+| 피아노 및 플러그인 단축키 | 동작 |
 | --- | --- |
 | A S D F G H J K L ; | 흰 건반 |
 | W E T Y U O P | 검은 건반 |
@@ -105,7 +116,7 @@ open dist/Separatit.app
 | `app/` | macOS 앱(SwiftUI, Core Audio) |
 | `windows/` | Windows 앱(WPF, WASAPI), 네이티브 브리지, 스모크 테스트 |
 | `engine/` | 스트리밍 분리 엔진(포함된 ggml 기반 C/C++), 플러그인 호스트, macOS 가상 오디오 드라이버 |
-| `models/` | SubRoFormer S′ Balanced 모델(GGUF, Git LFS) |
+| `models/` | SubRoformer S′ Balanced 모델(GGUF, Git LFS) |
 | `scripts/` | macOS 빌드, 서명, 공증 |
 
 엔진 설명은 [engine/README.md](engine/README.md)를 참고하세요.

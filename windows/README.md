@@ -1,12 +1,14 @@
 # Separatit for Windows (beta)
 
-Separatit for Windows is a native WPF mixer for Windows 11 x64. It uses the same S′ Balanced model, stem order and 700 Hz bass filter as the Mac app.
+Separatit for Windows is a native WPF mixer for Windows 11 x64. The Windows download is marked **Incoming** on the website. The beta can be built from this repository. [Download status](https://openstring.fyi/download) · [Build instructions](#building)
+
+Windows loads the same Sonicanvas S′ Balanced FP16 GGUF as the Mac app, with the same four stems and 700 Hz bass filter. [Bundled weights](../models/sprime_k13000ema_f16.gguf) · [SubRoformer model and paper citation](../README.md#model-and-citation)
 
 The separator runs on a **discrete GPU** through Vulkan. Supported cards are NVIDIA, AMD Radeon and Intel Arc, with a current driver. Integrated graphics are not used. When Separatit starts on a PC without a discrete GPU, it explains the requirement and closes.
 
 The audio host uses WASAPI and WinMM MIDI.
 
-> **Beta.** The Vulkan code path has been checked against the Mac app's output on Apple Silicon through MoltenVK. CI builds every change and runs the smoke tests on hosted runners, but those runners have no GPU. Speed and stability on real Windows GPUs are still unmeasured. If you have a discrete GPU, a [GPU test report](https://github.com/open-string/Separatit/issues/new?template=gpu_report.yml) helps a lot. Code contributions are welcome too; see [CONTRIBUTING.md](../CONTRIBUTING.md).
+> **Beta.** The Vulkan code path has been compared with the Mac app’s output on Apple Silicon through MoltenVK. CI runs smoke tests on hosted runners without a GPU. Reports from real NVIDIA, AMD and Intel Arc cards help establish playback speed and stability. [GPU test report](https://github.com/open-string/Seperatit/issues/new?template=gpu_report.yml) · [Contributing](../CONTRIBUTING.md)
 
 ## Running the app
 
@@ -14,7 +16,7 @@ Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build inc
 
 - **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
 - **Output** selects an active WASAPI render endpoint and offers VB-CABLE setup when needed.
-- **Sing/Jam** can use an audio interface channel, physical MIDI, or the computer keyboard. The keyboard stays available while Separatit is active. The Sing/Jam fader and mute control live monitoring. The instrument menu scans Windows VST2 and VST3 locations in a separate process. The sliders button opens the selected plug-in editor.
+- **Sing/Jam** accepts an audio-interface input, a MIDI controller or the computer keyboard. The default synth drum kit has ten clickable pads. The instrument menu also offers the built-in piano and installed Windows VST2 or VST3 instruments. The Sing/Jam fader controls live monitoring, and the sliders button opens the selected plug-in editor.
 - **Settings** provides appearance, language, audio routing and a system tray option. The first-run interface uses the same compact mixer layout as the Mac version.
 
 ## Sending to another app
@@ -69,7 +71,7 @@ The native bridge (`windows/native/bridge.cpp`) loads `vulkan-1.dll` lazily, so 
 The smoke harness checks the following:
 
 1. It opens the WPF mixer and checks the Output menu.
-2. It verifies the original VB-CABLE installer package and validates the mono and stereo WAV paths.
+2. It verifies the bundled VB-CABLE installer archive and checks how the app identifies the cable endpoints.
 3. It reports whether a discrete GPU was found.
 4. It runs the separator offline and then in real time, reporting inference results and real-time underruns separately.
 5. If the runner exposes an active playback endpoint, it also checks process capture with a known tone.

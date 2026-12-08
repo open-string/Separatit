@@ -4,39 +4,58 @@
 
 **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-[![macOS](https://github.com/open-string/Separatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Separatit/actions/workflows/macos.yml)
-[![Windows](https://github.com/open-string/Separatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
+[![macOS](https://github.com/open-string/Seperatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/macos.yml)
+[![Windows](https://github.com/open-string/Seperatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **Separate vocals, bass, drums and other instruments from any audio on your computer, live.**
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit splitting a song into vocals, bass, drums and other, live"></p>
 
-Separatit listens to whatever is playing (the whole system, or one app such as a browser or music player) and splits it into four stereo stems in real time. Turn the vocals down and sing along, or mute the bass and play it yourself. Separation runs on your own machine with the bundled model; no audio is uploaded.
+Separatit listens to whatever is playing (the whole system, or one app such as a browser or music player) and splits it into four stereo stems in real time. Turn the vocals down and sing along, or mute the bass and play it yourself. Audio stays on your computer, where the bundled [S′ Balanced model based on SubRoformer](#model-and-citation) performs the separation.
 
 | Platform | Status | Requirements |
 | --- | --- | --- |
-| macOS | Stable | Apple Silicon, macOS 14.1 or later |
-| Windows | **Beta** | Windows 11 x64 and a discrete GPU (NVIDIA, AMD Radeon or Intel Arc) with a current driver |
+| macOS | [Download for Mac · notarized DMG · build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 or later |
+| Windows | [Incoming · beta source](windows/README.md) | Windows 11 x64 and a discrete GPU (NVIDIA, AMD Radeon or Intel Arc) with a current driver |
 
-Download the latest build from [Releases](https://github.com/open-string/Seperatit/releases). On macOS, use the notarized DMG.
+The macOS guide below describes version 0.2.0, build 16 in this repository. [GitHub Releases](https://github.com/open-string/Seperatit/releases)
 
 ## Features
 
-<table>
-  <tr>
-    <td width="33%" align="center"><img src="docs/media/pick-a-source.gif" alt="Pick any source"><br><b>Pick any source</b></td>
-    <td width="33%" align="center"><img src="docs/media/play-along.gif" alt="Mute a part and play it yourself"><br><b>Mute a part and play it yourself</b></td>
-    <td width="33%" align="center"><img src="docs/media/jam.gif" alt="Jam with your own instrument"><br><b>Jam with your own instrument</b></td>
-  </tr>
-</table>
+[Watch the film · 44 s](https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s)
 
 - **Any source.** Separate the whole system output, or pick one running app.
 - **Four stems.** Vocals, bass, drums and other, each with its own volume, mute and level meter (−48 to 0 dBFS). Double-click a slider to return it to 100%.
-- **Choose your latency.** In Settings, pick **Low Latency** (about 337 ms; best on a Mac with M4 or later), **Standard** (about 417 ms, with about half the GPU work) or **Power Saving** (about 497 ms, the default, with about a third). Your output device may add more.
-- **Sing/Jam.** Play along with an audio interface input, a MIDI keyboard or your computer keyboard. MIDI starts with the built-in synth drum kit. You can also choose the built-in piano or an installed AU, VST3 or VST2 instrument.
+- On Mac, **Low Latency** adds about 337 ms (recommended for M4 or later), **Standard** about 417 ms and **Power Saving** about 577 ms. Power Saving is the default and uses the least GPU time. Your output device adds its own latency.
+- **Sing/Jam** lets you sing through a microphone or play along with MIDI, the computer keyboard or the on-screen drum pads. The built-in synth drum kit is the default. Both platforms support VST3 and VST2 instruments, and macOS also supports Audio Units.
 - **Send to other apps.** Route the mix to a two-track virtual output (macOS) or VB-CABLE (Windows), for example into OBS.
 - **Eight languages.** English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French and German, with light and dark appearance.
+
+## Model and citation
+
+Separatit uses Sonicanvas’s S′ Balanced streaming adaptation of SubRoformer. The Mac and Windows apps bundle the same FP16 GGUF weights and separate stereo audio at 48 kHz. [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+
+Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
+
+[Original SubRoformer code](https://github.com/ArchiMickey/SubRoformer) · [Authors’ checkpoints](https://huggingface.co/archimickey/SubRoformer)
+
+<details>
+<summary>BibTeX</summary>
+
+```bibtex
+@misc{wu2026subroformer,
+  title = {SubRoformer: Subband Time-Domain Representation for Music Source Separation},
+  author = {Wu, Chunyat and Ding, Chuang and Smaragdis, Paris and Kong, Qiuqiang},
+  year = {2026},
+  eprint = {2611.08130},
+  archivePrefix = {arXiv},
+  primaryClass = {eess.AS},
+  url = {https://arxiv.org/abs/2611.08130}
+}
+```
+
+</details>
 
 ## Using Separatit on macOS
 
@@ -49,19 +68,30 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
 
 On **macOS 14.1–14.3**, Separatit offers to install its virtual audio driver when you first open the app if the driver is needed. If you choose **Later**, turning on separation opens the installer. After installation, turn on the switch to separate apps using the system’s default output. Choosing a single app requires macOS 14.4 or later.
 
-1. Open Separatit. On macOS 14.4 or later, allow system audio recording when macOS asks. The source defaults to **System Audio**, and you can choose a running app from the source menu.
+1. Separatit starts loading the selected separation model in the background when you open the app. On macOS 14.4 or later, allow system audio recording when macOS asks. The source defaults to **System Audio**, and you can choose a running app from the source menu.
 2. Turn on the **Separatit** switch at the top right of the window and play some audio.
 3. Adjust the four tracks. The mix plays on the selected output, which follows the macOS default at first.
 
 Stopping separation or quitting restores normal playback of the source.
 
-**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the Separatit switch and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window keeps Separatit in the menu bar. A green dot on its icon shows when the separation engine is running. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
+**Menu bar.** The menu bar icon is on by default. Minimizing hides the window and the Dock icon while separation keeps running. Click the icon for a panel with the Separatit switch and the track volumes, where you can also open the window again; right-click it to start, stop or quit. Closing the window keeps Separatit in the menu bar. A green dot at the lower left of its icon shows when the separation engine is running. Turn the icon off in Settings (⌘,) to minimize to the Dock instead.
 
-**Output.** Choose **Virtual Device** in the output menu at the bottom of the window to send two tracks to another app. Choose that device as the input in the other app. Older installations may list it as `Separatit 2-Track` in the receiving app. Installing the driver asks for administrator approval and restarts the macOS audio service.
+**Output.** Choose **Virtual Device** in the output menu, then select it as the input in OBS or your audio workstation. Use two mono inputs. Channel 1 carries the backing mix plus any MIDI or keyboard instrument. Channel 2 carries the selected Sing/Jam microphone or audio-interface input and stays silent when that input is off. Older installations may show `Separatit 2-Track` in the receiving app. If needed, Separatit opens the bundled driver installer, which asks for administrator approval and restarts the macOS audio service.
 
-**Sing/Jam.** Click **Sing/Jam** at the bottom right and choose an audio interface input or a MIDI device. With an instrument plug-in selected, the sliders button next to it (⌥⌘E) opens its editor. Rescan from the menu after installing new instruments. Without a MIDI device, Sing/Jam opens the on-screen keyboard; choose **Computer Keyboard** in the MIDI input menu or press ⌘K to play while Separatit is in front:
+**Microphone.** In **Sing/Jam**, select your microphone or an audio-interface input. Connect headphones and click **Headphones connected** to start monitoring. Separatit switches playback to detected headphones and applies acoustic feedback cancellation (AFC) when monitoring through physical devices.
 
-| Keys | Action |
+**Drum pads.** With no MIDI device connected, Sing/Jam opens Musical Typing. You can also press ⌘K. Click a pad or play the two rows marked `Q W E R T` and `A S D F G`. They cover three toms, two cymbals, kick, snare, closed and open hi-hats, and clap. `C` and `V` adjust velocity.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
+    <img src="docs/media/drum-pads-light.png" width="372" alt="Ten playable pads in the built-in synth drum kit">
+  </picture>
+</p>
+
+The built-in drum kit and piano are ready without a plug-in scan. Opening the instrument list discovers installed plug-ins. A previously selected external instrument is looked up automatically. Choose **Rescan Plug-ins** after installing one, or press ⌥⌘E to open the selected plug-in’s editor.
+
+| Piano / plug-in keys | Action |
 | --- | --- |
 | A S D F G H J K L ; | White keys |
 | W E T Y U O P | Black keys |
@@ -103,7 +133,7 @@ The build bundles the model into the app and signs it locally. Set `STEM_MIXER_S
 | `app/` | macOS app (SwiftUI, Core Audio) |
 | `windows/` | Windows app (WPF, WASAPI), native bridge and smoke tests |
 | `engine/` | Streaming separation engine (C/C++ on a vendored ggml), plug-in host, macOS virtual audio driver |
-| `models/` | SubRoFormer S′ Balanced model (GGUF, Git LFS) |
+| `models/` | SubRoformer S′ Balanced model (GGUF, Git LFS) |
 | `scripts/` | macOS build, signing and notarization |
 
 The engine is described in [engine/README.md](engine/README.md).

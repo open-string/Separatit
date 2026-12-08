@@ -4,39 +4,41 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · **繁體中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
-[![macOS](https://github.com/open-string/Separatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Separatit/actions/workflows/macos.yml)
-[![Windows](https://github.com/open-string/Separatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
+[![macOS](https://github.com/open-string/Seperatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/macos.yml)
+[![Windows](https://github.com/open-string/Seperatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **電腦上正在播放的任何音訊，都能即時分離成人聲、貝斯、鼓和其他樂器。**
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit 把一首歌即時分離成人聲、貝斯、鼓和其他樂器"></p>
 
-Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程式（例如瀏覽器或音樂播放器），並即時分離成四條立體聲音軌。你可以調低人聲跟著唱，或靜音貝斯自己彈。分離使用隨附的模型在本機完成，音訊不會上傳。
+Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程式（例如瀏覽器或音樂播放器），並即時分離成四條立體聲音軌。你可以調低人聲跟著唱，或靜音貝斯自己彈。音訊由以 SubRoformer 為基礎的 [S′ Balanced 模型](#模型與引用) 在本機處理。
 
 | 平台 | 狀態 | 需求 |
 | --- | --- | --- |
-| macOS | 正式版 | Apple Silicon，macOS 14.1 或更新版本 |
-| Windows | **Beta** | Windows 11 x64，並配備獨立顯示卡（NVIDIA、AMD Radeon 或 Intel Arc），驅動程式保持最新 |
+| macOS | [下載 Mac 版 · 已公證 DMG · Build 12](https://openstring.fyi/zh/download) | Apple Silicon，macOS 14.1 或更新版本 |
+| Windows | [即將推出 · Beta 原始碼](windows/README.md) | Windows 11 x64，並配備獨立顯示卡（NVIDIA、AMD Radeon 或 Intel Arc），驅動程式保持最新 |
 
-請從 [Releases](https://github.com/open-string/Seperatit/releases) 下載最新版本。macOS 請下載經過公證的 DMG。
+下方 macOS 使用說明以本儲存庫的 0.2.0 Build 16 為準。 [GitHub 發布紀錄](https://github.com/open-string/Seperatit/releases)
 
 ## 功能
 
-<table>
-  <tr>
-    <td width="33%" align="center"><img src="docs/media/pick-a-source.gif" alt="選擇任何音源"><br><b>選擇任何音源</b></td>
-    <td width="33%" align="center"><img src="docs/media/play-along.gif" alt="靜音一軌，自己來"><br><b>靜音一軌，自己來</b></td>
-    <td width="33%" align="center"><img src="docs/media/jam.gif" alt="用你的樂器 Jam"><br><b>用你的樂器 Jam</b></td>
-  </tr>
-</table>
+[觀看示範影片 · 44 秒](https://openstring.fyi/assets/film/separatit-film-zh.mp4?v=44s)
 
 - **任何音源**：分離整個系統的輸出，或只分離一個正在執行的應用程式。
 - **四條音軌**：人聲、貝斯、鼓和其他樂器，各自可調整音量、靜音，並顯示電平（−48 到 0 dBFS）。按兩下滑桿即可恢復為 100%。
-- **可選延遲**：在「設定」中選擇「低延遲」（約 337 毫秒，建議搭載 M4 或更新晶片的 Mac 使用）、「標準」（約 417 毫秒，GPU 負載約減半）或「省電」（約 497 毫秒，預設，GPU 負載約為三分之一）。輸出裝置可能再增加一些延遲。
-- **Sing/Jam**：用音訊介面輸入、MIDI 鍵盤或電腦鍵盤跟著彈。MIDI 預設使用內建合成爵士鼓，也可選擇內建鋼琴，或電腦上安裝的 AU、VST3 或 VST2 樂器。
+- Mac 提供三種分離延遲。「低延遲」約 337 毫秒，建議 M4 或更新晶片使用。「標準」約 417 毫秒，預設的「省電」約 577 毫秒，GPU 負載最低。輸出裝置還會增加自身的延遲。
+- **Sing/Jam** 可接麥克風跟唱，也能用 MIDI、電腦鍵盤或螢幕鼓墊伴奏。預設音色是內建合成爵士鼓。Mac 和 Windows 都支援 VST3 和 VST2 樂器，Mac 也支援 AU。
 - **送到其他應用程式**：把混音送到雙軌虛擬輸出（macOS）或 VB-CABLE（Windows），例如給 OBS 使用。
 - **八種語言**：英文、簡體中文、繁體中文、日文、韓文、西班牙文、法文和德文，並支援淺色和深色外觀。
+
+## 模型與引用
+
+Separatit 採用 Sonicanvas 以 SubRoformer 為基礎實作的 S′ Balanced 串流模型。Mac 與 Windows 隨附同一份 FP16 GGUF 權重，在本機以 48 kHz 分離立體聲音訊。 [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+
+Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
+
+[SubRoformer 原始專案](https://github.com/ArchiMickey/SubRoformer) · [作者發布的模型權重](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
 
 ## 在 macOS 上使用
 
@@ -49,21 +51,30 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 
 在 **macOS 14.1–14.3** 上，第一次打開 Separatit 時會提示安裝所需的虛擬音效驅動程式。選擇「稍後」後，也可以透過分離開關開啟安裝程式。安裝完成後開啟分離，即可處理經系統預設輸出播放的音訊。個別選擇應用程式需要 macOS 14.4 或更新版本。
 
-1. 打開 Separatit。在 macOS 14.4 或更新版本中，請依提示允許錄製系統音訊。音源預設為「系統音訊」，也可以在音源選單中選擇一個正在執行的應用程式。
+1. 開啟應用程式時，Separatit 就會在背景預載目前設定的分離模型。在 macOS 14.4 或更新版本中，請依提示允許錄製系統音訊。音源預設為「系統音訊」，也可以在音源選單中選擇一個正在執行的應用程式。
 2. 打開視窗右上角的 Separatit 開關，然後播放音訊。
 3. 調整四條音軌。混音會從所選的輸出裝置播放，一開始跟隨 macOS 的預設輸出。
 
 停止分離或結束應用程式後，音源會恢復正常播放。
 
-**選單列**：選單列圖像預設會顯示。縮到最小時，視窗和 Dock 圖像都會隱藏，分離則繼續執行。按一下圖像會打開一個面板，裡面有 Separatit 開關和各音軌的音量，也可以從這裡重新打開視窗；按右鍵可以開始、停止分離或結束應用程式。關閉視窗後，Separatit 會留在選單列。圖像上的綠點表示分離引擎正在執行。在「設定」（⌘,）中關閉選單列圖像後，縮到最小會回到 Dock。
+**選單列**：選單列圖像預設會顯示。縮到最小時，視窗和 Dock 圖像都會隱藏，分離則繼續執行。按一下圖像會打開一個面板，裡面有 Separatit 開關和各音軌的音量，也可以從這裡重新打開視窗；按右鍵可以開始、停止分離或結束應用程式。關閉視窗後，Separatit 會留在選單列。圖像左下角的綠點表示分離引擎正在執行。在「設定」（⌘,）中關閉選單列圖像後，縮到最小會回到 Dock。
 
-**輸出**：在視窗底部的輸出選單選擇 **Virtual Device**，即可將兩條音軌送至其他應用程式。在接收端將同一裝置選為輸入。舊版建立的裝置在接收端可能顯示為 `Separatit 2-Track`。安裝驅動程式時需要管理者授權，安裝後會重新啟動 macOS 音訊服務。
+**輸出**　在輸出選單選擇 **Virtual Device**，再於 OBS 或數位音訊工作站將同一裝置設為輸入，分成兩個單聲道接收。聲道 1 傳送伴奏，加上用 MIDI 或電腦鍵盤演奏的樂器。聲道 2 傳送 Sing/Jam 選取的麥克風或音訊介面輸入，關閉該輸入時會保持靜音。舊版裝置在接收端可能顯示為 `Separatit 2-Track`。若需要驅動程式，應用程式會開啟隨附的安裝程式，安裝時需要管理者授權並會重新啟動 macOS 音訊服務。
 
-**Sing/Jam**：按一下視窗右下角的「Sing/Jam」，選擇音訊介面輸入或 MIDI 裝置。選好外掛樂器後，按一下旁邊的滑桿按鈕（⌥⌘E）可以打開它的編輯器。安裝新樂器後，請在選單中選擇「重新掃描外掛」。
+**麥克風監聽**　在 **Sing/Jam** 中選取麥克風或音訊介面輸入，接好耳機後按一下「耳機已接入」即可開始監聽。偵測到耳機時，播放會自動切換至耳機。透過實體裝置監聽麥克風時，會啟用聲回授消除（AFC）以減少嘯叫。
 
-沒有 MIDI 裝置時，Sing/Jam 會打開螢幕鍵盤。在 MIDI 輸入選單選擇「電腦鍵盤」或按 ⌘K 後，只要 Separatit 在前景，就能直接用鍵盤彈奏：
+**爵士鼓**　沒有連接 MIDI 裝置時，Sing/Jam 會開啟電腦鍵盤，也可以按 ⌘K 開啟。直接點鼓墊，或用 `Q W E R T` 演奏低、中、高音通鼓和兩種鈸，用 `A S D F G` 演奏大鼓、小鼓、閉合與開放腳踏鈸及拍手聲。`C` 和 `V` 可調整力度。
 
-| 按鍵 | 作用 |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
+    <img src="docs/media/drum-pads-light.png" width="372" alt="內建合成爵士鼓的十個鼓墊與對應按鍵">
+  </picture>
+</p>
+
+內建爵士鼓和鋼琴可直接演奏。開啟樂器清單或還原上次選用的外掛樂器時，才會搜尋已安裝的外掛。安裝新外掛後可選擇「重新掃描外掛」，按 ⌥⌘E 可開啟所選外掛的編輯器。
+
+| 鋼琴或外掛樂器按鍵 | 作用 |
 | --- | --- |
 | A S D F G H J K L ; | 白鍵 |
 | W E T Y U O P | 黑鍵 |
@@ -105,7 +116,7 @@ open dist/Separatit.app
 | `app/` | macOS 應用程式（SwiftUI、Core Audio） |
 | `windows/` | Windows 應用程式（WPF、WASAPI）、原生橋接層和冒煙測試 |
 | `engine/` | 串流分離引擎（基於內附 ggml 的 C/C++）、外掛主機、macOS 虛擬音訊驅動程式 |
-| `models/` | SubRoFormer S′ Balanced 模型（GGUF，Git LFS） |
+| `models/` | SubRoformer S′ Balanced 模型（GGUF，Git LFS） |
 | `scripts/` | macOS 建置、簽署和公證腳本 |
 
 引擎說明請見 [engine/README.md](engine/README.md)。
