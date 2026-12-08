@@ -133,6 +133,8 @@ API srf_stream* sep_split_open(const char* path, char* error, int length) {
 
 API void sep_split_close(srf_stream* stream) { srf_stream_close(stream); }
 
+API int sep_split_reset(srf_stream* stream) { return srf_stream_reset(stream); }
+
 API int sep_split_delay(srf_stream* stream) { return srf_stream_delay_samples(stream); }
 
 API long long sep_split_starved(srf_stream* stream) { return srf_stream_starved(stream); }

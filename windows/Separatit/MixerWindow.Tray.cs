@@ -1,0 +1,198 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
+
+namespace Separatit;
+
+public partial class MixerWindow
+{
+    private Window? trayPanel;
+    private MixerTrack[]? trayTracks;
+    private TextBlock? trayStatus;
+    private Button? traySwitch, openMixer;
+    private Drawing.Icon? idleIcon, activeIcon;
+    private long dismissedTrayAt = -1000;
+
+    private void ConfigureTray()
+    {
+        if (!showInTray)
+        {
+            trayPanel?.Hide();
+            DisposeTray();
+            if (IsLoaded && !IsVisible) RestoreWindow();
+            return;
+        }
+        if (notification is null)
+        {
+            using var image = Application.GetResourceStream(new Uri("/Separatit;component/Assets/Separatit.ico", UriKind.Relative))!.Stream;
+            using var original = new Drawing.Icon(image, 32, 32);
+            idleIcon = (Drawing.Icon)original.Clone();
+            activeIcon = RunningIcon(original);
+            notification = new Forms.NotifyIcon { Icon = idleIcon, Text = "Separatit", Visible = true };
+            notification.MouseClick += (_, args) =>
+            {
+                if (args.Button == Forms.MouseButtons.Left) Dispatcher.Invoke(ToggleTrayPanel);
+            };
+        }
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add(Text("openMixer"), null, (_, _) => Dispatcher.Invoke(RestoreWindow));
+        var play = menu.Items.Add(Text("start"), null, (_, _) => Dispatcher.Invoke(() => ToggleSeparate(null, null)));
+        menu.Opening += (_, _) => { play.Text = Text(separate ? "stop" : "start"); play.Enabled = !changing; };
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(Text("quit"), null, (_, _) => Dispatcher.Invoke(RequestQuit));
+        var previous = notification.ContextMenuStrip;
+        notification.ContextMenuStrip = menu;
+        previous?.Dispose();
+    }
+
+    private static Drawing.Icon RunningIcon(Drawing.Icon original)
+    {
+        using var bitmap = original.ToBitmap();
+        using (var graphics = Drawing.Graphics.FromImage(bitmap))
+        {
+            graphics.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            float size = bitmap.Width * .32f, y = bitmap.Height - size - 1;
+            using var green = new Drawing.SolidBrush(Drawing.Color.FromArgb(55, 211, 105));
+            graphics.FillEllipse(Drawing.Brushes.Black, 0, y - 1, size + 2, size + 2);
+            graphics.FillEllipse(green, 1, y, size, size);
+        }
+        IntPtr handle = bitmap.GetHicon();
+        try { using var icon = Drawing.Icon.FromHandle(handle); return (Drawing.Icon)icon.Clone(); }
+        finally { DestroyIcon(handle); }
+    }
+
+    private void UpdateTray(string status, bool running)
+    {
+        if (notification is not null)
+        {
+            var icon = running ? activeIcon : idleIcon;
+            if (notification.Icon != icon) notification.Icon = icon;
+            notification.Text = "Separatit · " + status;
+        }
+        if (trayPanel is null) return;
+        trayStatus!.Text = status + " · " + (sourceTitle ?? Text("systemAudio"));
+        traySwitch!.Content = Text(separate ? "stop" : "start");
+        traySwitch.IsEnabled = !changing;
+        openMixer!.Content = Text("openMixer");
+        trayTracks![4].Row.Visibility = jam ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal void ToggleTrayPanel()
+    {
+        if (OwnedWindows.Cast<Window>().Any(w => w.IsVisible && !IsEnabled)) { RestoreWindow(); return; }
+        if (trayPanel?.IsVisible == true) { trayPanel.Hide(); return; }
+        if (Environment.TickCount64 - dismissedTrayAt < Forms.SystemInformation.DoubleClickTime / 2) return;
+        if (trayPanel is null) BuildTrayPanel();
+        RefreshControls();
+        var point = Forms.Cursor.Position;
+        var area = Forms.Screen.FromPoint(point).WorkingArea;
+        var panel = trayPanel!;
+        panel.Opacity = 0;
+        panel.Show();
+        panel.UpdateLayout();
+        var hwnd = new WindowInteropHelper(panel).Handle;
+        if (GetWindowRect(hwnd, out var bounds))
+        {
+            int width = bounds.Right - bounds.Left, height = bounds.Bottom - bounds.Top;
+            int x = Math.Clamp(point.X - width / 2, area.Left, Math.Max(area.Left, area.Right - width));
+            int y = point.Y - height - 8 >= area.Top ? point.Y - height - 8 : point.Y + 8;
+            y = Math.Clamp(y, area.Top, Math.Max(area.Top, area.Bottom - height));
+            SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, 0x0015);
+        }
+        panel.Opacity = 1;
+        panel.Activate();
+        traySwitch!.Focus();
+    }
+
+    private void BuildTrayPanel()
+    {
+        var panel = new Window
+        {
+            Title = "Separatit", Width = 382, SizeToContent = SizeToContent.Height, ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Topmost = true
+        };
+        panel.Resources.MergedDictionaries.Add(Resources);
+        panel.SetResourceReference(BackgroundProperty, "Surface");
+        panel.SetResourceReference(ForegroundProperty, "Ink");
+        var body = new StackPanel { Margin = new Thickness(16, 12, 12, 8) };
+        var header = new DockPanel();
+        traySwitch = new Button { Style = (Style)FindResource("QuietButton"), Padding = new Thickness(8, 5, 8, 5) };
+        traySwitch.SetResourceReference(BackgroundProperty, "Circle");
+        traySwitch.Click += (_, _) => ToggleSeparate(null, null);
+        DockPanel.SetDock(traySwitch, Dock.Right);
+        header.Children.Add(traySwitch);
+        var title = new StackPanel();
+        title.Children.Add(new TextBlock { Text = "Separatit", FontSize = 15, FontWeight = FontWeights.SemiBold });
+        trayStatus = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
+        trayStatus.SetResourceReference(ForegroundProperty, "Secondary");
+        title.Children.Add(trayStatus);
+        header.Children.Add(title);
+        body.Children.Add(header);
+        trayTracks = tracks.Select((_, index) => new MixerTrack(this, AudioMixer.Names[index], index, levels[index], compact: true)).ToArray();
+        foreach (var track in trayTracks) body.Children.Add(track.Row);
+        openMixer = new Button { Style = (Style)FindResource("QuietButton"), HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(0, 4, 8, 4) };
+        openMixer.Click += (_, _) => RestoreWindow();
+        body.Children.Add(openMixer);
+        panel.Content = body;
+        panel.IsVisibleChanged += (_, _) => UpdateMeterTimer();
+        panel.Deactivated += (_, _) =>
+        {
+            if (!panel.IsVisible) return;
+            dismissedTrayAt = Environment.TickCount64;
+            panel.Hide();
+        };
+        panel.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { e.Handled = true; panel.Hide(); }
+            else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is >= Key.D0 and <= Key.D5)
+            {
+                if (!e.IsRepeat)
+                {
+                    int key = e.Key - Key.D0;
+                    if (key == 0) ResetMix(null, null);
+                    else if (key < 5 || jam) tracks[key - 1].ToggleMute();
+                }
+                e.Handled = true;
+            }
+        };
+        trayPanel = panel;
+        UpdateLabels();
+    }
+
+    private void HideMixer()
+    {
+        typing.Release(); typing.Close(); pluginWindow?.Close();
+        Hide();
+    }
+
+    internal void RestoreWindow()
+    {
+        trayPanel?.Hide();
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    internal void RequestQuit() { quitting = true; Close(); }
+
+    private void DisposeTray()
+    {
+        if (notification is null) return;
+        notification.Visible = false;
+        notification.ContextMenuStrip?.Dispose();
+        notification.Dispose();
+        notification = null;
+        idleIcon?.Dispose(); activeIcon?.Dispose();
+        idleIcon = activeIcon = null;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct ScreenRect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out ScreenRect rect);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+    [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
+}

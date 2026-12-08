@@ -15,7 +15,7 @@ using NAudio.Wave.SampleProviders;
 
 namespace Separatit;
 
-internal static class Program
+internal static partial class Program
 {
     private const string Library = "separatit_native.dll";
     private const int Step = 3840;
@@ -63,6 +63,8 @@ internal static class Program
             }
             return new { status = "passed", autoSelectsCpu };
         });
+        Stage("preparedModel", VerifyPreparedModel);
+        Stage("outputChannels", VerifyOutputChannels);
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
         if (args.Length == 4) Stage("packagedStartup", () => VerifyStartup(args[3]));
@@ -246,8 +248,9 @@ internal static class Program
 
     private static object VerifyWindow(string output)
     {
-        _ = new Application();
-        var window = new MixerWindow();
+        _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        string settings = Path.Combine(Path.GetFullPath(output), Guid.NewGuid().ToString("N"), "settings.json");
+        var window = new MixerWindow(settings);
         try
         {
             window.Show();
@@ -260,6 +263,7 @@ internal static class Program
             Check(window.FindName("SeparateButton") is Button &&
                   window.FindName("SourceButton") is Button && window.FindName("OutputButton") is Button &&
                   window.FindName("JamButton") is Button, "One or more primary controls are missing.");
+            VerifyMixerInteractions(window, output, settings);
             var image = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight),
                 96, 96, PixelFormats.Pbgra32);
             image.Render(window);
@@ -276,7 +280,7 @@ internal static class Program
             Check(entries.Contains(window.Text("cableSupport")), "The VB-Audio license entry is missing from the Output menu.");
             return new { status = "passed", size = new[] { image.PixelWidth, image.PixelHeight }, outputMenu = entries };
         }
-        finally { window.Close(); }
+        finally { window.RequestQuit(); }
     }
 
     private static void Check(bool passed, string message)

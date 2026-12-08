@@ -33,6 +33,8 @@ internal static class NativeAudio
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void sep_split_close(IntPtr stream);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int sep_split_reset(IntPtr stream);
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int sep_split_delay(IntPtr stream);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern long sep_split_starved(IntPtr stream);

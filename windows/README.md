@@ -15,7 +15,11 @@ Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build inc
 - **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
 - **Output** selects an active WASAPI render endpoint and offers VB-CABLE setup when needed.
 - **Sing/Jam** accepts an audio-interface input, a MIDI controller or the computer keyboard. The default synth drum kit has ten clickable pads. The instrument menu also offers the built-in piano and installed Windows VST2 or VST3 instruments. The Sing/Jam fader controls live monitoring, and the sliders button opens the selected plug-in editor.
-- **Settings** provides engine selection, appearance, language, audio routing and a system tray option. The first-run interface uses the same compact mixer layout as the Mac version.
+- **Settings** provides engine selection, appearance, language, audio routing and a system tray option. The five-step first-run guide highlights the live mixer controls. Press F1, or open Quick Tour in Settings, to replay it.
+
+The selected separation model preloads in the background. Closing or minimizing the mixer keeps audio running when the system tray is enabled. Click its icon for levels, mute and start/stop. A green dot at the lower left means the engine is running. Right-click to reopen or quit.
+
+Choosing a microphone asks you to confirm your headphones before monitoring starts. While using the mic, Windows headphones can become the temporary playback device. Selecting a different output overrides that choice. The mixer keeps your usual output preference for the next session.
 
 ## Sending to another app
 
@@ -23,7 +27,7 @@ Open **Output → Install VB-CABLE** once, approve the VB-Audio installer, choos
 
 In Separatit, choose **Output → VB-CABLE → Other apps**. Then select **CABLE Output** as the audio input in OBS or your receiving app.
 
-- The cable carries a mono mix, including Jam. If the Windows cable endpoint exposes stereo, Separatit sends that mono signal to both channels.
+- With a stereo VB-CABLE, channel 1 carries the backing mix and any MIDI or computer-keyboard instrument. Channel 2 carries only the Sing/Jam microphone and is silent otherwise. A mono-only cable carries the combined mix.
 - Keep your speakers or headphones as the Windows default.
 - When Separate is off, Separatit sends the original source.
 

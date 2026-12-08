@@ -77,7 +77,16 @@
         <Track.Thumb>
          <Thumb Width="14" Height="14">
           <Thumb.Template>
-           <ControlTemplate><Ellipse Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}" /></ControlTemplate>
+           <ControlTemplate TargetType="Thumb">
+            <Ellipse x:Name="Grip" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}" />
+            <ControlTemplate.Triggers>
+             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+              <Setter TargetName="Grip" Property="Fill" Value="{DynamicResource Surface}" />
+              <Setter TargetName="Grip" Property="Stroke" Value="{DynamicResource Secondary}" />
+              <Setter TargetName="Grip" Property="StrokeThickness" Value="1.5" />
+             </DataTrigger>
+            </ControlTemplate.Triggers>
+           </ControlTemplate>
           </Thumb.Template>
          </Thumb>
         </Track.Thumb>
@@ -88,17 +97,17 @@
    </Setter>
   </Style>
  </Window.Resources>
+ <Grid x:Name="MixerSurface">
  <StackPanel Margin="36,12,24,18">
   <Grid>
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
    <StackPanel>
-    <StackPanel Orientation="Horizontal">
+    <DockPanel LastChildFill="True" HorizontalAlignment="Left">
+     <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
      <Button x:Name="SourceButton" Content="System Audio  ˅" FontSize="18" FontWeight="SemiBold"
         Foreground="{DynamicResource Ink}" Style="{StaticResource QuietButton}" Click="ShowSource"
         AutomationProperties.Name="Source" />
-     <Ellipse x:Name="SourceLight" Margin="8,0,0,0" Width="7" Height="7"
-        Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
-    </StackPanel>
+    </DockPanel>
     <TextBlock x:Name="SourceLabel" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Source" />
    </StackPanel>
    <Button Grid.Column="1" x:Name="ResetButton" Content="↶" FontSize="20" Click="ResetMix"
@@ -135,4 +144,6 @@
     Style="{StaticResource QuietButton}" Click="ShowPlugin" ToolTip="Edit Plug-in" AutomationProperties.Name="Edit Plug-in" />
   </StackPanel>
  </StackPanel>
+ <Canvas x:Name="TourLayer" Visibility="Collapsed" ClipToBounds="True" />
+ </Grid>
 </Window>

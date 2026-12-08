@@ -32,6 +32,10 @@ internal sealed class AudioMixer : IDisposable
     private Task? worker;
     private Route? applied;
 
+    private readonly PreparedSeparator models = new();
+    internal volatile bool SeparationRunning;
+    internal Task Preload(bool preferCpu) => models.Preload(preferCpu);
+
     internal event Action<string>? Failed;
     internal int LatencyMilliseconds { get; private set; }
 
@@ -113,7 +117,7 @@ internal sealed class AudioMixer : IDisposable
             ISampleProvider? backing = process is null ? virtualSource?.Source : AtMixRate(process);
             if (route.Separate)
             {
-                split = NativeAudio.OpenSelectedSeparator(route.PreferCpu);
+                split = models.Acquire(route.PreferCpu);
                 LatencyMilliseconds = (int)Math.Round(NativeAudio.sep_split_delay(split) * 1000d / Rate);
             }
             if (cancellationToken.IsCancellationRequested) { ready.TrySetCanceled(cancellationToken); return; }
@@ -129,14 +133,16 @@ internal sealed class AudioMixer : IDisposable
                 DiscardOnBufferOverflow = true,
                 ReadFully = true
             };
+            bool twoTrack = false;
             if (output is not null && device is not null)
             {
                 IWaveProvider provider = playback;
                 bool monoEndpoint = device.AudioClient.MixFormat.Channels == 1;
-                if (monoEndpoint || route.SendToCable)
+                twoTrack = route.SendToCable && !monoEndpoint;
+                if (monoEndpoint)
                 {
                     var mono = new StereoToMonoSampleProvider(playback.ToSampleProvider()) { LeftVolume = .5f, RightVolume = .5f };
-                    provider = new SampleToWaveProvider(monoEndpoint ? mono : new MonoToStereoSampleProvider(mono));
+                    provider = new SampleToWaveProvider(mono);
                 }
                 output.Init(provider);
                 if (input is { UsesVirtualCable: false } && !route.ComputerKeys && route.MidiDevice < 0 &&
@@ -144,8 +150,9 @@ internal sealed class AudioMixer : IDisposable
                     afc = NativeAudio.sep_afc_open(Rate, monoEndpoint ? 0 : 1);
             }
             output?.Play();
+            SeparationRunning = split != IntPtr.Zero;
             ready.TrySetResult();
-            Mix(route, split, afc, drums, backing, input?.Source, output is null ? null : playback, cancellationToken);
+            Mix(route, split, afc, drums, backing, input?.Source, output is null ? null : playback, twoTrack, cancellationToken);
             output?.Stop();
         }
         catch (Exception error)
@@ -155,15 +162,16 @@ internal sealed class AudioMixer : IDisposable
         }
         finally
         {
+            SeparationRunning = false;
             if (afc != IntPtr.Zero) NativeAudio.sep_afc_close(afc);
             if (drums != IntPtr.Zero) NativeAudio.sep_drums_close(drums);
-            if (split != IntPtr.Zero) NativeAudio.sep_split_close(split);
+            if (split != IntPtr.Zero) models.Release();
             if (initialized) CoUninitialize();
         }
     }
 
     private void Mix(Route route, IntPtr split, IntPtr afc, IntPtr drums, ISampleProvider? backing, ISampleProvider? input,
-        BufferedWaveProvider? playback, CancellationToken token)
+        BufferedWaveProvider? playback, bool twoTrack, CancellationToken token)
     {
         var dry = new float[Block * 2];
         var left = new float[Block];
@@ -207,12 +215,12 @@ internal sealed class AudioMixer : IDisposable
                     right[frame] = dry[frame * 2 + 1];
                 }
                 if (NativeAudio.sep_split_process(split, left, right, Block, stems) < 0)
-                    throw new IOException("The Balanced separation engine stopped.");
+                    throw new IOException("The separation engine stopped.");
                 if (elapsedFrames >= nextHealthCheck)
                 {
                     long starved = NativeAudio.sep_split_starved(split);
                     if (starved - lastStarved > Rate / 2 && nextHealthCheck > Rate * 3)
-                        throw new IOException("Balanced inference fell behind in real time.");
+                        throw new IOException("Separation fell behind in real time.");
                     lastStarved = starved;
                     nextHealthCheck += Rate;
                 }
@@ -249,18 +257,16 @@ internal sealed class AudioMixer : IDisposable
                 }
 
                 if (afc != IntPtr.Zero) continue; // The native mixer adds the mic, clips, and saves the speaker reference.
+                float jamLeft = 0, jamRight = 0;
                 if (route.Jam)
                 {
                     var note = bufferedInstrument ? 0 : voice.Sample();
                     var level = Ramp(ref gain[4], target[4]);
-                    var l = (jam[index] + (bufferedInstrument ? instrumentLeft[frame] : note)) * level;
-                    var r = (jam[index + 1] + (bufferedInstrument ? instrumentRight[frame] : note)) * level;
-                    mix[index] += l;
-                    mix[index + 1] += r;
-                    peak[4] = Math.Max(peak[4], Math.Max(Math.Abs(l), Math.Abs(r)));
+                    jamLeft = (jam[index] + (bufferedInstrument ? instrumentLeft[frame] : note)) * level;
+                    jamRight = (jam[index + 1] + (bufferedInstrument ? instrumentRight[frame] : note)) * level;
+                    peak[4] = Math.Max(peak[4], Math.Max(Math.Abs(jamLeft), Math.Abs(jamRight)));
                 }
-                mix[index] = Math.Clamp(mix[index], -1, 1);
-                mix[index + 1] = Math.Clamp(mix[index + 1], -1, 1);
+                MixOutputFrame(ref mix[index], ref mix[index + 1], jamLeft, jamRight, twoTrack, input is not null);
             }
             if (afc != IntPtr.Zero)
                 peak[4] = NativeAudio.sep_afc_mix(afc, jam, micFrames, mix, Block, ref gain[4], target[4]);
@@ -275,6 +281,20 @@ internal sealed class AudioMixer : IDisposable
         }
     }
 
+    internal static void MixOutputFrame(ref float left, ref float right, float jamLeft, float jamRight, bool twoTrack, bool microphone)
+    {
+        if (twoTrack)
+        {
+            float backing = (left + right) * .5f;
+            float live = (jamLeft + jamRight) * .5f;
+            left = Math.Clamp(microphone ? backing : backing + live, -1, 1);
+            right = microphone ? Math.Clamp(live, -1, 1) : 0;
+            return;
+        }
+        left = Math.Clamp(left + jamLeft, -1, 1);
+        right = Math.Clamp(right + jamRight, -1, 1);
+    }
+
     private static float Ramp(ref float current, float target) =>
         current += Math.Clamp(target - current, -1f / (Rate * .004f), 1f / (Rate * .004f));
 
@@ -287,6 +307,7 @@ internal sealed class AudioMixer : IDisposable
         try { worker?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
         cancellation?.Dispose();
         changes.Dispose();
+        models.Dispose();
     }
 
     [DllImport("ole32.dll")] private static extern int CoInitializeEx(IntPtr reserved, int mode);

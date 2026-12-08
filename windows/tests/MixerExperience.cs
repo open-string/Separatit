@@ -1,0 +1,139 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace Separatit;
+
+internal static partial class Program
+{
+    private static object VerifyPreparedModel()
+    {
+        using var cache = new PreparedSeparator();
+        cache.Preload(true).GetAwaiter().GetResult();
+        var handle = cache.Acquire(true);
+        var samples = Enumerable.Repeat(.25f, 256).ToArray();
+        var output = new float[samples.Length * 8];
+        for (int i = 0; i < 12; i++)
+            Check(NativeAudio.sep_split_process(handle, samples, samples, samples.Length, output) == 0, "CPU stream failed.");
+        cache.Release();
+        var second = cache.Acquire(true);
+        try
+        {
+            Check(second == handle, "The warmed model was reloaded for the next route.");
+            Array.Clear(samples);
+            Array.Fill(output, 1f);
+            Check(NativeAudio.sep_split_process(second, samples, samples, samples.Length, output) == 0 &&
+                output.All(value => value == 0) && NativeAudio.sep_split_starved(second) == 0, "Stale audio after restarting the route.");
+        }
+        finally { cache.Release(); }
+        return new { status = "passed", reusedWeights = true, restartedSilent = true };
+    }
+
+    private static object VerifyOutputChannels()
+    {
+        static (float Left, float Right) Mix(float l, float r, float jl, float jr, bool cable, bool mic)
+        {
+            AudioMixer.MixOutputFrame(ref l, ref r, jl, jr, cable, mic);
+            return (l, r);
+        }
+        Check(Mix(.5f, .25f, 0, 0, true, false) == (.375f, 0f), "Backing bled into the vocal channel.");
+        Check(Mix(.5f, .25f, .125f, .375f, true, false) == (.625f, 0f), "Instrument routed to the vocal channel.");
+        Check(Mix(.5f, .25f, .125f, .375f, true, true) == (.375f, .25f), "Microphone and backing must remain independent.");
+        Check(Mix(.5f, .25f, .125f, .375f, false, true) == (.625f, .625f), "Physical stereo monitoring changed.");
+        Check(Mix(.75f, .25f, .75f, -.125f, false, false) == (1f, .125f), "Stereo output must limit each channel.");
+        return new { status = "passed", noMic = "silent channel 2", instrument = 1, microphone = 2, stereoMonitor = true };
+    }
+
+    private static IEnumerable<T> Children<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) yield return match;
+            foreach (var descendant in Children<T>(child)) yield return descendant;
+        }
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void Picture(Window window, string path)
+    {
+        window.UpdateLayout();
+        var image = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight),
+            96, 96, PixelFormats.Pbgra32);
+        image.Render(window);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(image));
+        using var file = File.Create(path);
+        png.Save(file);
+    }
+
+    private static void VerifyMixerInteractions(MixerWindow window, string output, string settings)
+    {
+        var layer = (Canvas)window.FindName("TourLayer");
+        Button TourButton(string id) => Children<Button>(layer).Single(b => AutomationProperties.GetAutomationId(b) == id);
+        var tracks = (StackPanel)window.FindName("Tracks");
+        var mute = Children<Button>(tracks).ToArray();
+        var reset = (Button)window.FindName("ResetButton");
+        Check(layer.IsVisible && !reset.IsEnabled, "Fresh profile must show the guide over a flat mix.");
+        Picture(window, Path.Combine(output, "quick-tour.png"));
+        Click(TourButton("tour.next"));
+        Click(TourButton("tour.next"));
+        Click(mute[0]);
+        Click(mute[2]);
+        Click(TourButton("tour.done"));
+        Check(!layer.IsVisible && reset.IsEnabled, "Live mute controls did not advance the guide.");
+        window.ShowTour();
+        Click(TourButton("tour.skip"));
+        Click(reset);
+        var mainSlider = Children<Slider>(tracks).First();
+        mainSlider.Value = 72;
+        window.SetAppearance("Dark");
+        window.SetLanguage("zh-Hans");
+        Check(window.SourceLabel.Text == "来源" || (window.SourceLabel.Text == window.Text("source") && window.SourceLabel.Text != "Source"), "Language did not change.");
+        Picture(window, Path.Combine(output, "mixer-dark-zh.png"));
+        window.Close();
+        Check(!window.IsVisible && window.IsLoaded, "Closing with the tray enabled must keep the main window alive.");
+        window.ToggleTrayPanel();
+        var tray = Application.Current.Windows.Cast<Window>().Single(w => w != window && w.IsVisible);
+        var smallSlider = Children<Slider>(tray).First();
+        Check(smallSlider.Value == 72, "Tray fader did not inherit the mix.");
+        smallSlider.Value = 83;
+        Check(mainSlider.Value == 83, "Tray fader did not update the main mixer.");
+        Picture(tray, Path.Combine(output, "tray-panel.png"));
+        Click(Children<Button>(tray).Single(b => Equals(b.Content, window.Text("openMixer"))));
+        Check(window.IsVisible && !tray.IsVisible, "Opening the mixer did not dismiss the tray panel.");
+
+        foreach (bool confirm in new[] { false, true })
+        {
+            window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            {
+                var prompt = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
+                var ok = Children<Button>(prompt).Single();
+                Check(Equals(ok.Content, window.Text("headphonesConnected")), "Headphone acknowledgement was not localized.");
+                if (confirm) Click(ok); else prompt.Close();
+            });
+            Check(window.ConfirmHeadphones() == confirm, "Closing the microphone prompt must not consent to monitor.");
+        }
+        var restored = new MixerWindow(settings);
+        bool closed = false;
+        restored.Closed += (_, _) => closed = true;
+        try
+        {
+            restored.Show();
+            restored.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Check(!restored.TourLayer.IsVisible && restored.Text("tour.show") == window.Text("tour.show"), "First-run and language preferences were lost.");
+            restored.SetTray(false);
+            restored.Close();
+            Check(closed, "Closing with the tray disabled must exit the window.");
+        }
+        finally { if (!closed) restored.RequestQuit(); }
+        window.SetLanguage("en");
+        window.SetAppearance("Light");
+        Click(reset);
+    }
+}
