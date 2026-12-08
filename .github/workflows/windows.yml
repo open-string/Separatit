@@ -14,6 +14,13 @@ on:
       probe_devices:
         type: boolean
         default: false
+      probe_runner:
+        type: choice
+        options: [windows-2025, windows-11-arm]
+        default: windows-2025
+      reuse_test_native:
+        type: boolean
+        default: false
       synthesis_baseline:
         type: string
         required: false
@@ -26,7 +33,7 @@ env:
 jobs:
   endpoints:
     if: inputs.probe_devices
-    runs-on: windows-2025
+    runs-on: ${{ inputs.probe_runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -104,7 +111,7 @@ jobs:
           }
           '@
           [IO.File]::WriteAllText($checks, [IO.File]::ReadAllText($checks).Replace('foreach (uint owner in owners) saved', "$muteTest`n            foreach (uint owner in owners) saved"))
-          dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained false -o probe "-p:SeparatitNativeDll=$env:RUNNER_TEMP/reference/separatit_native.dll"
+          dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o probe "-p:SeparatitNativeDll=$env:RUNNER_TEMP/reference/separatit_native.dll"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./probe/Separatit.WindowsSmoke.exe --policy-diagnostic
           ./probe/Separatit.WindowsSmoke.exe --route-probe "$env:RUNNER_TEMP/evidence"
@@ -165,6 +172,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Install the Vulkan SDK
+        if: ${{ !inputs.reuse_test_native }}
         shell: pwsh
         run: |
           $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk.exe'
@@ -176,8 +184,39 @@ jobs:
           Add-Content $env:GITHUB_ENV "VULKAN_SDK=$root"
           Add-Content $env:GITHUB_PATH (Join-Path $root 'Bin')
       - name: Build the Windows application and native audio library
+        if: ${{ !inputs.reuse_test_native }}
         shell: pwsh
         run: ./windows/publish.ps1 -Architecture x64 -IncludeTestKit
+      - name: Publish current Windows app with identical previously built native sources
+        if: inputs.reuse_test_native
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $base = 'a41579f91d55ec72a498127801bc0994024e7b4b'
+          $refTag = 'windows-playermix-test-a41579f'
+          $archive = 'Separatit-Windows-x64-PlayerMix-a41579f.zip'
+          git fetch --no-tags --depth=1 origin $base
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code $base HEAD -- engine models windows/native windows/publish.ps1 windows/Separatit/Separatit.csproj windows/Separatit/Assets/VBCable.json windows/tests/Test-SCNet.ps1 windows/tests/Test-GPU.cmd windows/tests/Test-SCNet.cmd
+          if ($LASTEXITCODE) { throw 'Native build, assets or packaging changed: compile the complete kit.' }
+          gh release download $refTag --pattern $archive --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = Join-Path $env:RUNNER_TEMP $archive
+          if ((Get-FileHash $zip).Hash -ne '88a095e7758472654ec04ab7948ed242260cc3ca13efdad1f26000dae47fc31e') { throw 'Unexpected native reference archive.' }
+          $ref = Join-Path $env:RUNNER_TEMP 'verified-native'
+          Expand-Archive $zip $ref
+          if ((Get-Content "$ref/scnet-test/commit.txt").Trim() -ne $base) { throw 'Unexpected native reference commit.' }
+          $native = New-Item -ItemType Directory -Force build/windows-x64/Release
+          Copy-Item "$ref/separatit_native.dll", "$ref/libopenblas.dll" $native
+          $stage = 'dist/Separatit-Windows-x64-SCNet-test'
+          dotnet publish windows/Separatit/Separatit.csproj -c Release -r win-x64 --self-contained true -o $stage "-p:SeparatitNativeDll=$($native.FullName)/separatit_native.dll"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item "$ref/drivers", "$ref/scnet-test" $stage -Recurse
+          Copy-Item "$ref/licenses/SCNet-Eigen-LICENSE.txt" "$stage/licenses/"
+          Copy-Item windows/tests/Test-SCNet.cmd, windows/tests/Test-GPU.cmd $stage
+          $env:SOURCE_SHA | Set-Content "$stage/scnet-test/commit.txt" -Encoding ascii
+          Compress-Archive "$stage/*" "$stage.zip"
       - name: Stage exact binaries for the private Windows verification
         env:
           GH_TOKEN: ${{ github.token }}
