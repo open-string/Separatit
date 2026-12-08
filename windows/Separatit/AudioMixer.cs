@@ -187,8 +187,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                     afc = NativeAudio.sep_afc_open(Rate, monoEndpoint ? 0 : 1);
             }
             using var player = route.Process != 0 && route.IsolationEndpoint is { } isolated && !route.SendToCable
-                ? new PlayerRouting.MonitorRoute(playerRouting, route.Process, isolated, route.RedirectPlayer, cancellationToken) : null;
-            player?.WaitUntilReady();
+                ? new PlayerRouting.MonitorRoute(playerRouting, route.Process, isolated, route.RedirectPlayer) : null;
+            player?.WaitUntilReady(cancellationToken);
             using var process = route.HasMonitor && virtualSource is null ? new ProcessAudio(route.Process) : null;
             ISampleProvider? backing = process is null ? virtualSource?.Source : AtMixRate(process);
             Exception? playbackError = null;

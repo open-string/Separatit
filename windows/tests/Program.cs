@@ -56,6 +56,7 @@ internal static partial class Program
         Stage("gpu", () => new { status = "passed", discreteGpu = NativeAudio.DiscreteGpu() });
         Stage("vbCable", () => VerifyCable(args[2]));
         Stage("playerRouting", () => VerifyPlayerRouting(args[1]));
+        Stage("masterPlayback", () => VerifyMasterPlayback(args[1]));
         Stage("scnetSelection", () =>
         {
             string? gpu = NativeAudio.DiscreteGpu();

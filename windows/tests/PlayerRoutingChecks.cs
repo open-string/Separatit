@@ -35,6 +35,37 @@ internal static partial class Program
             Check(Math.Abs(mix[2 * i] - envelope[i]) < .00001f && mix[2 * i] == mix[2 * i + 1], "Incorrect post-mix microphone gain.");
     }
 
+    private static object VerifyMasterPlayback(string outputFolder)
+    {
+        using var devices = new MMDeviceEnumerator();
+        if (!devices.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
+            return new { status = "unavailable", reason = "No render endpoint" };
+        using var endpoint = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        using var mixer = new AudioMixer(new PlayerRouting(Path.Combine(outputFolder, "master-route.json")));
+        using var capture = new ProcessAudio((uint)Environment.ProcessId);
+        var route = new Route(0, null, endpoint.ID, false, true, null, 0, -1, true, null, false);
+        Task.Run(() => mixer.Configure(route)).GetAwaiter().GetResult();
+        float Measure(int volume, bool muted)
+        {
+            mixer.SetMaster(volume, muted);
+            var block = new float[4096];
+            var peaks = new List<float>();
+            for (int i = 0; i < 35; ++i)
+            {
+                mixer.Note(69, 100);
+                Thread.Sleep(16);
+                capture.Read(block, 0, block.Length);
+                if (i >= 12) peaks.Add(block.Max(s => Math.Abs(s)));
+            }
+            peaks.Sort();
+            return peaks[peaks.Count / 2];
+        }
+        float full = Measure(100, false), quarter = Measure(25, false), silence = Measure(25, true), restored = Measure(25, false);
+        Check(full > .02 && Math.Abs(quarter / full - .25) < .025 && silence < .0001 && Math.Abs(restored / full - .25) < .025,
+            $"Unexpected captured master levels: {full}, {quarter}, {silence}, {restored}");
+        return new { status = "passed", full, quarter, muted = silence, unmuted = restored };
+    }
+
     private static object VerifyPlayerRouting(string output)
     {
         string path = Path.Combine(Path.GetFullPath(output), "routing-check", "route.json");
@@ -57,7 +88,6 @@ internal static partial class Program
         Check(!File.Exists(path) && policy.Get(25, Role.Console) == "user-selected" && policy.Get(25, Role.Multimedia) == "headset" &&
             policy.Get(25, Role.Communications) == "calls", "Recovery overwrote the user's device or communications role.");
         using var native = new PlayerAudioPolicy();
-        _ = native.Get((uint)Environment.ProcessId, Role.Multimedia);
         return new { status = "passed", rollback = true, crashRecovery = true, preservesUserChange = true, live = VerifyLivePlayer(path, native) };
     }
 
@@ -78,16 +108,20 @@ internal static partial class Program
         start.ArgumentList.Add("--routed-tone");
         using var child = Process.Start(start)!;
         uint pid = (uint)child.Id;
+        child.StandardInput.WriteLine("play");
+        Check(SpinWait.SpinUntil(() => PlayerSessions.Read(devices, pid, target.Id).Any(s => s.Active), 7000),
+            "Test player did not open its audio session.");
         string? console = policy.Get(pid, Role.Console), multimedia = policy.Get(pid, Role.Multimedia);
+        string? calls = policy.Get(pid, Role.Communications);
+        using var system = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
         string originalId = PlayerAudioPolicy.RenderId(original.Id);
         bool PlayingOn(string id) => PlayerSessions.Read(devices, pid, target.Id).Any(s => s.Active && s.Endpoint == id);
         try
         {
             policy.Set(pid, Role.Console, originalId);
             policy.Set(pid, Role.Multimedia, originalId);
-            child.StandardInput.WriteLine("play");
             Check(SpinWait.SpinUntil(() => PlayingOn(original.Id), 7000), "Test player did not start on its previous output.");
-            using (var redirect = new PlayerRouting.MonitorRoute(new PlayerRouting(path), pid, target.Id, true, CancellationToken.None))
+            using (var redirect = new PlayerRouting.MonitorRoute(new PlayerRouting(path), pid, target.Id, true))
             {
                 redirect.WaitUntilReady();
                 Check(SpinWait.SpinUntil(() => redirect.CanPlay, 5000) && PlayingOn(target.Id) && !PlayingOn(original.Id),
@@ -100,6 +134,8 @@ internal static partial class Program
             Check(SpinWait.SpinUntil(() => PlayingOn(original.Id) && !PlayingOn(target.Id), 7000), "Original playback did not resume on stop.");
             Check(PlayerRouteJournal.Same(policy.Get(pid, Role.Console), originalId) &&
                 PlayerRouteJournal.Same(policy.Get(pid, Role.Multimedia), originalId) && !File.Exists(path), "The Windows preferences were not restored.");
+            using var after = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            Check(after.ID == system.ID && PlayerRouteJournal.Same(calls, policy.Get(pid, Role.Communications)), "System or communications output changed.");
             return new { status = "passed", original = original.Name, cable = target.Name, capturedTone = true, restored = true };
         }
         finally

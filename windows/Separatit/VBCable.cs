@@ -66,16 +66,25 @@ internal static class VBCable
 
     internal static bool IsBasicAdapter(MMDevice device)
     {
+        // On Windows 11 the MMDevice store can omit both controller properties.
+        // The endpoint's PnP devnode still has the audio adapter as its parent.
+        if (HasBasicCableParent(@"SWD\MMDEVAPI\" + device.ID)) return true;
         var store = device.Properties;
         foreach (var key in new[] { PropertyKeys.PKEY_Device_ControllerDeviceId, PropertyKeys.PKEY_Device_InstanceId })
         {
-            if (!store.Contains(key) || store[key].Value is not string id || CM_Locate_DevNodeW(out uint node, id, 0) != 0) continue;
-            for (int depth = 0; depth < 16; depth++)
-            {
-                if (MatchesBasicAdapter(ReadProperty(node, Service, 1), ReadProperty(node, HardwareIds, 7))) return true;
-                if (CM_Get_Parent(out uint parent, node, 0) != 0 || parent == node) break;
-                node = parent;
-            }
+            if (store.Contains(key) && store[key].Value is string id && HasBasicCableParent(id)) return true;
+        }
+        return false;
+    }
+
+    private static bool HasBasicCableParent(string id)
+    {
+        if (CM_Locate_DevNodeW(out uint node, id, 0) != 0) return false;
+        for (int depth = 0; depth < 16; depth++)
+        {
+            if (MatchesBasicAdapter(ReadProperty(node, Service, 1), ReadProperty(node, HardwareIds, 7))) return true;
+            if (CM_Get_Parent(out uint parent, node, 0) != 0 || parent == node) break;
+            node = parent;
         }
         return false;
     }
