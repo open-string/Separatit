@@ -57,8 +57,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $zip = Join-Path $env:RUNNER_TEMP 'reference.zip'
-          gh api -H 'Accept: application/octet-stream' repos/open-string/Seperatit/releases/assets/851044041 > $zip
+          gh api -H 'Accept: application/octet-stream' repos/open-string/Seperatit/releases/assets/851136556 > $zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $zip).Hash -ne '88a095e7758472654ec04ab7948ed242260cc3ca13efdad1f26000dae47fc31e') { throw 'Wrong native test assets.' }
           Expand-Archive $zip "$env:RUNNER_TEMP/reference"
           $test = 'windows/tests/Program.cs'
           $code = [IO.File]::ReadAllText((Resolve-Path $test))
@@ -111,8 +112,38 @@ jobs:
           }
           '@
           [IO.File]::WriteAllText($checks, [IO.File]::ReadAllText($checks).Replace('foreach (uint owner in owners) saved', "$muteTest`n            foreach (uint owner in owners) saved"))
+          $mixTest = @'
+          if (Environment.GetEnvironmentVariable("RUNNER_ARCH") == "X64")
+          {
+              using var mixer = new AudioMixer(new PlayerRouting(path));
+              var active = new Route(pid, target.Id, system.ID, true, false, null, 0, -1, false, null, false, Engine: EngineMode.Cpu, RedirectPlayer:true);
+              Task.Run(() => mixer.Configure(active)).GetAwaiter().GetResult();
+              Check(mixer.SeparationRunning && ExclusivelyOn(target.Id), "The selected player did not reach the active SCNet route.");
+              using (var monitor = new CapturedInput(devices.GetDevice(system.ID), true, -1)) {
+                  var samples = new float[2048];
+                  float Peak(int milliseconds) {
+                      var timer=Stopwatch.StartNew(); float peak=0;
+                      do { Thread.Sleep(18); monitor.Source.Read(samples,0,samples.Length);peak=Math.Max(peak,samples.Max(s=>Math.Abs(s))); } while(timer.ElapsedMilliseconds<milliseconds);
+                      return peak;
+                  }
+                  float full=0,quarter=0;
+                  Check(SpinWait.SpinUntil(()=> {full=Peak(140);return Enumerable.Range(0,4).Any(i=>mixer.Peak(i)>.005) && full>.03;},12000),"Missing separated audio on monitor.");
+                  full=Math.Max(full,Peak(300));
+                  mixer.SetMaster(25,true); Peak(350); float muted=Peak(220);
+                  mixer.SetMaster(25,false);
+                  Check(SpinWait.SpinUntil(()=> {quarter=Peak(160);return quarter>.006;},2600),"The separated mix stayed muted.");
+                  quarter=Math.Max(quarter,Peak(250));
+                  Console.WriteLine($"SCNet real monitor full={full:F5}, mute={muted:F5}, quarter={quarter:F5}, route={mixer.ActiveDevice}");
+                  Check(muted<.002 && quarter/full>.12 && quarter/full<.45, "The separated output did not track master gain.");
+              }
+              Task.Run(()=>mixer.Configure(active with {Separate=false,IsolationEndpoint=null,RedirectPlayer=false})).GetAwaiter().GetResult();
+              Check(SpinWait.SpinUntil(()=>ExclusivelyOn(system.ID),7000),"Stopping the actual mix did not restore the browser.");
+          }
+          '@
+          [IO.File]::WriteAllText($checks, [IO.File]::ReadAllText($checks).Replace('using var after = devices.GetDefaultAudioEndpoint', "$mixTest`n            using var after = devices.GetDefaultAudioEndpoint"))
           dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o probe "-p:SeparatitNativeDll=$env:RUNNER_TEMP/reference/separatit_native.dll"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "$env:RUNNER_TEMP/reference/models/*" probe/models -Force
           ./probe/Separatit.WindowsSmoke.exe --policy-diagnostic
           ./probe/Separatit.WindowsSmoke.exe --route-probe "$env:RUNNER_TEMP/evidence"
           exit $LASTEXITCODE
