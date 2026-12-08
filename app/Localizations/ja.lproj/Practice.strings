@@ -11,13 +11,9 @@
 "inputLost" = "楽器入力の接続が切れました。";
 "inputPermission" = "システム設定でマイクへのアクセスを許可";
 "loopback" = "ループを防ぐため、異なる入力と出力を選択してください。";
-"afc.off" = "AFC オフ";
-"afc.noInput" = "AFC · マイク入力を待機中";
-"afc.listening" = "AFC · ハウリングを監視中";
-"afc.tracking" = "AFC · 測定できる抑制量はありません";
-"afc.reducing" = "AFC · ハウリングを %d dB 抑制中";
 "afc.failed" = "マイクのハウリング抑制を開始できませんでした。";
-"useHeadphones" = "マイクを使うときはヘッドフォンをつけてください。スピーカーの音を拾ってハウリングが起きます。";
+"useHeadphones" = "マイクを使う前にヘッドホンを装着してください";
+"headphonesConnected" = "ヘッドホンを接続しました";
 "midiFailed" = "MIDI 音源を起動できませんでした。";
 "virtualFailed" = "仮想出力を作成できませんでした。";
 "systemAudioOnly" = "仮想オーディオドライバ経由でシステムのデフォルト出力を分離します。";
@@ -55,4 +51,3 @@
 "typingVelocity" = "ベロシティ %d";
 "typingSustain" = "サスティン";
 "typingControls" = "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション";
-"jamTrack" = "Sing/Jam トラック";

@@ -75,7 +75,6 @@
     "typingVelocity": "Velocity {0}",
     "typingSustain": "Sustain",
     "typingControls": "Z/X Octave · C/V Velocity · 1/2 Bend · 3–8 Mod",
-    "jamTrack": "Sing/Jam Track",
     "tray": "Show in system tray",
     "trayNote": "Minimize to keep the mixer in the Windows notification area.",
     "audioRouting": "Audio routing…",
@@ -169,7 +168,6 @@
     "typingVelocity": "力度 {0}",
     "typingSustain": "延音",
     "typingControls": "Z/X 八度 · C/V 力度 · 1/2 弯音 · 3–8 调制",
-    "jamTrack": "Sing/Jam 轨道",
     "tray": "显示在系统托盘",
     "trayNote": "最小化后，混音器会保留在 Windows 通知区域。",
     "audioRouting": "音频路由…",
@@ -263,7 +261,6 @@
     "typingVelocity": "力度 {0}",
     "typingSustain": "延音",
     "typingControls": "Z/X 八度 · C/V 力度 · 1/2 彎音 · 3–8 調變",
-    "jamTrack": "Sing/Jam 軌道",
     "tray": "顯示於系統匣",
     "trayNote": "最小化後，混音器會保留在 Windows 通知區域。",
     "audioRouting": "音訊路由…",
@@ -356,8 +353,7 @@
     "typingOctave": "オクターブ {0}",
     "typingVelocity": "ベロシティ {0}",
     "typingSustain": "サスティン",
-    "typingControls": "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション",
-    "jamTrack": "Sing/Jam トラック"
+    "typingControls": "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション"
   },
   "ko": {
     "gpuRequired": "Separatit를 사용하려면 외장 그래픽 카드(NVIDIA, AMD Radeon 또는 Intel Arc)와 최신 그래픽 드라이버가 필요합니다. 이 PC에서 외장 GPU를 찾지 못해 Separatit를 종료합니다.",
@@ -434,8 +430,7 @@
     "typingOctave": "옥타브 {0}",
     "typingVelocity": "벨로시티 {0}",
     "typingSustain": "서스테인",
-    "typingControls": "Z/X 옥타브 · C/V 벨로시티 · 1/2 벤드 · 3–8 모듈레이션",
-    "jamTrack": "Sing/Jam 트랙"
+    "typingControls": "Z/X 옥타브 · C/V 벨로시티 · 1/2 벤드 · 3–8 모듈레이션"
   },
   "es": {
     "gpuRequired": "Separatit necesita una tarjeta gráfica dedicada (NVIDIA, AMD Radeon o Intel Arc) con el controlador actualizado. No se encontró ninguna GPU dedicada en este equipo, así que Separatit se cerrará.",
@@ -512,8 +507,7 @@
     "typingOctave": "Octava {0}",
     "typingVelocity": "Velocidad {0}",
     "typingSustain": "Sostenido",
-    "typingControls": "Z/X Octava · C/V Vel. · 1/2 Bend · 3–8 Mod.",
-    "jamTrack": "Pista Sing/Jam"
+    "typingControls": "Z/X Octava · C/V Vel. · 1/2 Bend · 3–8 Mod."
   },
   "fr": {
     "gpuRequired": "Separatit nécessite une carte graphique dédiée (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour. Aucun GPU dédié n’a été trouvé sur ce PC, Separatit va donc se fermer.",
@@ -590,8 +584,7 @@
     "typingOctave": "Octave {0}",
     "typingVelocity": "Vélocité {0}",
     "typingSustain": "Sustain",
-    "typingControls": "Z/X Octave · C/V Vél. · 1/2 Bend · 3–8 Mod.",
-    "jamTrack": "Piste Sing/Jam"
+    "typingControls": "Z/X Octave · C/V Vél. · 1/2 Bend · 3–8 Mod."
   },
   "de": {
     "gpuRequired": "Separatit benötigt eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber. Auf diesem PC wurde keine dedizierte GPU gefunden, daher wird Separatit beendet.",
@@ -668,7 +661,6 @@
     "typingOctave": "Oktave {0}",
     "typingVelocity": "Anschlag {0}",
     "typingSustain": "Haltepedal",
-    "typingControls": "Z/X Oktave · C/V Anschlag · 1/2 Bend · 3–8 Mod.",
-    "jamTrack": "Sing/Jam-Spur"
+    "typingControls": "Z/X Oktave · C/V Anschlag · 1/2 Bend · 3–8 Mod."
   }
 }

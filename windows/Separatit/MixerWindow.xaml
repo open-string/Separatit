@@ -127,8 +127,10 @@
     Style="{StaticResource QuietButton}" AutomationProperties.Name="Instrument input" />
    <Button x:Name="KeyboardButton" Visibility="Collapsed" Content="⌨" FontSize="16" Width="31" Click="ShowKeyboard"
     Style="{StaticResource QuietButton}" ToolTip="Musical Typing (Ctrl+K)" AutomationProperties.Name="Musical Typing" />
-   <Button x:Name="InstrumentButton" Visibility="Collapsed" Margin="11,0,0,0" Content="♪ Built-in Piano  ˅"
+   <Button x:Name="InstrumentButton" Visibility="Collapsed" Margin="11,0,0,0" Content="♪ Built-in Synth Drum Kit  ˅"
     Style="{StaticResource QuietButton}" FontSize="12" Click="ShowInstruments" AutomationProperties.Name="Choose instrument" />
+   <ProgressBar x:Name="InstrumentScanProgress" Visibility="Collapsed" Width="22" Height="4" Margin="4,0"
+    IsIndeterminate="{Binding IsVisible, RelativeSource={RelativeSource Self}}" />
    <Button x:Name="PluginButton" Visibility="Collapsed" Content="☷" Width="25" FontSize="14"
     Style="{StaticResource QuietButton}" Click="ShowPlugin" ToolTip="Edit Plug-in" AutomationProperties.Name="Edit Plug-in" />
   </StackPanel>

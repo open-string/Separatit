@@ -251,6 +251,7 @@ final class AudioRoute {
             try validateFormat(outputScope)
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
+            if request.practice?.midiInstrument != nil { configureMIDIBuffer(rate: rate) }
             jamGain = JamGain(level: controls.jamTarget, rate: rate)
             if case .audio(let input, _) = request.practice, !input.loopback, !output.loopback {
                 guard let afc = sm_afc_open(Int32(rate.rounded()), rightChannel == nil ? 0 : 1) else {
@@ -271,7 +272,7 @@ final class AudioRoute {
                 do {
                     midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint, rate: rate, instrument: instrument, notes: notes)
                 } catch where instrument.isPlugin {
-                    midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint, rate: rate, notes: notes)
+                    midiMonitor = try MIDIPracticeMonitor(endpoint: endpoint, rate: rate, instrument: .piano, notes: notes)
                     instrumentLoadFailed = true
                 }
             }
@@ -305,15 +306,6 @@ final class AudioRoute {
     var hasSignal: Bool { renderer?.hasSignal.load() ?? false }
     var hasFailed: Bool { renderer?.workerFailed == true }
     var missedFrames: Int64 { renderer?.missedFrames ?? 0 }
-    var feedback: FeedbackStatus {
-        guard let feedbackCanceller else { return .inactive }
-        switch sm_afc_status(feedbackCanceller) {
-        case Int32(SM_AFC_NO_INPUT): return .noInput
-        case Int32(SM_AFC_ALIGNING): return .listening
-        case 0: return .tracking
-        case let dB: return .reducing(Int(dB))
-        }
-    }
 
     func stop() {
         legacyOutput?.stop()
@@ -335,6 +327,20 @@ final class AudioRoute {
         midiMonitor = nil
         sm_afc_close(feedbackCanceller)
         feedbackCanceller = nil
+    }
+
+    private func configureMIDIBuffer(rate: Double) {
+        // Request about one 128-frame block at 48 kHz on our private route.
+        // Keep smaller buffers, and allow drivers with fixed sizes to use their default.
+        guard let current = HAL.read(aggregate, kAudioDevicePropertyBufferFrameSize, initial: UInt32(0)),
+              let range = HAL.read(aggregate, kAudioDevicePropertyBufferFrameSizeRange, initial: AudioValueRange()),
+              range.mMinimum >= 1, range.mMinimum <= range.mMaximum else { return }
+        let target = exp2(round(log2(rate * 128 / 48_000)))
+        let frames = max(ceil(range.mMinimum), min(target, floor(range.mMaximum)))
+        guard frames >= 1, frames < Double(current) else { return }
+        var preferred = UInt32(frames)
+        var property = HAL.address(kAudioDevicePropertyBufferFrameSize)
+        AudioObjectSetPropertyData(aggregate, &property, 0, nil, UInt32(MemoryLayout.size(ofValue: preferred)), &preferred)
     }
 
     private func validateFormat(_ scope: AudioObjectPropertyScope) throws {

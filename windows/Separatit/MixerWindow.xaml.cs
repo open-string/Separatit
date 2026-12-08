@@ -35,7 +35,9 @@ public partial class MixerWindow : Window
     private VstInstrument? plugin;
     private Window? pluginWindow;
     private Instrument[]? instrumentList;
+    private readonly HashSet<Instrument> addedInstruments = new();
     private bool scanning;
+    private bool manualScan;
 
     public MixerWindow()
     {
@@ -132,6 +134,8 @@ public partial class MixerWindow : Window
         KeyboardButton.Visibility = jam && keyboard ? Visibility.Visible : Visibility.Collapsed;
         bool showsInstrument = jam && (keyboard || midi >= 0);
         InstrumentButton.Visibility = showsInstrument ? Visibility.Visible : Visibility.Collapsed;
+        InstrumentScanProgress.Visibility = showsInstrument && manualScan ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(InstrumentScanProgress, Text("scanningPlugins"));
         InstrumentButton.Content = "♪ " + (plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano")) + "  ˅";
         PluginButton.Visibility = showsInstrument && plugin is not null ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -321,36 +325,45 @@ public partial class MixerWindow : Window
         });
     }
 
-    private async void ShowInstruments(object sender, RoutedEventArgs e)
+    private void ShowInstruments(object sender, RoutedEventArgs e)
     {
-        await ScanInstruments(false);
         var menu = Menu((Button)sender);
-        Add(menu, Text("builtInPiano"), () => SelectInstrument(null), plugin is null && !typing.DrumKit);
+        PopulateInstruments(menu);
+        menu.IsOpen = true;
+        _ = ScanInstruments(false);
+    }
+
+    private void PopulateInstruments(ContextMenu menu)
+    {
+        menu.Items.Clear();
         Add(menu, Text("builtInSynthDrums"), () => SelectInstrument(null, drums: true), typing.DrumKit);
+        Add(menu, Text("builtInPiano"), () => SelectInstrument(null), plugin is null && !typing.DrumKit);
         foreach (var instrument in instrumentList ?? [])
             Add(menu, instrument.Display, () => SelectInstrument(instrument), instrument == plugin?.Instrument);
         menu.Items.Add(new Separator());
         Add(menu, "Add plug-in…", AddInstrument);
-        Add(menu, Text("scanPlugins"), () => ScanInstruments(true));
-        menu.IsOpen = true;
+        Add(menu, Text(manualScan ? "scanningPlugins" : "scanPlugins"), () => ScanInstruments(true)).IsEnabled = !manualScan;
     }
 
-    private async Task ScanInstruments(bool force)
+    private async Task ScanInstruments(bool manual)
     {
-        if (scanning || (instrumentList is not null && !force)) return;
+        if (manual) { manualScan = true; RefreshControls(); }
+        if (scanning || (instrumentList is not null && !manual)) return;
         scanning = true;
-        InstrumentButton.IsEnabled = false;
-        ShowNotice(Text("scanningPlugins"));
         try
         {
             var results = new List<Instrument>();
             foreach (string path in await Task.Run(() => InstrumentScan.Paths().Distinct().ToArray()))
                 results.AddRange(await InstrumentScan.Probe(path));
-            instrumentList = results.Distinct().OrderBy(instrument => instrument.Name).ToArray();
-            ShowNotice(null);
+            instrumentList = results.Union(addedInstruments).OrderBy(instrument => instrument.Name).ToArray();
         }
         catch (Exception error) { ShowNotice(error.Message); }
-        finally { scanning = false; InstrumentButton.IsEnabled = true; }
+        finally
+        {
+            scanning = manualScan = false;
+            RefreshControls();
+            if (InstrumentButton.ContextMenu is { IsOpen: true } menu) PopulateInstruments(menu);
+        }
     }
 
     private async Task AddInstrument()
@@ -359,6 +372,7 @@ public partial class MixerWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         var found = await InstrumentScan.Probe(dialog.FileName);
         if (found.Length == 0) { ShowNotice("No compatible instrument was found."); return; }
+        addedInstruments.UnionWith(found);
         instrumentList = (instrumentList ?? []).Concat(found).Distinct().OrderBy(item => item.Name).ToArray();
         await SelectInstrument(found[0]);
     }
@@ -448,7 +462,7 @@ public partial class MixerWindow : Window
         SettingsButton.ToolTip = Text("settings") + " (Ctrl+,)";
         PluginButton.ToolTip = Text("editPlugin");
         KeyboardButton.ToolTip = Text("musicalTyping") + " (Ctrl+K)";
-        string[] keys = ["vocals", "bass", "drums", "other", "jamTrack"];
+        string[] keys = ["vocals", "bass", "drums", "other", "practice"];
         for (int i = 0; i < tracks.Length; i++) tracks[i].Translate(Text(keys[i]));
     }
 
@@ -547,11 +561,12 @@ public partial class MixerWindow : Window
         return menu;
     }
 
-    private static void Add(ItemsControl parent, string label, Func<Task> action, bool selected = false)
+    private static MenuItem Add(ItemsControl parent, string label, Func<Task> action, bool selected = false)
     {
         var item = new MenuItem { Header = label, IsCheckable = selected, IsChecked = selected };
         item.Click += async (_, _) => await action();
         parent.Items.Add(item);
+        return item;
     }
 
     private record Endpoint(string Id, string Name, int Channels, bool IsCable);
@@ -612,7 +627,7 @@ public partial class MixerWindow : Window
     private static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.json");
     // Releases up to 0.1.5 used the "Seperatit" spelling for the settings folder.
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
-    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool SynthDrums = false);
+    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool? SynthDrums = null);
 
     internal static string? SavedLanguage()
     {
@@ -636,7 +651,7 @@ public partial class MixerWindow : Window
             appearance = data.Appearance;
             labels.Code = data.Language ?? "en";
             showInTray = data.Tray ?? true;
-            typing.SetDrumKit(data.SynthDrums);
+            typing.SetDrumKit(data.SynthDrums ?? true);
             isolation = data.Isolation;
             if (Endpoints(DataFlow.Render).FirstOrDefault(item => item.Id == data.Output) is { } endpoint)
             {

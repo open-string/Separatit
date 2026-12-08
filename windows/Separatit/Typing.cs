@@ -23,7 +23,7 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         [Key.R] = (49, "crash"), [Key.T] = (51, "ride"), [Key.A] = (36, "kick"),
         [Key.S] = (38, "snare"), [Key.D] = (42, "closedHat"), [Key.F] = (46, "openHat"), [Key.G] = (39, "clap")
     };
-    internal bool DrumKit { get; private set; }
+    internal bool DrumKit { get; private set; } = true;
     private readonly HashSet<int> sustained = new();
     private readonly Dictionary<Key, Button> keys = new();
     private Window? panel;

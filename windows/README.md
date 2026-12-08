@@ -14,7 +14,7 @@ Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build inc
 
 - **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
 - **Output** selects an active WASAPI render endpoint and offers VB-CABLE setup when needed.
-- **Jam** can use an audio interface channel, physical MIDI, or the computer keyboard. The keyboard stays available while Separatit is active. The Jam Track fader and mute control live monitoring. The instrument menu scans Windows VST2 and VST3 locations in a separate process. The sliders button opens the selected plug-in editor.
+- **Sing/Jam** can use an audio interface channel, physical MIDI, or the computer keyboard. The keyboard stays available while Separatit is active. The Sing/Jam fader and mute control live monitoring. The instrument menu scans Windows VST2 and VST3 locations in a separate process. The sliders button opens the selected plug-in editor.
 - **Settings** provides appearance, language, audio routing and a system tray option. The first-run interface uses the same compact mixer layout as the Mac version.
 
 ## Sending to another app

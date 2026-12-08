@@ -11,13 +11,9 @@
 "inputLost" = "L’entrée d’instrument a été déconnectée.";
 "inputPermission" = "Autoriser le microphone dans Réglages Système";
 "loopback" = "Choisissez une entrée et une sortie distinctes pour éviter une boucle.";
-"afc.off" = "AFC désactivé";
-"afc.noInput" = "AFC · En attente du signal du micro";
-"afc.listening" = "AFC · Détection du larsen";
-"afc.tracking" = "AFC · Aucune atténuation mesurable";
-"afc.reducing" = "AFC · Atténuation du larsen de %d dB";
 "afc.failed" = "Impossible d’activer la suppression du larsen du micro.";
-"useHeadphones" = "Vous utilisez un micro ? Mettez un casque, sinon les haut-parleurs provoqueront un larsen.";
+"useHeadphones" = "Mettez un casque avant d’utiliser le micro.";
+"headphonesConnected" = "Casque connecté";
 "midiFailed" = "Impossible d’ouvrir l’instrument MIDI.";
 "virtualFailed" = "Impossible de créer la sortie virtuelle.";
 "systemAudioOnly" = "Sépare la sortie par défaut via un pilote audio virtuel.";
@@ -55,4 +51,3 @@
 "typingVelocity" = "Vélocité %d";
 "typingSustain" = "Sustain";
 "typingControls" = "Z/X Octave · C/V Vél. · 1/2 Bend · 3–8 Mod.";
-"jamTrack" = "Piste Sing/Jam";

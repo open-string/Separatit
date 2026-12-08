@@ -90,7 +90,7 @@ private struct MixerCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(stem.shortcut), modifiers: [.command])
             }
             if model.practiceEnabled {
-                let name = language.practiceText("jamTrack")
+                let name = language.practiceText("practice")
                 Button(model.jamLevel.muted ? strings.unmute(name) : strings.mute(name), action: model.toggleJamMute)
                     .keyboardShortcut("5", modifiers: [.command])
             }

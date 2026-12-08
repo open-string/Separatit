@@ -34,7 +34,7 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
 - **Any source.** Separate the whole system output, or pick one running app.
 - **Four stems.** Vocals, bass, drums and other, each with its own volume, mute and level meter (−48 to 0 dBFS). Double-click a slider to return it to 100%.
 - **Choose your latency.** In Settings, pick **Low Latency** (about 337 ms; best on a Mac with M4 or later), **Standard** (about 417 ms, with about half the GPU work) or **Power Saving** (about 497 ms, the default, with about a third). Your output device may add more.
-- **Sing/Jam.** Play along with an audio interface input, a MIDI keyboard or your computer keyboard. MIDI uses the built-in piano, the synth drum kit, or an AU, VST3 or VST2 instrument installed on your computer.
+- **Sing/Jam.** Play along with an audio interface input, a MIDI keyboard or your computer keyboard. MIDI starts with the built-in synth drum kit. You can also choose the built-in piano or an installed AU, VST3 or VST2 instrument.
 - **Send to other apps.** Route the mix to a two-track virtual output (macOS) or VB-CABLE (Windows), for example into OBS.
 - **Eight languages.** English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French and German, with light and dark appearance.
 
@@ -43,7 +43,7 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="The Separatit window: four stems, a Sing/Jam Track and the output menu">
+    <img src="docs/media/mixer-light.png" width="420" alt="The Separatit window: four stems, a Sing/Jam fader and the output menu">
   </picture>
 </p>
 
@@ -73,7 +73,7 @@ Stopping separation or quitting restores normal playback of the source.
 
 The keys are shown for a US layout. Separatit goes by key position, so on other layouts use the keys in the same places.
 
-The Sing/Jam Track fader and mute control live monitoring. Your playing goes straight to the output; the separated backing keeps the model delay.
+The Sing/Jam fader and mute control live monitoring. Your playing goes straight to the output; the separated backing keeps the model delay.
 
 ## Windows (beta)
 

@@ -11,13 +11,9 @@
 "inputLost" = "Der Instrumenteneingang wurde getrennt.";
 "inputPermission" = "Mikrofonzugriff in den Systemeinstellungen erlauben";
 "loopback" = "Wähle verschiedene Ein- und Ausgänge, um eine Schleife zu vermeiden.";
-"afc.off" = "AFC aus";
-"afc.noInput" = "AFC · Wartet auf das Mikrofonsignal";
-"afc.listening" = "AFC · Prüft auf Rückkopplung";
-"afc.tracking" = "AFC · Keine messbare Dämpfung";
-"afc.reducing" = "AFC · Dämpft Rückkopplung um %d dB";
 "afc.failed" = "Die Rückkopplungsunterdrückung für das Mikrofon konnte nicht gestartet werden.";
-"useHeadphones" = "Mit Mikrofon? Setz Kopfhörer auf, sonst koppeln die Lautsprecher zurück.";
+"useHeadphones" = "Setze vor dem Einschalten des Mikrofons Kopfhörer auf.";
+"headphonesConnected" = "Kopfhörer angeschlossen";
 "midiFailed" = "Das MIDI-Instrument konnte nicht geöffnet werden.";
 "virtualFailed" = "Der virtuelle Ausgang konnte nicht erstellt werden.";
 "systemAudioOnly" = "Trennt die Standardausgabe über einen virtuellen Audiotreiber.";
@@ -55,4 +51,3 @@
 "typingVelocity" = "Anschlag %d";
 "typingSustain" = "Haltepedal";
 "typingControls" = "Z/X Oktave · C/V Anschlag · 1/2 Bend · 3–8 Mod.";
-"jamTrack" = "Sing/Jam-Spur";

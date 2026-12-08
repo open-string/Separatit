@@ -34,7 +34,7 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Seperat
 - **Jede Quelle.** Trenne die gesamte Systemausgabe oder wähle eine laufende App aus.
 - **Vier Spuren.** Gesang, Bass, Schlagzeug und Andere, jeweils mit eigener Lautstärke, Stummschaltung und Pegelanzeige (−48 bis 0 dBFS). Ein Doppelklick auf einen Regler setzt ihn auf 100 % zurück.
 - **Wählbare Latenz.** Wähle in den **Einstellungen** **Niedrige Latenz** (etwa 337 ms; für Macs mit M4 oder neuer empfohlen), **Standard** (etwa 417 ms, mit etwa halb so viel GPU-Last) oder **Energie sparen** (etwa 497 ms, voreingestellt, mit etwa einem Drittel). Dein Ausgabegerät kann noch etwas dazu addieren.
-- **Sing/Jam.** Spiel mit über einen Eingang deines Audio-Interfaces, ein MIDI-Keyboard oder die Computertastatur. MIDI nutzt das integrierte Klavier, das Synth-Drumkit oder ein AU-, VST3- oder VST2-Instrument, das auf deinem Computer installiert ist.
+- **Sing/Jam.** Spiel mit über einen Eingang deines Audio-Interfaces, ein MIDI-Keyboard oder die Computertastatur. MIDI startet mit dem integrierten Synth-Drumkit. Du kannst auch das integrierte Klavier oder ein installiertes AU-, VST3- oder VST2-Instrument wählen.
 - **An andere Apps senden.** Leite den Mix an einen virtuellen Zweispurausgang (macOS) oder an VB-CABLE (Windows) weiter, zum Beispiel in OBS.
 - **Acht Sprachen.** Englisch, vereinfachtes Chinesisch, traditionelles Chinesisch, Japanisch, Koreanisch, Spanisch, Französisch und Deutsch, mit hellem und dunklem Erscheinungsbild.
 
@@ -43,7 +43,7 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Seperat
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="Das Separatit-Fenster: vier Spuren, die Sing/Jam-Spur und das Ausgabemenü">
+    <img src="docs/media/mixer-light.png" width="420" alt="Das Separatit-Fenster: vier Spuren, den Sing/Jam-Fader und das Ausgabemenü">
   </picture>
 </p>
 
@@ -75,7 +75,7 @@ Ohne MIDI-Gerät öffnet Sing/Jam die Bildschirmtastatur. Wähle im MIDI-Eingang
 
 Die Tabelle zeigt die Tasten einer deutschen Tastatur. Separatit richtet sich nach der Position der Tasten, nicht nach den Zeichen.
 
-Fader und Stummschaltung der **Sing/Jam-Spur** steuern das Mithören. Dein Spiel geht direkt an die Ausgabe; die getrennte Begleitung behält die Verzögerung des Modells.
+Fader und Stummschaltung für **Sing/Jam** steuern das Mithören. Dein Spiel geht direkt an die Ausgabe; die getrennte Begleitung behält die Verzögerung des Modells.
 
 ## Windows (Beta)
 

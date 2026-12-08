@@ -11,13 +11,9 @@
 "inputLost" = "Instrument input disconnected.";
 "inputPermission" = "Allow microphone access in System Settings";
 "loopback" = "Choose a different input and output to avoid a loop.";
-"afc.off" = "AFC off";
-"afc.noInput" = "AFC · Waiting for microphone input";
-"afc.listening" = "AFC · Listening for feedback";
-"afc.tracking" = "AFC · No measurable reduction";
-"afc.reducing" = "AFC · Reducing feedback by %d dB";
 "afc.failed" = "Couldn’t start microphone feedback cancellation.";
-"useHeadphones" = "Using a microphone? Wear headphones, or the speakers will feed back into it.";
+"useHeadphones" = "Put on headphones before using the mic.";
+"headphonesConnected" = "Headphones connected";
 "midiFailed" = "Couldn’t open the MIDI instrument.";
 "virtualFailed" = "Couldn’t create the virtual output.";
 "systemAudioOnly" = "Separates the system’s default output through a virtual audio driver.";
@@ -55,4 +51,3 @@
 "typingVelocity" = "Velocity %d";
 "typingSustain" = "Sustain";
 "typingControls" = "Z/X Octave · C/V Velocity · 1/2 Bend · 3–8 Mod";
-"jamTrack" = "Sing/Jam Track";

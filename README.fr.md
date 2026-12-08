@@ -34,7 +34,7 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
 - **N’importe quelle source.** Séparez toute la sortie du système, ou choisissez une app en cours d’exécution.
 - **Quatre pistes.** Voix, basse, batterie et autres, chacune avec son volume, sa coupure du son et son indicateur de niveau (−48 à 0 dBFS). Double-cliquez sur un curseur pour le ramener à 100 %.
 - **Latence au choix.** Dans **Réglages**, choisissez **Faible latence** (environ 337 ms ; conseillé sur un Mac avec M4 ou ultérieur), **Standard** (environ 417 ms, avec environ deux fois moins de travail GPU) ou **Économie d’énergie** (environ 497 ms, par défaut, avec environ trois fois moins). Votre périphérique de sortie peut en ajouter un peu.
-- **Sing/Jam.** Jouez par-dessus avec l’entrée d’une interface audio, un clavier MIDI ou le clavier de l’ordinateur. Le MIDI utilise le piano intégré, la batterie synthé ou un instrument AU, VST3 ou VST2 installé sur votre ordinateur.
+- **Sing/Jam.** Jouez par-dessus avec l’entrée d’une interface audio, un clavier MIDI ou le clavier de l’ordinateur. Le MIDI utilise par défaut la batterie synthé intégrée. Vous pouvez aussi choisir le piano intégré ou un instrument AU, VST3 ou VST2 installé sur votre ordinateur.
 - **Envoi vers d’autres apps.** Envoyez le mix vers une sortie virtuelle à deux pistes (macOS) ou vers VB-CABLE (Windows), par exemple pour l’utiliser dans OBS.
 - **Huit langues.** Anglais, chinois simplifié, chinois traditionnel, japonais, coréen, espagnol, français et allemand, avec une apparence claire ou sombre.
 
@@ -43,7 +43,7 @@ Téléchargez la dernière version depuis [Releases](https://github.com/open-str
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="La fenêtre de Separatit : quatre pistes, la Piste Sing/Jam et le menu de sortie">
+    <img src="docs/media/mixer-light.png" width="420" alt="La fenêtre de Separatit : quatre pistes, le fader Sing/Jam et le menu de sortie">
   </picture>
 </p>
 
@@ -75,7 +75,7 @@ Sans appareil MIDI, Sing/Jam ouvre le clavier à l’écran. Choisissez **Clavie
 
 Les touches indiquées sont celles d’un clavier AZERTY. Separatit se fie à l’emplacement des touches, pas aux caractères.
 
-Le fader et la coupure du son de la **Piste Sing/Jam** s’appliquent à l’écoute. Votre jeu part directement vers la sortie ; l’accompagnement séparé conserve le retard du modèle.
+Le fader et la coupure du son de **Sing/Jam** s’appliquent à l’écoute. Votre jeu part directement vers la sortie ; l’accompagnement séparé conserve le retard du modèle.
 
 ## Windows (bêta)
 

@@ -34,7 +34,7 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 - **任何音源**：分離整個系統的輸出，或只分離一個正在執行的應用程式。
 - **四條音軌**：人聲、貝斯、鼓和其他樂器，各自可調整音量、靜音，並顯示電平（−48 到 0 dBFS）。按兩下滑桿即可恢復為 100%。
 - **可選延遲**：在「設定」中選擇「低延遲」（約 337 毫秒，建議搭載 M4 或更新晶片的 Mac 使用）、「標準」（約 417 毫秒，GPU 負載約減半）或「省電」（約 497 毫秒，預設，GPU 負載約為三分之一）。輸出裝置可能再增加一些延遲。
-- **Sing/Jam**：用音訊介面輸入、MIDI 鍵盤或電腦鍵盤跟著彈。MIDI 預設使用內建鋼琴，也可選擇內建合成爵士鼓，或電腦上安裝的 AU、VST3 或 VST2 樂器。
+- **Sing/Jam**：用音訊介面輸入、MIDI 鍵盤或電腦鍵盤跟著彈。MIDI 預設使用內建合成爵士鼓，也可選擇內建鋼琴，或電腦上安裝的 AU、VST3 或 VST2 樂器。
 - **送到其他應用程式**：把混音送到雙軌虛擬輸出（macOS）或 VB-CABLE（Windows），例如給 OBS 使用。
 - **八種語言**：英文、簡體中文、繁體中文、日文、韓文、西班牙文、法文和德文，並支援淺色和深色外觀。
 
@@ -43,7 +43,7 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="Separatit 視窗：四條音軌、Sing/Jam 軌道和輸出選單">
+    <img src="docs/media/mixer-light.png" width="420" alt="Separatit 視窗：四條音軌、Sing/Jam 推桿和輸出選單">
   </picture>
 </p>
 
@@ -73,7 +73,7 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 | 1 / 2 | 彎音 |
 | 3–8 | 調變 |
 
-「Sing/Jam 軌道」的推桿和靜音用來調整監聽。你的演奏會直接送到輸出，分離出的伴奏則保留模型延遲。
+「Sing/Jam」的推桿和靜音用來調整監聽。你的演奏會直接送到輸出，分離出的伴奏則保留模型延遲。
 
 ## Windows（Beta）
 

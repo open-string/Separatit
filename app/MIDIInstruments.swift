@@ -17,7 +17,7 @@ struct MIDIInstrument: Equatable, Identifiable {
 
     static let piano = Self(id: "piano", name: "Piano", source: .piano)
     static let synthDrums = Self(id: "synth-drums", name: "Synth Drum Kit", source: .synthDrums)
-    static let builtIns = [piano, synthDrums]
+    static let builtIns = [synthDrums, piano]
 
     var format: String {
         switch source {

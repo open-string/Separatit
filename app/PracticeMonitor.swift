@@ -91,7 +91,7 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
     private var sampleTime: Float64 = 0
     private var disposed = false
 
-    init(endpoint: MIDIEndpointRef?, rate: Float64, instrument: MIDIInstrument = .piano, notes: MIDINotes = MIDINotes()) throws {
+    init(endpoint: MIDIEndpointRef?, rate: Float64, instrument: MIDIInstrument, notes: MIDINotes = MIDINotes()) throws {
         self.notes = notes
         backend = try Self.makeInstrument(instrument, rate: rate)
         buffers = AudioBufferList.allocate(maximumBuffers: 2)

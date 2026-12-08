@@ -34,7 +34,7 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
 - **Cualquier fuente.** Separa toda la salida del sistema o elige una app en ejecución.
 - **Cuatro pistas.** Voces, bajo, batería y otros, cada una con su volumen, su silencio y su medidor de nivel (−48 a 0 dBFS). Haz doble clic en un regulador para volver al 100 %.
 - **Elige la latencia.** En **Ajustes**, elige **Baja latencia** (unos 337 ms; recomendado en un Mac con M4 o posterior), **Estándar** (unos 417 ms, con la mitad de carga de GPU aproximadamente) o **Ahorro de energía** (unos 497 ms, la opción predeterminada, con un tercio aproximadamente). Tu dispositivo de salida puede añadir algo más.
-- **Sing/Jam.** Toca encima con la entrada de una interfaz de audio, un teclado MIDI o el teclado del ordenador. El MIDI usa el piano integrado, la batería sintetizada o un instrumento AU, VST3 o VST2 instalado en tu ordenador.
+- **Sing/Jam.** Toca encima con la entrada de una interfaz de audio, un teclado MIDI o el teclado del ordenador. El instrumento MIDI predeterminado es la batería sintetizada. También puedes elegir el piano integrado o un instrumento AU, VST3 o VST2 instalado en tu ordenador.
 - **Envío a otras apps.** Envía la mezcla a una salida virtual de dos pistas (macOS) o a VB-CABLE (Windows), por ejemplo para usarla en OBS.
 - **Ocho idiomas.** Inglés, chino simplificado, chino tradicional, japonés, coreano, español, francés y alemán, con apariencia clara y oscura.
 
@@ -43,7 +43,7 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="La ventana de Separatit: cuatro pistas, la Pista Sing/Jam y el menú de salida">
+    <img src="docs/media/mixer-light.png" width="420" alt="La ventana de Separatit: cuatro pistas, el fader de Sing/Jam y el menú de salida">
   </picture>
 </p>
 
@@ -75,7 +75,7 @@ Si no hay ningún dispositivo MIDI, Sing/Jam abre el teclado en pantalla. Elige 
 
 La tabla muestra las teclas de un teclado español. Separatit tiene en cuenta la posición de las teclas, no los caracteres.
 
-El fader y el silencio de la **Pista Sing/Jam** controlan la escucha. Lo que tocas va directamente a la salida; el acompañamiento separado mantiene el retardo del modelo.
+El fader y el silencio de **Sing/Jam** controlan la escucha. Lo que tocas va directamente a la salida; el acompañamiento separado mantiene el retardo del modelo.
 
 ## Windows (beta)
 

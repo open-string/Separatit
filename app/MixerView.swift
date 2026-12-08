@@ -36,6 +36,25 @@ struct MixerView: View {
         } message: {
             Text(language.practiceText("systemAudioDriver.message"))
         }
+        .sheet(isPresented: $model.showsHeadphonePrompt) {
+            VStack(spacing: 14) {
+                Image(systemName: "headphones")
+                    .font(.system(size: 28, weight: .medium))
+                    .accessibilityHidden(true)
+                Text(language.practiceText("useHeadphones"))
+                    .font(.system(size: 15, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(language.practiceText("headphonesConnected"), action: model.confirmHeadphones)
+                    .buttonStyle(PillButtonStyle(active: false))
+                    .keyboardShortcut(.defaultAction)
+            }
+            .foregroundStyle(Color(Palette.ink))
+            .padding(24)
+            .frame(width: 270)
+            .background(Color(Palette.ground))
+            .interactiveDismissDisabled()
+        }
     }
 
     private var mixerContent: some View {
@@ -228,15 +247,6 @@ struct MixerView: View {
                         .padding(.leading, 12)
                 }
             }
-            if model.usesMicrophone {
-                if model.feedback != .inactive {
-                    Text(model.feedback.text(language)).monospacedDigit()
-                }
-                if model.output?.headphones != true {
-                    Label(language.practiceText("useHeadphones"), systemImage: "headphones")
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
             if let issue = model.practiceIssue {
                 if issue == .inputPermission {
                     Button {
@@ -322,7 +332,7 @@ struct MixerView: View {
                     .help("\(language.practiceText("editPlugin")) (⌥⌘E)")
                     .accessibilityLabel(language.practiceText("editPlugin"))
             }
-            if model.instrumentScanRunning {
+            if model.instrumentScan == .manual {
                 ProgressView()
                     .controlSize(.mini)
                     .frame(width: 28, height: 28)
@@ -345,7 +355,7 @@ struct MixerView: View {
                     if let match = instruments.first { chooseInstrument(match) }
                 }
             if instruments.isEmpty {
-                Text(language.practiceText(model.instrumentScanRunning ? "scanningPlugins" : "noPluginsFound"))
+                Text(language.practiceText(model.instrumentScan == .manual ? "scanningPlugins" : "noPluginsFound"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .foregroundStyle(.secondary)
             } else {
@@ -354,8 +364,8 @@ struct MixerView: View {
             }
             HStack {
                 Spacer()
-                Button(language.practiceText(model.instrumentScanRunning ? "scanningPlugins" : "scanPlugins"), action: model.scanInstruments)
-                    .disabled(model.instrumentScanRunning)
+                Button(language.practiceText(model.instrumentScan == .manual ? "scanningPlugins" : "scanPlugins"), action: model.rescanInstruments)
+                    .disabled(model.instrumentScan == .manual)
             }
         }
         .padding(12)
@@ -513,7 +523,7 @@ extension TrackRow {
 
     init(jamOf model: MixerModel, language: AppLanguage) {
         self.init(
-            name: language.practiceText("jamTrack"), level: model.jamLevel, shortcut: "5", running: model.monitoringInstrument,
+            name: language.practiceText("practice"), level: model.jamLevel, shortcut: "5", running: model.monitoringInstrument,
             strings: language.strings, setVolume: model.setJamVolume, toggleMute: model.toggleJamMute, takePeak: model.takeJamPeak
         )
     }
