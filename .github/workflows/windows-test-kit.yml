@@ -1,0 +1,417 @@
+name: Windows test kit
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        type: string
+        required: true
+      draft_tag:
+        type: string
+        required: true
+      check_signing:
+        type: boolean
+        default: false
+      probe_devices:
+        type: boolean
+        default: false
+      probe_player:
+        type: choice
+        default: edge
+        options: [edge, netease]
+      probe_runner:
+        type: choice
+        options: [windows-2025, windows-11-arm]
+        default: windows-2025
+      reuse_test_native:
+        type: boolean
+        default: false
+      synthesis_baseline:
+        type: string
+        required: false
+permissions:
+  contents: write
+env:
+  SOURCE_SHA: ${{ inputs.source_sha }}
+  DRAFT_TAG: ${{ inputs.draft_tag }}
+
+jobs:
+  endpoints:
+    if: inputs.probe_devices
+    runs-on: ${{ inputs.probe_runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+      - name: Verify the live Windows driver fixture
+        shell: pwsh
+        run: |
+          foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') { Set-Service $name -StartupType Manual; Start-Service $name }
+          $driver = Get-Content windows/Separatit/Assets/VBCable.json -Raw | ConvertFrom-Json
+          $archive = Join-Path $env:RUNNER_TEMP 'VB-CABLE.zip'
+          Invoke-WebRequest $driver.url -OutFile $archive
+          ./windows/tests/Enable-TestCable.ps1 -Archive $archive
+          Get-PnpDevice -Class AudioEndpoint,Media -PresentOnly | ForEach-Object {
+            Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Parent,DEVPKEY_Device_Service,DEVPKEY_Device_HardwareIds,DEVPKEY_Device_ContainerId |
+              Select-Object InstanceId,KeyName,@{n='Value';e={$_.Data -join ';'}} | Format-List
+          }
+      - name: Install the signed NetEase desktop client on the test machine
+        if: inputs.probe_player == 'netease'
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP/netease.exe"
+          Invoke-WebRequest 'https://d8.music.126.net/dmusic2/NeteaseCloudMusic_Music_official_3.1.44.205670_64.exe' -OutFile $setup -TimeoutSec 80
+          if ((Get-FileHash $setup).Hash -ne '33BCA136782E4F442220F875DF856CAC06FBA2031FBE741663DA0D0A807CDA03') { throw 'Wrong NetEase installer.' }
+          if ((Get-AuthenticodeSignature $setup).Status -ne 'Valid') { throw 'Unsigned NetEase installer.' }
+          $folder = "$env:RUNNER_TEMP/CloudMusic"
+          $installer = Start-Process $setup -ArgumentList '/S',"/D=$folder" -PassThru
+          if (!$installer.WaitForExit(65000)) { throw 'The NetEase installer did not finish.' }
+          $exe = Get-ChildItem -Path $folder,"$env:ProgramFiles/NetEase","${env:ProgramFiles(x86)}/NetEase" -Filter cloudmusic.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$exe) { throw 'NetEase did not install its desktop executable.' }
+          Get-Process cloudmusic -ErrorAction SilentlyContinue | Stop-Process -Force
+          Write-Host "NetEase $($exe.VersionInfo.FileVersion) at $($exe.FullName)"
+          "NETEASE_TEST_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Exercise the player with the reference kit's WASAPI capture library
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'reference.zip'
+          gh api -H 'Accept: application/octet-stream' repos/open-string/Seperatit/releases/assets/851136556 > $zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash $zip).Hash -ne '88a095e7758472654ec04ab7948ed242260cc3ca13efdad1f26000dae47fc31e') { throw 'Wrong native test assets.' }
+          Expand-Archive $zip "$env:RUNNER_TEMP/reference"
+          $test = 'windows/tests/Program.cs'
+          $code = [IO.File]::ReadAllText((Resolve-Path $test))
+          $entry = 'if (args is ["--route-probe", var folder]) { Console.WriteLine(JsonSerializer.Serialize(VerifyMasterPlayback(folder))); Console.WriteLine(JsonSerializer.Serialize(VerifyPlayerRouting(folder))); return 0; }'
+          $diagnostic = @'
+          if (args is ["--policy-diagnostic"]) {
+              uint pid = (uint)Environment.ProcessId;
+              Console.WriteLine($"Session {Process.GetCurrentProcess().SessionId}, interactive={Environment.UserInteractive}, user={Environment.UserName}");
+              using var api = new PlayerAudioPolicy();
+              using var devices = new MMDeviceEnumerator();
+              var list = devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+              foreach (var d in list) using (d) Console.WriteLine($"Endpoint {d.FriendlyName} / {d.ID} / basic={VBCable.IsBasicAdapter(d)}");
+              using var endpoint = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+              string target = PlayerAudioPolicy.RenderId(endpoint.ID);
+              void Read(string stage) { foreach (var r in Enum.GetValues<Role>()) try { Console.WriteLine($"{stage} {r}: {api.Get(pid,r) ?? "DEFAULT"}"); } catch(Exception e) { Console.WriteLine($"{stage} {r}: get 0x{e.HResult:X8}"); } }
+              void Set(Role role,string? id) { try { api.Set(pid,role,id); Console.WriteLine($"Set {role} {id ?? "DEFAULT"} OK"); } catch(Exception e) { Console.WriteLine($"Set {role}: 0x{e.HResult:X8}"); } }
+              Read("before");
+              using var sound = new WaveOutEvent();
+              sound.Init(new SignalGenerator(48000,2) { Gain=.02 }.ToWaveProvider());
+              sound.Play(); Thread.Sleep(500); Read("playing");
+              Set(Role.Console,target); Set(Role.Multimedia,target); Thread.Sleep(500); Read("assigned");
+              Set(Role.Console,null); Set(Role.Multimedia,null); Thread.Sleep(500); Read("cleared");
+              return 0;
+          }
+          '@
+          $entry = "$diagnostic`n        $entry"
+          [IO.File]::WriteAllText((Resolve-Path $test), $code.Replace('if (args is ["--tone"])', "$entry`n        if (args is [`"--tone`"])"))
+          $routing = (Resolve-Path 'windows/Separatit/PlayerRouting.cs')
+          $trace = @'
+          Console.WriteLine($"Watch root={pid} target={cable} sessions={string.Join(", ", sessions)}");
+          foreach(var ep in devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)) using(ep)
+              Console.WriteLine($"meter {ep.ID} -> {ep.AudioMeterInformation.MasterPeakValue:F4}");
+          '@
+          [IO.File]::WriteAllText($routing, [IO.File]::ReadAllText($routing).Replace('bool outside = sessions.Any', "$trace`n                bool outside = sessions.Any"))
+          $checks = (Resolve-Path 'windows/tests/PlayerRoutingChecks.cs')
+          $muteTest = @'
+          Console.WriteLine($"Fixture app={child.ProcessName}/{pid} system={system.ID} target={target.Id} owners={string.Join(",", owners)}");
+          using (var captureTest = new ProcessAudio(pid)) {
+              var controls = new List<AudioSessionControl>();
+              var all = system.AudioSessionManager.Sessions;
+              for(int i=0;i<all.Count;i++){var ctl=all[i]; if(owners.Contains(ctl.GetProcessID))controls.Add(ctl);else ctl.Dispose();}
+              var buf = new float[2048];
+              foreach(bool mute in new[]{false,true,false}) {
+                  foreach(var ctl in controls)ctl.SimpleAudioVolume.Mute=mute;
+                  float peak=0;
+                  for(int j=0;j<45;j++){Thread.Sleep(20);captureTest.Read(buf,0,buf.Length);if(j>20)peak=Math.Max(peak,buf.Max(s=>Math.Abs(s)));}
+                  Console.WriteLine($"Player mute={mute} capture={peak} physical={system.AudioMeterInformation.MasterPeakValue}");
+              }
+              foreach(var ctl in controls)ctl.Dispose();
+          }
+          '@
+          [IO.File]::WriteAllText($checks, [IO.File]::ReadAllText($checks).Replace('foreach (uint owner in owners) saved', "$muteTest`n            foreach (uint owner in owners) saved"))
+          if ($env:NETEASE_TEST_EXE) {
+            $setupPlayer = @'
+            if (Environment.GetEnvironmentVariable("NETEASE_TEST_EXE") is not null)
+            {
+                string song = Path.Combine(fixture.FullName, "Separatit route test.wav");
+                var sine = new SignalGenerator(48000,2){ Frequency=440, Type=SignalGeneratorType.Sin, Gain=.15 };
+                using(var wav = new WaveFileWriter(song, new WaveFormat(48000,16,2))) {
+                    var block = new float[96000]; sine.Read(block,0,block.Length);
+                    for(int second=0;second<140;second++) wav.WriteSamples(block,0,block.Length);
+                }
+                start.ArgumentList.Add(song);
+                Console.WriteLine("Playing local WAV with the NetEase desktop client");
+            }
+            else if (useBrowser)
+            '@
+            $net=[IO.File]::ReadAllText($checks).Replace('new ProcessStartInfo(useBrowser ? edge : Environment.ProcessPath!)',
+              'new ProcessStartInfo(Environment.GetEnvironmentVariable("NETEASE_TEST_EXE") ?? (useBrowser ? edge : Environment.ProcessPath!))').Replace('if (useBrowser)', $setupPlayer)
+            $net=$net.Replace('using var child = Process.Start(start)!;', 'using var launched = Process.Start(start)!; Thread.Sleep(3500); using var reopen=Process.Start(start); Thread.Sleep(1300); using var child = Process.GetProcessesByName("cloudmusic").Where(p=>p.MainWindowHandle!=IntPtr.Zero).OrderBy(p=>p.StartTime).FirstOrDefault() ?? launched;')
+            $net=$net.Replace('player = useBrowser ? "Microsoft Edge / Web Audio" : "DirectSound"', 'player = "NetEase Cloud Music 3.1.44.205670"')
+            [IO.File]::WriteAllText($checks,$net)
+          }
+          $mixTest = @'
+          if (Environment.GetEnvironmentVariable("RUNNER_ARCH") == "X64")
+          {
+              using var mixer = new AudioMixer(new PlayerRouting(path));
+              var active = new Route(pid, target.Id, system.ID, true, false, null, 0, -1, false, null, false, Engine: EngineMode.Cpu, RedirectPlayer:true);
+              Task.Run(() => mixer.Configure(active)).GetAwaiter().GetResult();
+              Check(mixer.SeparationRunning && ExclusivelyOn(target.Id), "The selected player did not reach the active SCNet route.");
+              using (var monitor = new WasapiLoopbackCapture(system)) {
+                  object gate=new(); float latest=0; long packets=0;
+                  monitor.DataAvailable+=(_,e)=> {
+                      using var wave=new RawSourceWaveStream(new MemoryStream(e.Buffer,0,e.BytesRecorded),monitor.WaveFormat);
+                      var provider=wave.ToSampleProvider(); var samples=new float[2048];
+                      float peak=0; int count;
+                      while((count=provider.Read(samples,0,samples.Length))>0)
+                          for(int i=0;i<count;i++)peak=Math.Max(peak,Math.Abs(samples[i]));
+                      lock(gate){latest=Math.Max(latest,peak);packets++;}
+                  };
+                  monitor.StartRecording();
+                  float Peak(int milliseconds) {
+                      lock(gate)latest=0;
+                      Thread.Sleep(milliseconds);
+                      lock(gate)return latest;
+                  }
+                  float full=0,quarter=0;
+                  Check(SpinWait.SpinUntil(()=> {full=Peak(140);return Enumerable.Range(0,4).Any(i=>mixer.Peak(i)>.005) && full>.03;},12000),"Missing separated audio on monitor.");
+                  full=Math.Max(full,Peak(300));
+                  mixer.SetMaster(25,true); Peak(500); float muted=Peak(220);
+                  mixer.SetMaster(25,false);
+                  Check(SpinWait.SpinUntil(()=> {quarter=Peak(160);return quarter>.006;},2600),"The separated mix stayed muted.");
+                  quarter=Math.Max(quarter,Peak(250));
+                  Console.WriteLine($"SCNet real monitor full={full:F5}, mute={muted:F5}, quarter={quarter:F5}, route={mixer.ActiveDevice}, callbackPackets={packets}");
+                  Check(muted<.002 && quarter/full>.12 && quarter/full<.45, "The separated output did not track master gain.");
+              }
+              Task.Run(()=>mixer.Configure(active with {Separate=false,IsolationEndpoint=null,RedirectPlayer=false})).GetAwaiter().GetResult();
+              Check(SpinWait.SpinUntil(()=>ExclusivelyOn(system.ID),7000),"Stopping the actual mix did not restore the browser.");
+          }
+          '@
+          [IO.File]::WriteAllText($checks, [IO.File]::ReadAllText($checks).Replace('using var after = devices.GetDefaultAudioEndpoint', "$mixTest`n            using var after = devices.GetDefaultAudioEndpoint"))
+          dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o probe "-p:SeparatitNativeDll=$env:RUNNER_TEMP/reference/separatit_native.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "$env:RUNNER_TEMP/reference/models/*" probe/models -Force
+          ./probe/Separatit.WindowsSmoke.exe --policy-diagnostic
+          ./probe/Separatit.WindowsSmoke.exe --route-probe "$env:RUNNER_TEMP/evidence"
+          exit $LASTEXITCODE
+  synthesis:
+    if: ${{ !inputs.check_signing && inputs.synthesis_baseline != '' }}
+    name: Compare S-prime synthesis on Windows x64
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/bench
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.synthesis_baseline }}
+          path: previous
+          sparse-checkout: engine/src
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: candidate
+          sparse-checkout: engine/src
+      - name: Build both synthesis paths with their distribution flags
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -no_logo -arch=amd64
+          if errorlevel 1 exit /b 1
+          cl /nologo /O2 /EHsc /std:c++17 /Iprevious\engine\src .github\bench\sprime_synthesis.cpp previous\engine\src\dsp.cpp /Fe:synthesis-old.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /O2 /EHsc /std:c++17 /arch:AVX2 /Icandidate\engine\src .github\bench\sprime_synthesis.cpp candidate\engine\src\dsp.cpp /Fe:synthesis-new.exe
+          if errorlevel 1 exit /b 1
+      - name: Compare steady-state wall time and all emitted samples
+        run: python .github/bench/compare_synthesis.py
+
+  windows:
+    if: ${{ !inputs.check_signing && !inputs.probe_devices }}
+    name: Windows x64 (beta)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+      - name: List the Git LFS objects
+        shell: pwsh
+        run: git lfs ls-files -l | ForEach-Object { $_.Split(' ')[0] } | Sort-Object | Set-Content .lfs-assets-id
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-assets-id') }}
+      - name: Fetch the model
+        run: git lfs pull
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Install the Vulkan SDK
+        if: ${{ !inputs.reuse_test_native }}
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk.exe'
+          Invoke-WebRequest -Uri 'https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-sdk.exe' -OutFile $installer
+          $root = 'C:\VulkanSDK\ci'
+          Start-Process -FilePath $installer -Wait -NoNewWindow -ArgumentList @(
+            '--root', $root, '--accept-licenses', '--default-answer', '--confirm-command', 'install')
+          if (!(Test-Path (Join-Path $root 'Bin\glslc.exe'))) { throw 'The Vulkan SDK did not install glslc.' }
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$root"
+          Add-Content $env:GITHUB_PATH (Join-Path $root 'Bin')
+      - name: Build the Windows application and native audio library
+        if: ${{ !inputs.reuse_test_native }}
+        shell: pwsh
+        run: ./windows/publish.ps1 -Architecture x64 -IncludeTestKit
+      - name: Publish current Windows app with identical previously built native sources
+        if: inputs.reuse_test_native
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $base = 'a41579f91d55ec72a498127801bc0994024e7b4b'
+          $refTag = 'windows-playermix-test-a41579f'
+          $archive = 'Separatit-Windows-x64-PlayerMix-a41579f.zip'
+          git fetch --no-tags --depth=1 origin $base
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code $base HEAD -- engine models windows/native windows/publish.ps1 windows/Separatit/Separatit.csproj windows/Separatit/Assets/VBCable.json windows/tests/Test-SCNet.ps1 windows/tests/Test-GPU.cmd windows/tests/Test-SCNet.cmd
+          if ($LASTEXITCODE) { throw 'Native build, assets or packaging changed: compile the complete kit.' }
+          gh release download $refTag --pattern $archive --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = Join-Path $env:RUNNER_TEMP $archive
+          if ((Get-FileHash $zip).Hash -ne '88a095e7758472654ec04ab7948ed242260cc3ca13efdad1f26000dae47fc31e') { throw 'Unexpected native reference archive.' }
+          $ref = Join-Path $env:RUNNER_TEMP 'verified-native'
+          Expand-Archive $zip $ref
+          if ((Get-Content "$ref/scnet-test/commit.txt").Trim() -ne $base) { throw 'Unexpected native reference commit.' }
+          $native = New-Item -ItemType Directory -Force build/windows-x64/Release
+          Copy-Item "$ref/separatit_native.dll", "$ref/libopenblas.dll" $native
+          $stage = 'dist/Separatit-Windows-x64-SCNet-test'
+          dotnet publish windows/Separatit/Separatit.csproj -c Release -r win-x64 --self-contained true -o $stage "-p:SeparatitNativeDll=$($native.FullName)/separatit_native.dll"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item "$ref/drivers", "$ref/scnet-test" $stage -Recurse
+          Copy-Item "$ref/licenses/SCNet-Eigen-LICENSE.txt" "$stage/licenses/"
+          Copy-Item windows/tests/Test-SCNet.cmd, windows/tests/Test-GPU.cmd $stage
+          $env:SOURCE_SHA | Set-Content "$stage/scnet-test/commit.txt" -Encoding ascii
+          Compress-Archive "$stage/*" "$stage.zip"
+      - name: Stage exact binaries for the private Windows verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $release = gh release view $env:DRAFT_TAG --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish | ConvertFrom-Json
+          if (!$release.isDraft -or $release.targetCommitish -ne $env:SOURCE_SHA -or (git rev-parse HEAD) -ne $env:SOURCE_SHA) { throw 'Wrong draft or commit' }
+          $asset = "dist/Separatit-Windows-x64-PlayerMix-$($env:SOURCE_SHA.Substring(0,7)).zip"
+          Copy-Item dist/Separatit-Windows-x64-SCNet-test.zip $asset
+          gh release upload $env:DRAFT_TAG $asset --repo $env:GITHUB_REPOSITORY --clobber
+          exit $LASTEXITCODE
+      - name: Check the actual one-click test on Windows PowerShell
+        shell: powershell
+        run: |
+          & ./dist/Separatit-Windows-x64-SCNet-test/scnet-test/Test-SCNet.ps1 -AllowSlowRunner
+          exit $LASTEXITCODE
+      - name: Start Windows Audio services for endpoint discovery
+        shell: pwsh
+        run: |
+          foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') {
+            try {
+              $service = Get-Service -Name $name -ErrorAction Stop
+              if ($service.StartType -eq 'Disabled') {
+                Set-Service -Name $name -StartupType Manual -ErrorAction Stop
+              }
+              Start-Service -Name $name -ErrorAction Stop
+            } catch {
+              Write-Warning "Could not start $name on this runner. $_"
+            }
+          }
+          Get-Service -Name AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType
+      - name: Provision the signed VB-CABLE endpoints on the disposable Windows VM
+        shell: pwsh
+        run: ./windows/tests/Enable-TestCable.ps1 -Archive ./dist/Separatit-Windows-x64-SCNet-test/drivers/VB-CABLE.zip
+      # Exercise the same model selection used by the mixer on a GPU-less Windows host.
+      - name: Build and run the smoke harness
+        shell: pwsh
+        run: |
+          $native = Join-Path $PWD "build/windows-x64/Release/separatit_native.dll"
+          dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o build/windows-smoke "-p:SeparatitNativeDll=$native"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cable = "./dist/Separatit-Windows-x64-SCNet-test/drivers/VB-CABLE.zip"
+          Expand-Archive -LiteralPath $cable -DestinationPath build/vbcable-signature -Force
+          $setup = Get-AuthenticodeSignature build/vbcable-signature/VBCABLE_Setup_x64.exe
+          $catalog = Get-AuthenticodeSignature build/vbcable-signature/vbaudio_cable64_win10.cat
+          Write-Host "VB-CABLE setup: $($setup.Status) $($setup.SignerCertificate.Subject)"
+          Write-Host "VB-CABLE catalog: $($catalog.Status) $($catalog.SignerCertificate.Subject)"
+          if ($setup.Status -ne 'Valid' -or $catalog.Status -ne 'Valid') { throw 'VB-CABLE signature verification failed.' }
+          $balanced = if (Test-Path ./models/sprime_v2_f16.gguf) { './models/sprime_v2_f16.gguf' } else { './models/sprime_k13000ema_f16.gguf' }
+          & ./build/windows-smoke/Separatit.WindowsSmoke.exe $balanced ./build/windows-evidence $cable ./dist/Separatit-Windows-x64-SCNet-test/Separatit.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Summarize the native results
+        if: always()
+        shell: pwsh
+        run: |
+          $result = 'build/windows-evidence/windows-smoke.json'
+          if (Test-Path $result) {
+            ('```json', (Get-Content $result -Raw), '```') | Add-Content $env:GITHUB_STEP_SUMMARY
+          }
+      - name: Keep the UI and sound test evidence with the test build
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem build/windows-evidence -File -ErrorAction SilentlyContinue) + @(Get-Item dist/Separatit-Windows-x64-SCNet-test/SCNet-report.txt -ErrorAction SilentlyContinue)
+          if ($files) {
+            $release = gh release view $env:DRAFT_TAG --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish | ConvertFrom-Json
+            if (!$release.isDraft -or $release.targetCommitish -ne $env:SOURCE_SHA) { throw 'Wrong evidence destination' }
+            gh release upload $env:DRAFT_TAG @($files.FullName) --repo $env:GITHUB_REPOSITORY --clobber
+            exit $LASTEXITCODE
+          }
+
+  check-signing:
+    if: ${{ inputs.check_signing }}
+    permissions:
+      # GitHub only exposes draft releases to identities with push access.
+      contents: write
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+      - name: Verify the publisher gate on Windows with the actual GPU test package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = gh release view $env:DRAFT_TAG --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish,assets | ConvertFrom-Json
+          if (!$release.isDraft) { throw 'Expected a private test draft.' }
+          $asset = $release.assets | Where-Object { $_.name -eq ("Separatit-Windows-x64-GPU-" + $release.targetCommitish.Substring(0,7) + ".zip") }
+          if (!$asset) { throw 'Expected test package is missing.' }
+          gh release download $env:DRAFT_TAG --repo $env:GITHUB_REPOSITORY --pattern $asset.name --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw 'Download failed.' }
+          $zip = Join-Path $env:RUNNER_TEMP $asset.name
+          $hash = (Get-FileHash $zip).Hash
+          if ("sha256:$hash" -ne $asset.digest) { throw 'Digest mismatch.' }
+          try { ./windows/Sign-Package.ps1 -Package $zip -VerifyOnly; throw 'Incorrectly accepted unsigned distribution.' }
+          catch {
+            if ($_.Exception.Message -notmatch 'Separatit.exe has no valid embedded Authenticode signature') { throw }
+            Write-Host "Unsigned distribution rejected: $($_.Exception.Message)"
+          }
+          $extracted = Join-Path $env:RUNNER_TEMP 'extracted'
+          Expand-Archive -LiteralPath $zip -DestinationPath $extracted
+          $app = Get-AuthenticodeSignature (Join-Path $extracted 'Separatit.exe')
+          $vendor = Get-AuthenticodeSignature (Join-Path $extracted 'System.Private.CoreLib.dll')
+          if ($app.Status -ne 'NotSigned' -or $vendor.Status -ne 'Valid') { throw "Unexpected signatures ($($app.Status), $($vendor.Status))." }
+          try { ./windows/Sign-Package.ps1 -Package $zip -CertificateThumbprint ('0' * 40); throw 'Incorrectly produced a signed file.' }
+          catch {
+            if ($_.Exception.Message -notmatch 'SignTool failed') { throw }
+            Write-Host "Missing identity rejected: $($_.Exception.Message)"
+          }
+          if ((Test-Path (Join-Path $env:RUNNER_TEMP ((Get-Item $zip).BaseName + "-signed.zip"))) -or (Get-FileHash $zip).Hash -ne $hash) { throw 'Failed signing modified a distribution.' }
+          Write-Host "The Microsoft dependency is valid and the original input is intact. No signed package was emitted."
+          exit 0
