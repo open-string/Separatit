@@ -1206,7 +1206,7 @@ static void conv3x3_range(const Arr& x, int f0, int f1, const float* c3w, int Co
         return e ? (int64_t)atoll(e) : (int64_t)2 << 20;
     }();
     int FB = (int)std::max<int64_t>(4, c3bud / K / T);
-    if (FB > F) FB = F;
+    FB = std::min(FB, f1 - f0);
     const int64_t nbmax = (int64_t)FB * T;
     float* col = tls_scratch(K * nbmax, 0);
     for (int b0 = f0; b0 < f1; b0 += FB) {
@@ -1251,7 +1251,11 @@ static void conv3x3_into(const Arr& x, const float* c3w, int Co, int Ci, Arr& y)
 #ifdef SCRATCH_PROF
     double _t0 = prof_now();
 #endif
-    conv3x3_range(x, 0, F, c3w, Co, Ci, y.v.data(), cols);
+    // A portable GEMM is single-threaded. Give each worker disjoint output
+    // rows and its own im2col scratch; Accelerate takes the full range.
+    parfor(F, [&](int lo, int hi) {
+        conv3x3_range(x, lo, hi, c3w, Co, Ci, y.v.data() + int64_t(lo) * T, cols);
+    });
 #ifdef SCRATCH_PROF
     Prof::get().add("conv3x3.gather+gemm", prof_now() - _t0);
     Prof::get().bump("conv3x3.gather+gemm");
@@ -1695,7 +1699,10 @@ static void bilstm2(const float* xp, int64_t lda, const PackedB& wcat, const Pac
                     getenv("SCRATCH_LSTM_CBLAS");  // off: loses in situ (B repack/deinterleave)
     const float* wih_r[2] = {wih_f_r, wih_b_r};
     const float* whh_r[2] = {whh_f_r, whh_b_r};
-    const int SL = std::max(1, std::min(M / 48, Pool::nworker()));  // >=48 rows/slice
+    // Two directions run independently. At T=80, 48-row slices otherwise
+    // leave half of a four-core CPU idle for the entire recurrent layer.
+    const int SL = current_pool ? std::max(1, std::min(M / 16, Pool::nworker() / 2))
+                                : std::max(1, std::min(M / 48, Pool::nworker()));
     struct DirP {
         bool back;
         const PackedB* whh;

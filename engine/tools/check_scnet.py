@@ -57,8 +57,16 @@ def check(executable, weights, directory, rate, seconds):
         rtf = re.search(r"RTF ([0-9.]+)", run.stderr)
         if not rtf or float(rtf[1]) >= 1:
             raise ValueError("SCNet CPU throughput is below real time")
-    elif dst.stat().st_size != seconds * rate * 8 * 4:
-        raise ValueError("Host did not deliver every input frame")
+    frames, extra = divmod(dst.stat().st_size, 8 * 4)
+    # A flushed model stream can round up to the next 32-hop emission.
+    if extra or not seconds * rate <= frames <= seconds * rate + (32767 if model else 0):
+        raise ValueError(f"Incomplete output at {rate} Hz: {frames} frames, {extra} trailing bytes")
+    with dst.open("rb") as f:
+        while data := f.read(1024 * 1024):
+            block = array("f")
+            block.frombytes(data)
+            if not all(map(math.isfinite, block)):
+                raise ValueError(f"Non-finite sample at {rate} Hz")
     actual = samples(dst, rate)
     expected = array("f")
     expected.frombytes((FIXTURES / f"scnet-{rate}.f32").read_bytes())
