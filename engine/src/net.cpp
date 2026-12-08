@@ -28,6 +28,9 @@
 #if defined(SRF_HAVE_METAL)
 #include "ggml-metal.h"
 #endif
+#if defined(SRF_HAVE_VULKAN)
+#include "ggml-vulkan.h"
+#endif
 #include "gguf.h"
 
 #include <algorithm>
@@ -173,6 +176,7 @@ struct BlockW {                                                             // o
     Lin qkv, proj, gu, dn;                                                  // gu = gate | up fused along the output
 };
 struct MixW {                                                               // TimeMixBlock
+    ggml_tensor* depthwise = nullptr; // Vulkan CWHN kernel, seven taps per channel
     ggml_tensor* dense = nullptr;   // [896, 128]: depthwise 7-tap conv as a dense GEMM over im2col patches (K = tap*128 + ch)
     ggml_tensor* pw_b = nullptr, * norm = nullptr, * gamma = nullptr, * beta = nullptr;
     Lin pj, po;
@@ -329,6 +333,7 @@ struct SubRoFormerNet::Impl {
     // config / modes
     StreamConfig cfg;
     bool is_metal = false, f32w = false, capture = true;
+    bool is_vulkan = false;
     bool std_ops = false;                            // compose the SRF ops from standard ggml ops (non CPU / Metal backends)
     int abl_attn = 0, abl_gemm = 0, bug_slot_shift = 0, debug = 0;
     int stop_layer = -1, skip_attn = 0;
@@ -432,6 +437,9 @@ void SubRoFormerNet::Impl::init(const std::string& gguf, const StreamConfig& c, 
     bug_slot_shift = env_int("SRF_NET_BUG_SLOT_SHIFT", 0);
     debug = env_int("SRF_NET_DEBUG", 0);            // capture TimeMix internals as dbg_<pre|post>_* (verification aid)
     init_backend(backend_name);
+#if defined(SRF_HAVE_VULKAN)
+    is_vulkan = ggml_backend_is_vk(backend);
+#endif
 #if defined(SRF_HAVE_METAL)
     is_metal = ggml_backend_is_metal(backend);
 #endif
@@ -600,9 +608,18 @@ void SubRoFormerNet::Impl::load_weights(const std::string& path) {
     auto load_mix = [&](MixW& m, const std::string& base) {
         // depthwise conv (kernel 7, zero padding 3, bias): im2col patch index = tap * 128 + channel
         std::vector<float> pwf = to_f32(g.need(base + ".pwconv.weight", 7 * kFD));     // GGUF [7, 1, 128]: tap + 7 * out
-        std::vector<float> dense((size_t)kFD * 7 * kFD, 0.f);                         // [out][in * 7 + tap], block diagonal
-        for (int o = 0; o < kFD; ++o) for (int tap = 0; tap < 7; ++tap) dense[(size_t)o * (kFD * 7) + tap * kFD + o] = pwf[(size_t)(tap + 7 * o)];
-        m.dense = mk_w({kFD * 7, kFD}, wtype); upload(m.dense, dense);
+        if (is_vulkan && !debug) {
+            // In the Vulkan CWHN layout, channels are contiguous within each tap.
+            std::vector<float> taps(7 * kFD);
+            for (int tap = 0; tap < 7; ++tap) for (int ch = 0; ch < kFD; ++ch) taps[tap * kFD + ch] = pwf[ch * 7 + tap];
+            auto* packed = mk_w({kFD, 7, 1, 1}, wtype);
+            upload(packed, taps);
+            m.depthwise = ggml_permute(wctx, packed, 3, 0, 1, 2);   // [7, 1, 1, channels]
+        } else {
+            std::vector<float> dense((size_t)kFD * 7 * kFD, 0.f);                         // [out][in * 7 + tap], block diagonal
+            for (int o = 0; o < kFD; ++o) for (int tap = 0; tap < 7; ++tap) dense[(size_t)o * (kFD * 7) + tap * kFD + o] = pwf[(size_t)(tap + 7 * o)];
+            m.dense = mk_w({kFD * 7, kFD}, wtype); upload(m.dense, dense);
+        }
         scalar(m.pw_b, base + ".pwconv.bias", kFD);
         scalar(m.norm, base + ".norm.scale", kFD);
         lin(m.pj, base + ".proj", 2 * kFFS, kFD);
@@ -874,19 +891,28 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
 
     // TimeMixBlock over the frames of x (channel | frame, band), for every band.  Its GRN statistic is a per-channel L2
     // norm over the frames of the window, taken over the newest `n_valid` frames only (engine.py: _time_mix).
-    // pwconv = depthwise 7-tap conv with zero padding 3 = dense GEMM [128, 896] over im2col patches (tap, channel).
+    // pwconv is a depthwise seven-tap convolution with three frames of zero padding.
     auto dbgc = [&](const char* tag, const char* what, ggml_tensor* t) {   // debug capture in the reference layout
         if (debug) cap(std::string("dbg_") + tag + '_' + what, ggml_cont(ctx, t));
     };
     auto time_mix = [&](ggml_tensor* x, int n_valid, const MixW& wm, const char* tag) -> ggml_tensor* {
         const int64_t Cx = x->ne[1];
-        ggml_tensor* pad = b.vw3(zeros3, kFD, 3, Bn, f4(kFD), f4(3 * kFD), 0);
-        ggml_tensor* xp = ggml_concat(ctx, ggml_concat(ctx, pad, x, 1), pad, 1);                       // [128, Cx + 6, B]
-        ggml_tensor* im = ggml_im2col(ctx, kmix, b.r4(xp, kFD, Cx + 6, 1, Bn), 1, 1, 0, 0, 1, 1, true, imtype);
-        ggml_tensor* h = b.add(b.r2(mm(wm.dense, b.r2(im, kFD * 7, Cx * Bn)), kFD, Cx * Bn), wm.pw_b); // [128, Cx * B]
-        dbgc(tag, "pw", b.r3(h, kFD, Cx, Bn));                                                       // (band, frame, dim)
-        dbgc(tag, "im", ggml_reshape_4d(ctx, im, kFD * 7, 1, Cx, Bn));                               // [896 (tap, ch), 1, frame, band]
-        dbgc(tag, "xp", xp);                                                                         // [128, frame + 6, band]
+        ggml_tensor* projected;
+        if (wm.depthwise) {
+            // x is packed [channel, frame, band]. Treat each band as a batch of one-row images.
+            auto* input = ggml_permute(ctx, b.r4(x, kFD, Cx, 1, Bn), 2, 0, 1, 3);
+            auto* conv = ggml_conv_2d_dw_direct(ctx, wm.depthwise, input, 1, 1, 3, 0, 1, 1);
+            projected = b.r2(ggml_permute(ctx, conv, 1, 2, 0, 3), kFD, Cx * Bn);
+        } else {
+            auto* pad = b.vw3(zeros3, kFD, 3, Bn, f4(kFD), f4(3 * kFD), 0);
+            auto* xp = ggml_concat(ctx, ggml_concat(ctx, pad, x, 1), pad, 1);
+            auto* im = ggml_im2col(ctx, kmix, b.r4(xp, kFD, Cx + 6, 1, Bn), 1, 1, 0, 0, 1, 1, true, imtype);
+            projected = b.r2(mm(wm.dense, b.r2(im, kFD * 7, Cx * Bn)), kFD, Cx * Bn);
+            dbgc(tag, "im", ggml_reshape_4d(ctx, im, kFD * 7, 1, Cx, Bn));
+            dbgc(tag, "xp", xp);
+        }
+        auto* h = b.add(projected, wm.pw_b);
+        dbgc(tag, "pw", b.r3(h, kFD, Cx, Bn));
         ggml_tensor* hid = swiglu(mm(wm.pj.w, rms(h, wm.norm, nullptr, kRmsEps, GGML_TYPE_F32)), wm.pj.b, GGML_TYPE_F32);   // [341, Cx * B]  (bias fused into the SwiGLU)
         dbgc(tag, "hid", b.r3(hid, kFFS, Cx, Bn));                                                   // (band, frame, hidden)
         ggml_tensor* hv = b.vw3(hid, kFFS, n_valid, Bn, f4(kFFS), f4(Cx * kFFS), f4((Cx - n_valid) * kFFS));
@@ -1189,6 +1215,12 @@ NetWeights SubRoFormerNet::load_dsp_weights(const std::string& gguf_path) {
     nw.sb_f_center = to_f32(g.need("sb_filter.f_center", 128));
     return nw;
 }
+
+const char* SubRoFormerNet::device_description() const {
+    return ggml_backend_dev_description(ggml_backend_get_device(impl_->backend));
+}
+
+bool SubRoFormerNet::uses_vulkan() const { return impl_->is_vulkan; }
 
 void SubRoFormerNet::reset() {
     impl_->reset_state();

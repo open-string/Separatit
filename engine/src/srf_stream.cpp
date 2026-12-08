@@ -160,7 +160,7 @@ struct srf_stream {
     }
 
     void warm_up() {
-        // Metal lazily builds kernels for the first padded windows and the full-context graph.
+        // GPU drivers lazily build kernels for the first padded windows and the full-context graph.
         // Do that here, before the host starts its audio callback and mutes the source.
         const std::vector<float> silence(2 * size_t(chunk), 0.f);
         const int tokens = an->latency_tokens + std::max(cfg.R, cfg.W + cfg.A + 1) + cfg.S;
@@ -251,7 +251,7 @@ static srf_stream* open_stream(const char* gguf_path, const StreamConfig& cfg,
         else for (int b = 0; b < kBands; ++b) bank.fc[(size_t)b] = w.sb_f_center[(size_t)b];
         e->an = std::make_unique<StreamingAnalysis>(bank);
         e->sy = std::make_unique<StreamingSynthesis>(w.sb_up.data(), w.sb_f_center.data(), int(e->half_ms_sy));
-        if (backend_name == "metal") e->warm_up();
+        if (backend_name == "metal" || e->net->uses_vulkan()) e->warm_up();
 
         // Auto delay covers the analysis/lookahead window and 150 ms of scheduling margin.
         if (delay_ms <= 0) {
@@ -370,6 +370,11 @@ int srf_stream_discrete_gpu(char* name, size_t name_len) {
     }
 }
 
+const char* srf_stream_device(const srf_stream* e) {
+    if (!e) return nullptr;
+    return e->net ? e->net->device_description() : "CPU";
+}
+
 void srf_stream_close(srf_stream* e) {
     if (!e) return;
     e->stop.store(true, std::memory_order_release);
@@ -436,6 +441,14 @@ long long srf_stream_in_samples(const srf_stream* e) { return e ? e->in_samples.
 long long srf_stream_out_samples(const srf_stream* e) { return e ? e->played.load(std::memory_order_relaxed) + e->delay : -1; }
 long long srf_stream_starved(const srf_stream* e) { return e ? e->starved.load() : -1; }
 long long srf_stream_steps(const srf_stream* e) { return e ? e->steps.load() : -1; }
+double srf_stream_step_audio_ms(const srf_stream* e) {
+    if (!e) return 0;
+#ifdef SRF_HAVE_SCNET
+    if (e->scnet) return e->scnet->step_audio_ms();
+#endif
+    return 1000.0 * e->chunk / kSampleRate;
+}
+
 double srf_stream_step_ms_p95(const srf_stream* e) { return e ? e->step_ms.p95.load() : -1.0; }
 double srf_stream_step_ms_total(const srf_stream* e) { return e ? e->step_ms.total.load() : -1.0; }
 

@@ -111,7 +111,9 @@
     "addPlugin": "Add plug-in…",
     "originalPlaying": "Original audio is playing through the selected output.",
     "useEndpoint": "Use this device",
-    "disableIsolation": "Turn off isolation"
+    "disableIsolation": "Turn off isolation",
+    "gpuUnavailable": "No discrete Vulkan GPU detected. Check the graphics driver or choose SCNet (CPU).",
+    "separationOverload": "{0} fell behind. {1:F0} ms of audio missed in 2 s. Step P95 {2:F0} ms, budget {3:F0} ms."
   },
   "zh-Hans": {
     "separationEngine": "分离引擎",
@@ -225,7 +227,9 @@
     "addPlugin": "添加插件…",
     "originalPlaying": "原声已通过所选输出播放。",
     "useEndpoint": "使用此设备",
-    "disableIsolation": "关闭音频隔离"
+    "disableIsolation": "关闭音频隔离",
+    "gpuUnavailable": "未检测到支持 Vulkan 的独立显卡。请检查显卡驱动，或选择 SCNet (CPU)。",
+    "separationOverload": "{0} 分离速度不足。过去 2 秒缺少 {1:F0} 毫秒音频。单步 P95 为 {2:F0} 毫秒，每步可用 {3:F0} 毫秒。"
   },
   "zh-Hant": {
     "separationEngine": "分離引擎",
@@ -339,7 +343,9 @@
     "addPlugin": "加入外掛程式…",
     "originalPlaying": "原始音訊已透過所選輸出播放。",
     "useEndpoint": "使用此裝置",
-    "disableIsolation": "關閉音訊隔離"
+    "disableIsolation": "關閉音訊隔離",
+    "gpuUnavailable": "未偵測到支援 Vulkan 的獨立顯示卡。請檢查驅動程式，或選擇 SCNet (CPU)。",
+    "separationOverload": "{0} 分離速度不足。過去 2 秒缺少 {1:F0} 毫秒音訊。單步 P95 為 {2:F0} 毫秒，每步可用 {3:F0} 毫秒。"
   },
   "ja": {
     "separationEngine": "分離エンジン",
@@ -453,7 +459,9 @@
     "chooseIndependentMonitor": "ループを防ぐため、出力にはスピーカー、ヘッドフォン、または別のケーブルを選んでください。",
     "routeSystemToCable": "スピーカーでミックスを聴くには、Windows の出力とここで CABLE Input を選び、Separatit の出力にはスピーカーを選んでください。",
     "routeAppToCable": "スピーカーでミックスを聴くには、Windows で {0} の出力を CABLE Input にし、ここでも同じデバイスを選び、Separatit の出力にはスピーカーを選んでください。",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "gpuUnavailable": "Vulkan 対応の単体 GPU が見つかりません。ドライバーを確認するか、SCNet (CPU) を選んでください。",
+    "separationOverload": "{0} の分離が遅れました。2 秒間に {1:F0} ms の音声が欠落。処理時間 P95 は {2:F0} ms、各ステップの上限は {3:F0} ms です。"
   },
   "ko": {
     "separationEngine": "분리 엔진",
@@ -567,7 +575,9 @@
     "chooseIndependentMonitor": "오디오 루프를 막으려면 출력에서 스피커, 헤드폰 또는 다른 케이블을 선택하세요.",
     "routeSystemToCable": "스피커로 믹스를 들으려면 Windows 출력과 이 목록에서 CABLE Input을 선택한 다음 Separatit 출력에서 스피커를 선택하세요.",
     "routeAppToCable": "스피커로 믹스를 들으려면 Windows에서 {0}의 출력을 CABLE Input으로 설정하세요. 여기서도 같은 장치를 선택하고 Separatit 출력에서는 스피커를 선택하세요.",
-    "cancel": "취소"
+    "cancel": "취소",
+    "gpuUnavailable": "Vulkan 외장 GPU를 찾을 수 없습니다. 그래픽 드라이버를 확인하거나 SCNet (CPU)를 선택하세요.",
+    "separationOverload": "{0} 분리가 지연되었습니다. 2초 동안 {1:F0} ms의 오디오가 누락되었습니다. 단계별 P95는 {2:F0} ms, 허용 시간은 {3:F0} ms입니다."
   },
   "es": {
     "separationEngine": "Motor de separación",
@@ -681,7 +691,9 @@
     "chooseIndependentMonitor": "Para evitar un bucle, elige altavoces, auriculares u otro cable como salida.",
     "routeSystemToCable": "Para escuchar la mezcla por los altavoces, elige CABLE Input como salida de Windows y también aquí. Selecciona los altavoces en la salida de Separatit.",
     "routeAppToCable": "Para escuchar la mezcla por los altavoces, asigna CABLE Input a {0} en Windows y elige ese mismo dispositivo aquí. Selecciona los altavoces en la salida de Separatit.",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "gpuUnavailable": "No se detectó una GPU dedicada con Vulkan. Comprueba el controlador o selecciona SCNet (CPU).",
+    "separationOverload": "{0} se retrasó. Se perdieron {1:F0} ms de audio en 2 s. P95 por paso: {2:F0} ms, plazo: {3:F0} ms."
   },
   "fr": {
     "separationEngine": "Moteur de séparation",
@@ -795,7 +807,9 @@
     "chooseIndependentMonitor": "Pour éviter une boucle, choisissez des haut-parleurs, un casque ou un autre câble comme sortie.",
     "routeSystemToCable": "Pour écouter le mix sur vos haut-parleurs, choisissez CABLE Input comme sortie de Windows et sélectionnez-le ici. Dans Separatit, choisissez vos haut-parleurs comme sortie.",
     "routeAppToCable": "Pour écouter le mix sur vos haut-parleurs, choisissez CABLE Input comme sortie de {0} dans Windows et sélectionnez-le ici. Dans Separatit, choisissez vos haut-parleurs comme sortie.",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "gpuUnavailable": "Aucun GPU dédié compatible Vulkan détecté. Vérifiez le pilote ou choisissez SCNet (CPU).",
+    "separationOverload": "{0} a pris du retard. Sur 2 s, {1:F0} ms d’audio ont été perdues. P95 par étape : {2:F0} ms, délai : {3:F0} ms."
   },
   "de": {
     "separationEngine": "Trennmodell",
@@ -909,6 +923,8 @@
     "chooseIndependentMonitor": "Wähle Lautsprecher, Kopfhörer oder ein anderes Kabel als Ausgabe, um eine Rückkopplung zu vermeiden.",
     "routeSystemToCable": "Um den Mix über die Lautsprecher zu hören, wähle CABLE Input als Windows-Ausgabe und auch hier aus. Wähle in Separatit die Lautsprecher als Ausgabe.",
     "routeAppToCable": "Um den Mix über die Lautsprecher zu hören, wähle in Windows CABLE Input als Ausgabe für {0} und auch hier aus. Wähle in Separatit die Lautsprecher als Ausgabe.",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "gpuUnavailable": "Keine dedizierte Vulkan-GPU erkannt. Grafiktreiber prüfen oder SCNet (CPU) auswählen.",
+    "separationOverload": "{0} ist zu langsam. In 2 s fehlten {1:F0} ms Audio. P95 pro Schritt: {2:F0} ms, Zeitbudget: {3:F0} ms."
   }
 }

@@ -146,7 +146,7 @@
         Foreground="{DynamicResource Ink}" Style="{StaticResource PickerButton}" Click="ShowSource"
         AutomationProperties.Name="Source" />
     </DockPanel>
-    <TextBlock x:Name="SourceLabel" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Source" />
+    <TextBlock x:Name="SourceLabel" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Source" />
    </StackPanel>
    <Button Grid.Column="1" x:Name="ResetButton" Content="↶" FontSize="20" Click="ResetMix"
       Style="{StaticResource QuietButton}" ToolTip="Reset Mix (Ctrl+0)" AutomationProperties.Name="Reset Mix" />

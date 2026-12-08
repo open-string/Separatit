@@ -22,7 +22,7 @@ public partial class MixerWindow : Window
     private readonly Labels labels = new();
     private Forms.NotifyIcon? notification;
     private bool showInTray = true;
-    private bool preferCpu;
+    internal EngineMode Engine { get; private set; }
     private readonly TrackLevel[] levels = AudioMixer.Names.Select(_ => new TrackLevel()).ToArray();
     private readonly MixerTrack[] tracks;
     private bool quitting;
@@ -75,7 +75,10 @@ public partial class MixerWindow : Window
         }
         foreach (var track in tracks) Tracks.Children.Add(track.Row);
         typing = new Typing(audio.Note, audio.Midi);
-        audio.Failed += message => Dispatcher.InvokeAsync(async () => await ReportAudioFailure(message));
+        audio.Failed += (route, error) => Dispatcher.InvokeAsync(async () =>
+        {
+            if (route == CurrentRoute()) await ReportAudioFailure(error);
+        });
         meters = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         meters.Tick += (_, _) =>
         {
@@ -98,7 +101,7 @@ public partial class MixerWindow : Window
         RefreshControls();
         Loaded += async (_, _) =>
         {
-            _ = audio.Preload(preferCpu);
+            _ = audio.Preload(Engine);
             WatchAudioDevices();
             if (!finishedTour) ShowTour();
             if (isolation is not null || sendToCable) await EditRoute(() => { });
@@ -145,7 +148,7 @@ public partial class MixerWindow : Window
     private Route CurrentRoute()
     {
         return new Route(source, isolation, headphoneOutput ?? output,
-            separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, preferCpu);
+            separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine);
     }
 
     private async Task ApplyRoute()
@@ -160,12 +163,18 @@ public partial class MixerWindow : Window
         if (changing) return;
         changing = true;
         try { change(); await ApplyRoute(); }
-        catch (Exception error) { await ReportAudioFailure(error.Message); }
+        catch (Exception error) { await ReportAudioFailure(error); }
         finally { changing = false; RefreshControls(); if (quitting) _ = Dispatcher.InvokeAsync(Close); }
     }
 
-    private async Task ReportAudioFailure(string error)
+    private async Task ReportAudioFailure(Exception failure)
     {
+        string error = failure switch
+        {
+            SeparationOverload overload => overload.Describe(labels),
+            GpuUnavailableException => Text("gpuUnavailable"),
+            _ => failure.Message
+        };
         bool wasSeparating = separate;
         separate = false;
         if (wasSeparating && (isolation is not null || sendToCable))
@@ -195,10 +204,13 @@ public partial class MixerWindow : Window
     {
         bool running = audio.SeparationRunning;
         string status = Text(running ? audio.ReceivingSound ? "separating" : "waiting" : separate ? "connecting" : "stopped");
-        if (!force && status == displayedStatus) return;
+        string sourceLabel = running && audio.ActiveDevice is { } device ? device : Text("source");
+        if (!force && status == displayedStatus && SourceLabel.Text == sourceLabel) return;
+        SourceLabel.Text = sourceLabel;
+        SourceLabel.ToolTip = sourceLabel;
         displayedStatus = status;
         SourceLight.Fill = BrushFor(running ? "Active" : "Rail");
-        SourceLight.ToolTip = running ? status + " · " + Text("latency", audio.LatencyMilliseconds) : status;
+        SourceLight.ToolTip = running ? status + " · " + sourceLabel + " · " + Text("latency", audio.LatencyMilliseconds) : status;
         AutomationProperties.SetName(SourceLight, status);
         UpdateTray(status, running);
     }
@@ -583,11 +595,11 @@ public partial class MixerWindow : Window
     }
 
     private void ShowSettings(object? sender, RoutedEventArgs? e) =>
-        new SettingsDialog(this, appearance, labels.Code, showInTray, preferCpu).ShowDialog();
+        new SettingsDialog(this, appearance, labels.Code, showInTray).ShowDialog();
 
-    internal Task SetCpuPreference(bool value) => EditRoute(() =>
+    internal Task SetEngine(EngineMode value) => EditRoute(() =>
     {
-        preferCpu = value;
+        Engine = value;
         if (!separate) _ = audio.Preload(value);
         SaveSettings();
     });
@@ -618,7 +630,6 @@ public partial class MixerWindow : Window
 
     private void UpdateLabels()
     {
-        SourceLabel.Text = Text("source");
         SourceButton.Content = (sourceTitle ?? Text("systemAudio"));
         AutomationProperties.SetName(SourceButton, Text("source"));
         UpdateOutputTitle();
@@ -790,7 +801,7 @@ public partial class MixerWindow : Window
     private static string DefaultSettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.json");
     // Releases up to 0.1.5 used the "Seperatit" spelling for the settings folder.
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
-    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false);
+    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false, string? Engine = null);
 
     internal static string? SavedLanguage()
     {
@@ -816,7 +827,11 @@ public partial class MixerWindow : Window
             labels.Code = data.Language ?? Labels.SystemLanguage();
             finishedTour = data.FinishedTour;
             showInTray = data.Tray ?? true;
-            preferCpu = data.PreferCpu;
+            Engine = data.Engine switch
+            {
+                "Gpu" => EngineMode.Gpu, "Cpu" => EngineMode.Cpu, "Automatic" => EngineMode.Automatic,
+                _ => data.PreferCpu ? EngineMode.Cpu : EngineMode.Automatic
+            };
             typing.SetDrumKit(data.SynthDrums ?? true);
             var endpoints = Endpoints(DataFlow.Render);
             isolation = endpoints.Any(item => item.Id == data.Isolation) ? data.Isolation : null;
@@ -841,7 +856,7 @@ public partial class MixerWindow : Window
             string temp = settingsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit, preferCpu, finishedTour)));
+                File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit, Engine == EngineMode.Cpu, finishedTour, Engine.ToString())));
                 File.Move(temp, settingsFile, true);
             }
             finally { File.Delete(temp); }

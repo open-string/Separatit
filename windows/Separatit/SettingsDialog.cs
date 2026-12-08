@@ -8,7 +8,7 @@ namespace Separatit;
 
 internal sealed class SettingsDialog : Window
 {
-    internal SettingsDialog(MixerWindow owner, string appearance, string language, bool tray, bool preferCpu)
+    internal SettingsDialog(MixerWindow owner, string appearance, string language, bool tray)
     {
         Owner = owner;
         Title = owner.Text("settings");
@@ -21,10 +21,10 @@ internal sealed class SettingsDialog : Window
         SetResourceReference(ForegroundProperty, "Ink");
         Icon = owner.Icon;
         PreviewKeyDown += (_, args) => { if (args.Key == Key.Escape) Close(); };
-        Build(owner, appearance, language, tray, preferCpu);
+        Build(owner, appearance, language, tray);
     }
 
-    private void Build(MixerWindow owner, string appearance, string language, bool tray, bool preferCpu)
+    private void Build(MixerWindow owner, string appearance, string language, bool tray)
     {
         Title = owner.Text("settings");
         var panel = new StackPanel { Margin = new Thickness(20) };
@@ -39,11 +39,41 @@ internal sealed class SettingsDialog : Window
 
         var engine = new ComboBox
         {
-            ItemsSource = new[] { owner.Text("automaticEngine"), "SCNet (CPU)" },
-            SelectedIndex = preferCpu ? 1 : 0, Width = 148
+            ItemsSource = new[] { owner.Text("automaticEngine"), "SCNet (CPU)", "GPU (Vulkan)" },
+            SelectedIndex = (int)owner.Engine, Width = 148
         };
         panel.Children.Add(Row(owner.Text("separationEngine"), engine));
-        engine.SelectionChanged += async (_, _) => await owner.SetCpuPreference(preferCpu = engine.SelectedIndex == 1);
+        AutomationProperties.SetAutomationId(engine, "engineMode");
+        var adapter = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+        adapter.SetResourceReference(ForegroundProperty, "Secondary");
+        panel.Children.Add(adapter);
+        async Task ShowAdapter()
+        {
+            if (engine.SelectedIndex == (int)EngineMode.Cpu)
+            {
+                adapter.Visibility = Visibility.Collapsed;
+                return;
+            }
+            string? gpu;
+            try { gpu = await Task.Run(NativeAudio.DiscreteGpu); }
+            catch (Exception error) { adapter.Text = error.Message; adapter.Visibility = Visibility.Visible; return; }
+            adapter.Text = gpu ?? (engine.SelectedIndex == (int)EngineMode.Gpu ? owner.Text("gpuUnavailable") : "SCNet (CPU)");
+            adapter.Visibility = engine.SelectedIndex == (int)EngineMode.Cpu ? Visibility.Collapsed : Visibility.Visible;
+        }
+        engine.Loaded += async (_, _) => await ShowAdapter();
+        engine.SelectionChanged += async (_, _) =>
+        {
+            if (!engine.IsEnabled || engine.SelectedIndex < 0) return;
+            engine.IsEnabled = false;
+            try
+            {
+                var change = owner.SetEngine((EngineMode)engine.SelectedIndex);
+                await ShowAdapter();
+                await change;
+                engine.SelectedIndex = (int)owner.Engine;
+            }
+            finally { engine.IsEnabled = true; }
+        };
 
         var trayCheck = new CheckBox { IsChecked = tray, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(Row(owner.Text("tray"), trayCheck));
@@ -68,7 +98,7 @@ internal sealed class SettingsDialog : Window
             {
                 language = Labels.Languages[languageChoice.SelectedIndex].Code;
                 owner.SetLanguage(language);
-                Build(owner, appearance, language, tray, preferCpu);
+                Build(owner, appearance, language, tray);
             }
         };
 

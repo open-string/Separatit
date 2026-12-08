@@ -58,6 +58,7 @@ public:
     // for scnet_abi_check's zero-gap comparison; returns count.
     int read_model(float* out8, int max);
 
+    double step_audio_ms() const;
     long long steps() const;
     double step_ms_p95() const;
     double step_ms_total() const;

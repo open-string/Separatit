@@ -12,9 +12,34 @@ namespace Separatit;
 
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
     bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable,
-    bool SynthDrums = false, bool PreferCpu = false)
+    bool SynthDrums = false, EngineMode Engine = EngineMode.Automatic)
 {
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
+}
+
+internal sealed class SeparationOverload(string device, double missingMs, double p95, double budget) : IOException
+{
+    internal string Describe(Labels labels) => labels.Get("separationOverload", device, missingMs, p95, budget);
+}
+
+internal sealed class SeparationHealth
+{
+    internal long NextCheck { get; private set; } = AudioMixer.Rate * 3;
+    internal long MissingFrames { get; private set; }
+    private long? previousTotal;
+    private long previousGap;
+
+    // Establish a baseline after startup. A single stall gets a full interval to recover.
+    internal bool Overloaded(long total)
+    {
+        long gap = previousTotal.HasValue ? total - previousTotal.Value : 0;
+        bool sustained = gap > AudioMixer.Rate / 2 && previousGap > AudioMixer.Rate / 2;
+        MissingFrames = previousGap + gap;
+        previousGap = gap;
+        previousTotal = total;
+        NextCheck += AudioMixer.Rate;
+        return sustained;
+    }
 }
 
 internal sealed class AudioMixer : IDisposable
@@ -36,9 +61,10 @@ internal sealed class AudioMixer : IDisposable
     internal volatile bool SeparationRunning;
     private long lastInputTick = long.MinValue;
     internal bool ReceivingSound => Volatile.Read(ref lastInputTick) >= Environment.TickCount64 - 1400;
-    internal Task Preload(bool preferCpu) => models.Preload(preferCpu);
+    internal Task Preload(EngineMode mode) => models.Preload(mode);
 
-    internal event Action<string>? Failed;
+    internal event Action<Route, Exception>? Failed;
+    internal string? ActiveDevice { get; private set; }
     internal int LatencyMilliseconds { get; private set; }
 
     internal void SetTrack(int index, int volume, bool mute)
@@ -57,8 +83,9 @@ internal sealed class AudioMixer : IDisposable
         await changes.WaitAsync();
         try
         {
-            if (worker is { IsCompleted: false } && applied is not null &&
-                (route == applied || (!route.Separate && route == (applied with { PreferCpu = route.PreferCpu }))))
+            if (worker is { IsCompleted: false } && applied is not null && route == (applied with { Engine = route.Engine }) &&
+                (route.Engine == applied.Engine || !route.Separate ||
+                 await Task.Run(() => NativeAudio.ResolveEngine(route.Engine) == NativeAudio.ResolveEngine(applied.Engine))))
             {
                 applied = route;
                 return;
@@ -126,7 +153,8 @@ internal sealed class AudioMixer : IDisposable
             ISampleProvider? backing = process is null ? virtualSource?.Source : AtMixRate(process);
             if (route.Separate)
             {
-                split = models.Acquire(route.PreferCpu);
+                split = models.Acquire(route.Engine);
+                ActiveDevice = NativeAudio.DeviceLabel(split);
                 LatencyMilliseconds = (int)Math.Round(NativeAudio.sep_split_delay(split) * 1000d / Rate);
             }
             if (cancellationToken.IsCancellationRequested) { ready.TrySetCanceled(cancellationToken); return; }
@@ -167,11 +195,12 @@ internal sealed class AudioMixer : IDisposable
         catch (Exception error)
         {
             if (!ready.TrySetException(error) && !cancellationToken.IsCancellationRequested)
-                Failed?.Invoke(error.Message);
+                Failed?.Invoke(route, error);
         }
         finally
         {
             SeparationRunning = false;
+            ActiveDevice = null;
             if (afc != IntPtr.Zero) NativeAudio.sep_afc_close(afc);
             if (drums != IntPtr.Zero) NativeAudio.sep_drums_close(drums);
             if (split != IntPtr.Zero) models.Release();
@@ -202,8 +231,7 @@ internal sealed class AudioMixer : IDisposable
         var bassRight = BiQuadFilter.LowPassFilter(Rate, 700, .7071f);
         var clock = Stopwatch.StartNew();
         long elapsedFrames = 0;
-        long nextHealthCheck = Rate * 3;
-        long lastStarved = 0;
+        var health = new SeparationHealth();
         while (!token.IsCancellationRequested)
         {
             bool bufferReady = playback is not null
@@ -227,15 +255,10 @@ internal sealed class AudioMixer : IDisposable
                 }
                 if (signal > .0001f) Volatile.Write(ref lastInputTick, Environment.TickCount64);
                 if (NativeAudio.sep_split_process(split, left, right, Block, stems) < 0)
-                    throw new IOException("The separation engine stopped.");
-                if (elapsedFrames >= nextHealthCheck)
-                {
-                    long starved = NativeAudio.sep_split_starved(split);
-                    if (starved - lastStarved > Rate / 2 && nextHealthCheck > Rate * 3)
-                        throw new IOException("Separation fell behind in real time.");
-                    lastStarved = starved;
-                    nextHealthCheck += Rate;
-                }
+                    throw new IOException($"{ActiveDevice} — {NativeAudio.StreamError(split)}");
+                if (elapsedFrames >= health.NextCheck && health.Overloaded(NativeAudio.sep_split_starved(split)))
+                    throw new SeparationOverload(ActiveDevice!, health.MissingFrames * 1000d / Rate,
+                        NativeAudio.sep_split_p95_ms(split), NativeAudio.sep_split_step_audio_ms(split));
             }
             if (split == IntPtr.Zero && route.HasMonitor) Array.Copy(dry, mix, dry.Length);
             Array.Clear(peak);

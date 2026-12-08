@@ -11,6 +11,11 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--test-gpu", var report])
+        {
+            Shutdown(GpuDiagnostics.Run(report));
+            return;
+        }
         if (e.Args is ["--probe", var path, var result])
         {
             Shutdown(VstInstrument.sm_vst_probe(path, result));

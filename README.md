@@ -110,7 +110,7 @@ The Sing/Jam fader and mute control live monitoring. Your playing goes straight 
 
 ## Windows (beta)
 
-In builds from this repository, Automatic selects S′ Balanced on a discrete Vulkan GPU and SCNet on the CPU when no discrete GPU is available. To use the CPU on a PC with a GPU, choose **Settings → Separation engine → SCNet (CPU)**. CPU separation requires an x64 processor with AVX2 and FMA. It is a beta. Its Vulkan code path produces the same stems as the Mac app when tested on Apple Silicon through MoltenVK, and the Windows build passes CI on runners without a GPU. It still needs testing on real NVIDIA, AMD and Intel Arc cards. See [windows/README.md](windows/README.md) for running, audio routing with VB-CABLE, and building.
+In builds from this repository, Automatic selects S′ Balanced on a discrete Vulkan GPU and SCNet on the CPU when no discrete GPU is available. Choose **Settings → Separation engine → GPU (Vulkan)** to require the discrete GPU, or **SCNet (CPU)** to use the CPU. The running mixer shows the device beneath the source. CPU separation requires an x64 processor with AVX2 and FMA. It is a beta. Its Vulkan code path produces the same stems as the Mac app when tested on Apple Silicon through MoltenVK, and the Windows build passes CI on runners without a GPU. It still needs testing on real NVIDIA, AMD and Intel Arc cards. See [windows/README.md](windows/README.md) for running, audio routing with VB-CABLE, and building.
 
 **Help wanted.** Reports from your GPU, fixes and Windows-specific improvements are very welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 

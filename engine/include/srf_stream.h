@@ -45,6 +45,8 @@ srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const c
 srf_stream* srf_stream_open_scnet(const char* gguf_path, int delay_ms, char* err, size_t err_len);
 // 1 when this build can run on a discrete GPU, with its description written to name; 0 otherwise.
 int srf_stream_discrete_gpu(char* name, size_t name_len);
+// Device of this opened model. The returned UTF-8 string is valid until close.
+const char* srf_stream_device(const srf_stream*);
 void srf_stream_close(srf_stream*);
 
 // After a fatal worker error the object keeps producing silence; this returns the message
@@ -69,6 +71,7 @@ long long srf_stream_in_samples(const srf_stream*);      // samples accepted per
 long long srf_stream_out_samples(const srf_stream*);     // samples emitted per channel
 long long srf_stream_starved(const srf_stream*);         // slots that were zero-filled
 long long srf_stream_steps(const srf_stream*);           // engine steps run
+double srf_stream_step_audio_ms(const srf_stream*);      // audio duration advanced by one steady-state inference step
 double srf_stream_step_ms_p95(const srf_stream*);        // engine step wall time p95
 double srf_stream_step_ms_total(const srf_stream*);      // engine step wall time, summed since open
 

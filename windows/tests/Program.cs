@@ -56,28 +56,76 @@ internal static partial class Program
         Stage("vbCable", () => VerifyCable(args[2]));
         Stage("scnetSelection", () =>
         {
-            bool autoSelectsCpu = NativeAudio.DiscreteGpu() is null;
-            foreach (bool preferCpu in new[] { true, false })
+            string? gpu = NativeAudio.DiscreteGpu();
+            foreach (var mode in Enum.GetValues<EngineMode>())
             {
-                var stream = NativeAudio.OpenSelectedSeparator(preferCpu);
+                if (mode == EngineMode.Gpu && gpu is null)
+                {
+                    try
+                    {
+                        var unexpected = NativeAudio.OpenSelectedSeparator(mode);
+                        NativeAudio.sep_split_close(unexpected);
+                        throw new InvalidOperationException("Forced GPU succeeded on a PC without a discrete GPU.");
+                    }
+                    catch (GpuUnavailableException) { }
+                    continue;
+                }
+                var stream = NativeAudio.OpenSelectedSeparator(mode);
                 try
                 {
-                    int delay = NativeAudio.sep_split_delay(stream);
-                    Check((delay >= Rate) == (preferCpu || autoSelectsCpu), "Wrong engine selected by the app.");
+                    bool cpu = mode == EngineMode.Cpu || gpu is null;
+                    Check(NativeAudio.DeviceLabel(stream) == (cpu ? "CPU · SCNet" : $"GPU · {gpu} (Vulkan)"),
+                        "The device of the opened model does not match the selection.");
+                    double budget = NativeAudio.sep_split_step_audio_ms(stream);
+                    Check(cpu ? budget > 740 && budget < 746 : budget == 160, "Wrong model or GPU step size.");
                 }
                 finally { NativeAudio.sep_split_close(stream); }
             }
-            return new { status = "passed", autoSelectsCpu };
+            return new { status = "passed", autoSelectsCpu = gpu is null, forcedGpu = gpu ?? "unavailable" };
+        });
+        Stage("separationHealth", () =>
+        {
+            var health = new SeparationHealth();
+            long total = Rate * 2;
+            Check(health.NextCheck == Rate * 3 && !health.Overloaded(total), "Startup starvation leaked into the first check.");
+            Check(!health.Overloaded(total += Rate) && !health.Overloaded(total), "An isolated stall stopped playback.");
+            Check(!health.Overloaded(total += Rate / 2), "A half-window gap stopped playback.");
+            Check(!health.Overloaded(total += Rate) && health.Overloaded(total += Rate), "A sustained underrun was missed.");
+            Check(health.MissingFrames == Rate * 2 && health.NextCheck == Rate * 9, "The underrun report is misaligned.");
+            return new { status = "passed", recoveredSingleStall = true, caughtSustainedOverload = true };
         });
         Stage("preparedModel", VerifyPreparedModel);
         Stage("outputChannels", VerifyOutputChannels);
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
-        if (args.Length == 4) Stage("packagedStartup", () => VerifyStartup(args[3]));
+        if (args.Length == 4)
+        {
+            Stage("packagedStartup", () => VerifyStartup(args[3]));
+            Stage("packagedGpuTest", () => VerifyGpuTest(args[3], args[1]));
+        }
         Stage("window", () => VerifyWindow(args[1]));
         File.WriteAllText(Path.Combine(args[1], "windows-smoke.json"),
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         return exit;
+    }
+
+    private static object VerifyGpuTest(string app, string evidence)
+    {
+        string report = Path.Combine(Path.GetFullPath(evidence), "GPU-report.json");
+        var start = new ProcessStartInfo(Path.GetFullPath(app)) { UseShellExecute = false };
+        start.ArgumentList.Add("--test-gpu");
+        start.ArgumentList.Add(report);
+        using var process = Process.Start(start)!;
+        if (!process.WaitForExit(120000)) { process.Kill(entireProcessTree: true); throw new TimeoutException("GPU test timed out."); }
+        using var json = JsonDocument.Parse(File.ReadAllText(report));
+        var root = json.RootElement;
+        string? gpu = NativeAudio.DiscreteGpu();
+        Check(process.ExitCode == (gpu is null ? 2 : 0), $"Unexpected GPU test exit {process.ExitCode}: {root}");
+        Check(gpu is null
+            ? root.GetProperty("status").GetString() == "no-discrete-gpu" && !root.TryGetProperty("computeRtf", out _)
+            : root.GetProperty("device").GetString() == $"GPU · {gpu} (Vulkan)" && root.GetProperty("allFourStemsProducedAudio").GetBoolean(),
+            "The packaged GPU diagnostic did not identify the device it ran on.");
+        return new { status = "passed", diagnostic = root.Clone() };
     }
 
     private static object VerifyCable(string path)

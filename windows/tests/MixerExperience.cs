@@ -14,14 +14,14 @@ internal static partial class Program
     private static object VerifyPreparedModel()
     {
         using var cache = new PreparedSeparator();
-        cache.Preload(true).GetAwaiter().GetResult();
-        var handle = cache.Acquire(true);
+        cache.Preload(EngineMode.Cpu).GetAwaiter().GetResult();
+        var handle = cache.Acquire(EngineMode.Cpu);
         var samples = Enumerable.Repeat(.25f, 256).ToArray();
         var output = new float[samples.Length * 8];
         for (int i = 0; i < 12; i++)
             Check(NativeAudio.sep_split_process(handle, samples, samples, samples.Length, output) == 0, "CPU stream failed.");
         cache.Release();
-        var second = cache.Acquire(true);
+        var second = cache.Acquire(NativeAudio.DiscreteGpu() is null ? EngineMode.Automatic : EngineMode.Cpu);
         try
         {
             Check(second == handle, "The warmed model was reloaded for the next route.");
@@ -145,6 +145,13 @@ internal static partial class Program
             });
             Check(window.ConfirmHeadphones() == confirm, "Closing the microphone prompt must not consent to monitor.");
         }
+        using (var old = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings)))
+        {
+            var legacy = System.Text.Json.Nodes.JsonNode.Parse(old.RootElement.GetRawText())!.AsObject();
+            legacy.Remove("Engine");
+            legacy["PreferCpu"] = true;
+            File.WriteAllText(settings, legacy.ToJsonString());
+        }
         var restored = new MixerWindow(settings);
         bool closed = false;
         restored.Closed += (_, _) => closed = true;
@@ -153,11 +160,23 @@ internal static partial class Program
             restored.Show();
             restored.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             Check(!restored.TourLayer.IsVisible && restored.Text("tour.show") == window.Text("tour.show"), "First-run and language preferences were lost.");
+            Check(restored.Engine == EngineMode.Cpu, "A saved CPU preference was lost during migration.");
+            var dialog = new SettingsDialog(restored, "System", "en", false);
+            dialog.Show();
+            var engine = Children<ComboBox>(dialog).Single(c => AutomationProperties.GetAutomationId(c) == "engineMode");
+            Check(engine.Items.Count == 3 && (string)engine.Items[2] == "GPU (Vulkan)" && engine.SelectedIndex == 1, "Engine choices or migration failed.");
+            engine.SelectedIndex = 2;
+            Picture(dialog, Path.Combine(output, "gpu-settings.png"));
+            dialog.Close();
+            Check(restored.Engine == EngineMode.Gpu, "Selecting GPU in the settings did not reach the mixer.");
             restored.SetTray(false);
             restored.Close();
             Check(closed, "Closing with the tray disabled must exit the window.");
         }
         finally { if (!closed) restored.RequestQuit(); }
+        var reopened = new MixerWindow(settings);
+        Check(reopened.Engine == EngineMode.Gpu, "GPU preference did not survive reopening.");
+        reopened.RequestQuit();
         window.SetLanguage("de");
         var source = (Button)window.FindName("SourceButton");
         source.Content = "A very long application name to exercise the compact mixer at its fixed width";

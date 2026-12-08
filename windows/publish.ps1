@@ -59,6 +59,7 @@ if ($IncludeTestKit) {
     Copy-Item -LiteralPath (Join-Path $native "engine/$Configuration/scnet_abi_check.exe") -Destination $qa
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tests/Test-SCNet.ps1') -Destination $qa
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tests/Test-SCNet.cmd') -Destination $stage
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tests/Test-GPU.cmd') -Destination $stage
     (git -C $root rev-parse HEAD).Trim() | Set-Content (Join-Path $qa 'commit.txt') -Encoding ascii
 }
 Compress-Archive -Path "$stage/*" -DestinationPath $package -Force

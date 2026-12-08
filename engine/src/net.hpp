@@ -37,6 +37,8 @@ public:
     // model geometry (GGUF srf.* metadata; B defaults 576 / 18 / 1536 / 12, S' = 384 / 12 / 1024 / 6)
     void model_dims(int& dim, int& heads, int& ffn, int& n_layers) const;
 
+    const char* device_description() const;
+    bool uses_vulkan() const;
     void reset();
 
     // feats: 4*k frames x 128 channels x 128 bands (StreamingAnalysis layout, row-major); k may be 0.

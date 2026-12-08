@@ -356,6 +356,8 @@ int ScnetEngine::read_model(float* out8, int max) {
     return n;
 }
 
+double ScnetEngine::step_audio_ms() const { return 1000.0 * impl_->net->emit() * ScnetNet::kHop / 44100.0; }
+
 long long ScnetEngine::steps() const { return impl_->steps; }
 double ScnetEngine::step_ms_p95() const { return impl_->p95; }
 double ScnetEngine::step_ms_total() const { return impl_->total_ms; }

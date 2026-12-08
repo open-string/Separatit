@@ -124,6 +124,8 @@ API srf_stream* sep_split_open_on(const char* path, const char* backend, char* e
         if (size) std::snprintf(error, size, "No Vulkan driver is installed.");
         return nullptr;
     }
+    if (backend && std::strcmp(backend, "gpu-standard") == 0)
+        return srf_stream_open_sprime_tier(path, SRF_TIER_STANDARD, "gpu", error, size);
     return srf_stream_open_sprime_balanced_on(path, backend, error, size);
 }
 
@@ -132,6 +134,14 @@ API srf_stream* sep_split_open(const char* path, char* error, int length) {
 }
 
 API void sep_split_close(srf_stream* stream) { srf_stream_close(stream); }
+
+API const char* sep_split_device(srf_stream* stream) { return srf_stream_device(stream); }
+
+API const char* sep_split_error(srf_stream* stream) { return srf_stream_error(stream); }
+
+API double sep_split_step_audio_ms(srf_stream* stream) { return srf_stream_step_audio_ms(stream); }
+
+API double sep_split_total_ms(srf_stream* stream) { return srf_stream_step_ms_total(stream); }
 
 API int sep_split_reset(srf_stream* stream) { return srf_stream_reset(stream); }
 

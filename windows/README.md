@@ -2,7 +2,9 @@
 
 Separatit for Windows is a native WPF mixer for Windows 11 x64. The Windows x64 beta is available on Openstring. You can build it from this repository. [Download for Windows](https://openstring.fyi/download) · [Build instructions](#building)
 
-Builds from this repository include two separation models. **Automatic** uses S′ Balanced on a discrete Vulkan GPU and SCNet on the CPU when no discrete GPU is detected. To use SCNet on a GPU-equipped PC, choose **Settings → Separation engine → SCNet (CPU)**. Windows x64 separation requires AVX2 and FMA. The published beta linked above uses S′ Balanced and requires a discrete GPU. [S′ Balanced weights](../models/sprime_k13000ema_f16.gguf) · [SCNet weights](../models/scnet_plain_t80_f32.gguf) · [Model references](../README.md#model-and-citation)
+Builds from this repository include two separation models. **Automatic** uses S′ Balanced on a discrete Vulkan GPU and SCNet on the CPU when no discrete GPU is detected. Choose **Settings → Separation engine → GPU (Vulkan)** to require the discrete GPU, or **SCNet (CPU)** to force the CPU. While separating, the mixer shows the active device beneath the source. The GPU uses the Standard profile with a 160 ms step and about 417 ms of playback latency before the output device. Windows x64 separation requires AVX2 and FMA. The published beta linked above uses S′ Balanced and requires a discrete GPU. [S′ Balanced weights](../models/sprime_k13000ema_f16.gguf) · [SCNet weights](../models/scnet_plain_t80_f32.gguf) · [Model references](../README.md#model-and-citation)
+
+Windows test ZIPs include **Test-GPU.cmd**. Exit the mixer and double-click it to process 20 seconds of stereo audio through the same GPU model. The console shows the adapter, step time, compute RTF (under 1 means average processing keeps pace), and missing frames. It prints the path to `%TEMP%\Separatit-GPU-report.json`. **Test-SCNet.cmd** tests the CPU model separately.
 
 The audio host uses WASAPI and WinMM MIDI.
 
