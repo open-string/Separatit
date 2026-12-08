@@ -138,6 +138,68 @@ float interpolate(const std::vector<float>& signal, double time) {
     return signal[frame] + fraction * (signal[frame + 1] - signal[frame]);
 }
 
+bool preserves_voice_with_speaker_return(int rate) {
+    Canceller afc(sm_afc_open(rate, 1), sm_afc_close);
+    if (!afc) return false;
+    constexpr std::array packet_sizes{128, 5, 63, 255, 1, 96, 127, 32};
+    std::array<float, 255> mic{}, voice{}, left{}, right{}, backing_left{};
+    std::vector<float> played_left(10 * rate + left.size()), played_right(played_left.size());
+    Noise noise;
+    float gain = 0.65f, color_left = 0, color_right = 0, previous_noise = 0;
+    double pitch = 0, voice_cross = 0;
+    Reduction warm, talking, monitor_only, removed, recovered;
+    for (int time = 0, packet = 0; time < 10 * rate; ++packet) {
+        const int count = std::min(packet_sizes[packet % packet_sizes.size()], 10 * rate - time);
+        for (int i = 0; i < count; ++i) {
+            const double t = static_cast<double>(time + i) / rate;
+            const double syllable = std::fmod(t * 3.7, 1.0);
+            pitch += 2 * pi * (173 + 38 * std::sin(2 * pi * 0.7 * t)) / rate;
+            const float hiss = noise.sample();
+            // A pitched vowel followed by unvoiced consonants, independent of the backing.
+            const double vowel = std::sin(pi * std::min(1.0, syllable / 0.78));
+            const double fricative = std::sin(pi * std::clamp((syllable - 0.65) / 0.35, 0.0, 1.0));
+            voice[i] = t >= 2 && t < 8 ? 0.18 * vowel * vowel * (std::sin(pitch) + 0.4 * std::sin(3 * pitch))
+                + 0.045 * fricative * fricative * (hiss - previous_noise) : 0;
+            previous_noise = hiss;
+            color_left = 0.65f * color_left + 0.35f * noise.sample();
+            color_right = 0.65f * color_right + 0.35f * noise.sample();
+            const bool music = t < 4 || t >= 6;
+            backing_left[i] = left[i] = music ? 0.12f * color_left : 0;
+            right[i] = music ? 0.12f * color_right : 0;
+            const double past = time + i - 0.01925 * rate;
+            const float echo = 0.44f * interpolate(played_left, past) + 0.22f * interpolate(played_right, past - 37)
+                             - 0.12f * interpolate(played_left, past - 151);
+            // Remove the return while speaking, then restore it at the same delay with different polarity.
+            const float path_gain = t < 6 ? 1.0f : t < 8 ? 0.0f : -0.6f;
+            mic[i] = voice[i] + path_gain * echo;
+        }
+        sm_afc_mix_timed(afc.get(), time - rate * 0.013, time, mic.data(), count, 1,
+                         left.data(), 1, right.data(), 1, count, &gain, gain);
+        for (int i = 0; i < count; ++i) {
+            const int frame = time + i;
+            played_left[frame] = left[i];
+            played_right[frame] = right[i];
+            const float monitored = (left[i] - backing_left[i]) / gain;
+            const float error = monitored - voice[i];
+            if (frame >= rate && frame < 2 * rate) warm.add(mic[i], monitored);
+            if (frame >= 2 * rate && frame < 4 * rate) {
+                talking.add(voice[i], error);
+                voice_cross += voice[i] * monitored;
+            }
+            if (frame >= 4 * rate && frame < 6 * rate) monitor_only.add(voice[i], error);
+            if (frame >= 6 * rate && frame < 8 * rate) removed.add(voice[i], error);
+            if (frame >= 9 * rate) recovered.add(mic[i], monitored);
+        }
+        time += count;
+    }
+    const double voice_gain = 20 * std::log10(voice_cross / talking.before);
+    std::printf("%d Hz voice SNR %.1f dB (gain %+.2f dB), music stopped %.1f dB, return removed %.1f dB; "
+                "echo-only reduction %.1f dB before speech, %.1f dB after path change\n",
+                rate, talking.db(), voice_gain, monitor_only.db(), removed.db(), warm.db(), recovered.db());
+    return talking.db() > 18 && std::abs(voice_gain) < 0.5 && monitor_only.db() > 15 && removed.db() > 22
+        && warm.db() > 15 && recovered.db() > 10;
+}
+
 // Build the microphone from frames actually sent to the DAC, on its own ADC timeline.
 // Bursts of timing jitter, fractional clock drift and an acoustic-path step are independent.
 bool follows_device_clock(int rate) {
@@ -227,6 +289,10 @@ int main() {
     for (int rate : {44100, 48000}) {
         if (!preserves_clean_microphone(rate, false) || !preserves_clean_microphone(rate, true)) {
             std::fprintf(stderr, "%d Hz: AFC changed a microphone signal with no acoustic return.\n", rate);
+            return 1;
+        }
+        if (!preserves_voice_with_speaker_return(rate)) {
+            std::fprintf(stderr, "%d Hz: AFC damaged near-end speech or failed to recover the speaker path.\n", rate);
             return 1;
         }
         const double bypass = feedback_tail(rate, false);

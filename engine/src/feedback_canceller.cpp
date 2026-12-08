@@ -459,6 +459,47 @@ private:
     int count_ = 0, next_ = 0, phase_ = 0;
 };
 
+// Fit the subtraction gain on the capture clock. Pre-emphasis is only used to
+// measure the fit: a voiced vowel and its delayed monitor can share a pitch even
+// when the speaker isn't returning through the microphone.
+class EchoProjection {
+public:
+    explicit EchoProjection(int rate)
+        : window_step_(1.0f / (0.032f * rate)), gain_step_(1.0f / (0.005f * rate)), gap_limit_(rate / 10) {}
+
+    void reset() {
+        previous_time_ = -1;
+        previous_mic_ = previous_estimate_ = 0;
+        cross_ = power_ = gain_ = 0;
+    }
+
+    float subtract(int64_t time, float mic, float estimate) {
+        if (time == previous_time_ + 1) {
+            constexpr float pre_emphasis = 0.95f;
+            const float x = estimate - pre_emphasis * previous_estimate_;
+            const float y = mic - pre_emphasis * previous_mic_;
+            cross_ += window_step_ * (x * y - cross_);
+            power_ += window_step_ * (x * x - power_);
+            const float target = std::clamp(cross_ / (power_ + 1e-14f), 0.0f, 1.0f);
+            gain_ += gain_step_ * (target - gain_);
+        } else if (std::abs(time - previous_time_) > gap_limit_) {
+            reset();
+        }
+        previous_time_ = time;
+        previous_mic_ = mic;
+        previous_estimate_ = estimate;
+        // Capture APIs can zero-pad missing audio. Keep these samples silent.
+        return mic == 0 ? 0 : mic - gain_ * estimate;
+    }
+
+private:
+    const float window_step_, gain_step_;
+    const int gap_limit_;
+    int64_t previous_time_ = -1;
+    float previous_mic_ = 0, previous_estimate_ = 0;
+    float cross_ = 0, power_ = 0, gain_ = 0;
+};
+
 constexpr double no_time = std::numeric_limits<double>::quiet_NaN();
 static_assert(std::atomic<int>::is_always_lock_free);
 
@@ -468,8 +509,8 @@ struct sm_afc {
     sm_afc(int rate, int channels)
         : rate(rate), block(power_of_two(std::max(16, (rate + 749) / 750))), channels(channels),
           gain_step(1.0f / (0.004f * rate)), fft(2 * block), search(rate, block, channels), fine(rate),
-          history(rate, block, channels, fft), prediction(2 * block), error(2 * block),
-          reference_power(block + 1), mic(block) {
+          history(rate, block, channels, fft), projection(rate), prediction(2 * block),
+          error(2 * block), reference_power(block + 1) {
         for (int c = 0; c < channels; ++c) weights[c].resize(partitions, Spectrum(2 * block));
     }
 
@@ -494,22 +535,11 @@ struct sm_afc {
             const int count = std::min(block - phase, frames - offset);
             const int live = std::clamp(input_frames - offset, 0, count);
             if (live > 0) last_capture_frame = history.position() + live - 1;
-            float cross = 0, estimate_energy = 0;
-            for (int i = 0; i < live; ++i) {
-                const int index = phase + i;
-                mic[index] = limit(input[(offset + i) * input_stride]);
-                if (mic[index] == 0) continue;
-                const float estimate = predicted(index, fraction);
-                cross += mic[index] * estimate;
-                estimate_energy += estimate * estimate;
-            }
-            const float strength = std::clamp(cross / (estimate_energy + 1e-12f), 0.0f, 1.0f);
             for (int i = 0; i < count; ++i) {
                 const int index = phase + i;
-                const float raw = i < live ? mic[index] : 0;
+                const float raw = i < live ? limit(input[(offset + i) * input_stride]) : 0;
                 const float estimate = predicted(index, fraction);
-                // Some capture APIs zero-pad missing audio. Never synthesize an anti-echo into a gap.
-                const float residual = raw != 0 ? raw - strength * estimate : 0;
+                const float residual = delay && i < live ? projection.subtract(read + i, raw, estimate) : raw;
                 if (i < live) {
                     search.capture(read + i, raw);
                     fine.observe(read + i, capture_fraction, raw);
@@ -522,6 +552,7 @@ struct sm_afc {
                     mic_power += raw * raw;
                     residual_power += residual * residual;
                     prediction_power += estimate * estimate;
+                    mic_prediction_cross += raw * estimate;
                     meter_input += raw * raw;
                     meter_output += residual * residual;
                     ++valid;
@@ -573,6 +604,7 @@ private:
         history.reset();
         search.reset();
         fine.reset();
+        projection.reset();
         tracked_lag = 0;
         delay = pending_lag = 0;
         age = 0;
@@ -621,7 +653,7 @@ private:
     void start_block(int64_t reference_block) {
         head = reference_block;
         valid = 0;
-        mic_power = residual_power = prediction_power = 0;
+        mic_power = residual_power = prediction_power = mic_prediction_cross = 0;
         std::fill(error.real.begin(), error.real.end(), 0);
         std::fill(prediction.real.begin(), prediction.real.end(), 0);
         if (!delay) return;
@@ -647,13 +679,32 @@ private:
 
     int active_partitions() const { return std::min(age + 1, partitions); }
 
+    float learning_rate() {
+        // Measure the unscaled prediction. Fading out a stale estimate must not
+        // make the filter appear well calibrated. (2<m,p> - <p,p>)/<m,m> is
+        // the fraction of mic power explained by the current room response.
+        const float explained = (2 * mic_prediction_cross - prediction_power) / mic_power;
+        const float fit_step = valid / (0.055f * rate);
+        model_fit += fit_step * (std::clamp(explained, 0.0f, 1.0f) - model_fit);
+        if (model_fit > 0.85f) calibrated = true;
+
+        // A near-end syllable invalidates its own block. Require about 45 ms
+        // of agreement before learning resumes, even in the gaps between vowels.
+        const float agreement = std::clamp((explained - 0.60f) / 0.25f, 0.0f, 1.0f);
+        learning_confidence = std::min(agreement, learning_confidence + valid / (0.080f * rate));
+        if (calibrated) {
+            const float steady = std::clamp((learning_confidence - 0.55f) / 0.45f, 0.0f, 1.0f);
+            return 0.40f * steady * steady;
+        }
+        if (age < 4 * partitions) return 0.55f;
+        return 0.40f * std::clamp(prediction_power / (residual_power + 1e-10f), 0.08f, 1.0f);
+    }
+
     void adapt() {
         if (valid < block / 2 || mic_power < block * silence_power) return;
+        const float learning = learning_rate();
         if (!backed && !search.allow_return_learning() && history.position() > quiet_learning_end) return;
-        // Slow learning during double talk, where the part not explained by
-        // the speaker model has more energy than the estimated return.
-        const float learning = age < 4 * partitions ? 0.55f :
-            0.40f * std::clamp(prediction_power / (residual_power + 1e-10f), 0.08f, 1.0f);
+        if (learning < 1e-4f) return;
         std::fill(error.imag.begin(), error.imag.end(), 0);
         transform(error, false);
         for (int k = 0; k <= block; ++k) {
@@ -689,7 +740,12 @@ private:
 
     void track_delay() {
         // A single captured window cannot serve as two confirmations while input is missing.
-        if (history.position() - last_capture_frame > block) return;
+        const bool missing = history.position() - last_capture_frame > block;
+        if (missing || !backed) mismatched_scans = 0;
+        if (missing) {
+            learning_confidence = 0;
+            return;
+        }
         // After a DAC epoch change only the old physical lag is a useful hint.
         // Two fresh, independent matches are required before restarting the filter.
         if (!delay && timed && prior_path >= 0 && history.position() < hint_until && history.position() >= next_fine) {
@@ -705,7 +761,15 @@ private:
         if (tracked_lag && backed && history.position() >= next_fine) {
             next_fine = history.position() + rate / 100;
             const double local = fine.measure(history, static_cast<int>(std::round(tracked_lag)), 3, channels, false);
-            if (local && std::abs(local - tracked_lag) <= 3) follow(local);
+            const bool matches = local && std::abs(local - tracked_lag) <= 3;
+            if (matches) follow(local);
+            // Independent backing still reaches the mic at this lag, but the
+            // room response can change gain or polarity without changing delay.
+            mismatched_scans = matches && calibrated && model_fit < 0.20f ? mismatched_scans + 1 : 0;
+            if (mismatched_scans >= 12) {
+                acquire(local, local);
+                return;
+            }
         }
         const int coarse = search.scan(timed && reference_offset >= block);
         if (coarse == 0) return;
@@ -754,6 +818,10 @@ private:
 
     void acquire(double lag, double measured) {
         prior_path = -1;
+        projection.reset();
+        calibrated = false;
+        model_fit = learning_confidence = 0;
+        mismatched_scans = 0;
         tracked_lag = measured;
         delay = std::max(static_cast<double>(block), std::floor(lag) - 2 * block) + (lag - std::floor(lag));
         for (int c = 0; c < channels; ++c) {
@@ -792,19 +860,22 @@ private:
     DelaySearch search;
     FineDelay fine;
     RenderHistory history;
+    EchoProjection projection;
     std::array<std::vector<Spectrum>, 2> weights;
     Spectrum prediction, error;
-    std::vector<float> reference_power, mic;
+    std::vector<float> reference_power;
     int64_t expected_model_time = -1, head = 0, next_scan = 0, next_fine = 0, pending_time = 0, quiet_learning_end = 0;
     double delay = 0, pending_lag = 0, tracked_lag = 0;
     double prior_path = -1, hint_match = 0;
     int64_t hint_until = 0, last_capture_frame = -1;
     int age = 0, valid = 0, constraint = 0, missing_time = 0;
     double reference_offset = 0, expected_output = no_time, anchor = 0;
-    float mic_power = 0, residual_power = 0, prediction_power = 0;
+    float mic_power = 0, residual_power = 0, prediction_power = 0, mic_prediction_cross = 0;
+    float model_fit = 0, learning_confidence = 0;
+    int mismatched_scans = 0;
     int meter_frames = 0, meter_valid = 0;
     double meter_input = 0, meter_output = 0;
-    bool backed = false, timed = false;
+    bool backed = false, timed = false, calibrated = false;
 };
 
 sm_afc* sm_afc_open(int sample_rate, int stereo_speakers) {
