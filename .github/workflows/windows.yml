@@ -11,6 +11,9 @@ on:
       check_signing:
         type: boolean
         default: false
+      probe_devices:
+        type: boolean
+        default: false
       synthesis_baseline:
         type: string
         required: false
@@ -21,6 +24,39 @@ env:
   DRAFT_TAG: ${{ inputs.draft_tag }}
 
 jobs:
+  endpoints:
+    if: inputs.probe_devices
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+      - name: Verify the live Windows driver fixture
+        shell: pwsh
+        run: |
+          foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') { Set-Service $name -StartupType Manual; Start-Service $name }
+          $driver = Get-Content windows/Separatit/Assets/VBCable.json -Raw | ConvertFrom-Json
+          $archive = Join-Path $env:RUNNER_TEMP 'VB-CABLE.zip'
+          Invoke-WebRequest $driver.url -OutFile $archive
+          ./windows/tests/Enable-TestCable.ps1 -Archive $archive
+      - name: Exercise the player with the reference kit's WASAPI capture library
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'reference.zip'
+          gh api -H 'Accept: application/octet-stream' repos/open-string/Seperatit/releases/assets/851044041 > $zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive $zip "$env:RUNNER_TEMP/reference"
+          $test = 'windows/tests/Program.cs'
+          $code = [IO.File]::ReadAllText((Resolve-Path $test))
+          $entry = 'if (args is ["--route-probe", var folder]) { Console.WriteLine(JsonSerializer.Serialize(VerifyPlayerRouting(folder))); return 0; }'
+          [IO.File]::WriteAllText((Resolve-Path $test), $code.Replace('if (args is ["--tone"])', "$entry`n        if (args is [`"--tone`"])"))
+          dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained false -o probe "-p:SeparatitNativeDll=$env:RUNNER_TEMP/reference/separatit_native.dll"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./probe/Separatit.WindowsSmoke.exe --route-probe "$env:RUNNER_TEMP/evidence"
+          exit $LASTEXITCODE
   synthesis:
     if: ${{ !inputs.check_signing && inputs.synthesis_baseline != '' }}
     name: Compare S-prime synthesis on Windows x64
@@ -56,7 +92,7 @@ jobs:
         run: python .github/bench/compare_synthesis.py
 
   windows:
-    if: ${{ !inputs.check_signing }}
+    if: ${{ !inputs.check_signing && !inputs.probe_devices }}
     name: Windows x64 (beta)
     runs-on: windows-2025
     timeout-minutes: 60
