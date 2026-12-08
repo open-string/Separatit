@@ -6,6 +6,10 @@ on:
         type: choice
         default: windows-2025
         options: [windows-2025, windows-2022]
+      controlled_clock:
+        description: Check the full waveform at one fixed delay on a slowed callback clock
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -44,4 +48,8 @@ jobs:
           }
           Copy-Item b/Release/libopenblas.dll bins
       - name: Compare all eight channels, CPU time and real-time playback
+        if: ${{ ! inputs.controlled_clock }}
         run: python .github/bench/compare.py
+      - name: Compare callback output at identical delay with enough CPU time
+        if: ${{ inputs.controlled_clock }}
+        run: python .github/bench/compare.py --controlled-clock

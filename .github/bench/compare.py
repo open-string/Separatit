@@ -31,6 +31,7 @@ def run():
     ap=argparse.ArgumentParser()
     ap.add_argument('--bins',default='bins');ap.add_argument('--model',default='models/scnet_plain_t80_f32.gguf')
     ap.add_argument('--out',default='ab-results');ap.add_argument('--no-live',action='store_true')
+    ap.add_argument('--controlled-clock',action='store_true')
     ap.add_argument('--kinds',nargs='+',default=['base','reuse','new','new','reuse','base'])
     args=ap.parse_args()
     out=Path(args.out);out.mkdir(exist_ok=True)
@@ -40,15 +41,28 @@ def run():
     input_file=out/'test-15s.f32';input_file.write_bytes(audio)
     assert hashlib.sha256(Path(args.model).read_bytes()).hexdigest()=='bd43949784a40b85528b15a8027ece4167ddeab98012169b4cb8f97b56fd55a1'
     times=[]; waves={};quality={}
-    def trial(kind,mode,filename,delay=None):
+    def trial(kind,mode,filename,delay=None,clock_scale=None):
         exe=(Path(args.bins)/(kind+('.exe' if os.name=='nt' else ''))).resolve()
         cmd=[str(exe),args.model,str(input_file),mode,str(filename)]
         if delay is not None:cmd.append(str(delay))
+        if clock_scale is not None:cmd.append(str(clock_scale))
         result=subprocess.run(cmd,check=True,text=True,capture_output=True)
         d=json.loads(next(l[7:] for l in result.stdout.splitlines() if l.startswith('RESULT ')))
         d['kind']=kind;times.append(d)
         print('AB_RUN '+json.dumps(d),flush=True)
         return d
+    if args.controlled_clock:
+        # Give the two-vCPU VM time to finish every callback at a common playback delay.
+        for kind in ('base','new','reuse'):
+            wav=out/(kind+'.f32')
+            row=trial(kind,'live',wav,delay=2000,clock_scale=3.5)
+            assert row['delay_frames']==96000 and row['starved_frames']==0
+            if kind!='base':
+                q=compare(out/'base.f32',wav)
+                gold=golden(wav,Path('engine/tools/fixtures/scnet-48000.f32'))
+                print('AB_FIXED_QUALITY '+kind+' '+json.dumps({'channels':q,'golden_relative_rms':gold}),flush=True)
+                assert max(x['rel_rms'] for x in q)<1e-4 and max(gold)<.002
+        return
     for kind in args.kinds:
         filename=out/(kind+'.f32')
         trial(kind,'offline',filename if kind not in waves else '-')

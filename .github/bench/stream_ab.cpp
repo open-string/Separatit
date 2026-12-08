@@ -86,7 +86,7 @@ static void offline(const char* model,Audio& a){
     printf("]}\n");
 }
 #ifndef SCNET_MODEL_ONLY
-static void live(const char* model,Audio& a,int requested_delay_ms){
+static void live(const char* model,Audio& a,int requested_delay_ms,double clock_scale){
     char err[256]{};
     std::unique_ptr<srf_stream,decltype(&srf_stream_close)> s(srf_stream_open_scnet(model,requested_delay_ms,err,sizeof(err)),srf_stream_close);
     if(!s)throw std::runtime_error(err);
@@ -104,7 +104,7 @@ static void live(const char* model,Audio& a,int requested_delay_ms){
         if(srf_stream_process(s.get(),l,r,n,out.data())!=0)throw std::runtime_error("audio callback");
         a.copy(out.data(),n,pos-delay);
         int prev=pos;pos+=n;
-        std::this_thread::sleep_until(begin+std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(double(pos)/rate)));
+        std::this_thread::sleep_until(begin+std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(clock_scale*pos/rate)));
         if(prev<3*rate && pos>=3*rate){start=Clock::now();c0=cpu_seconds();steps0=srf_stream_steps(s.get());}
         if(pos==a.frames){cpu=cpu_seconds()-c0;wall=std::chrono::duration<double>(Clock::now()-start).count();steps1=srf_stream_steps(s.get());}
     }
@@ -118,7 +118,7 @@ int main(int argc,char**argv){
     Audio a(argv[2]);
     if(std::string(argv[3])=="offline")offline(argv[1],a);
 #ifndef SCNET_MODEL_ONLY
-    else live(argv[1],a,argc>5?std::atoi(argv[5]):0);
+    else live(argv[1],a,argc>5?std::atoi(argv[5]):0,argc>6?std::atof(argv[6]):1.0);
 #else
     else return 2;
 #endif
