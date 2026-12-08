@@ -1,0 +1,64 @@
+name: Windows SCNet benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        default: windows-2025
+        options: [windows-2025, windows-2022]
+      controlled_clock:
+        description: Check the full waveform at one fixed delay on a slowed callback clock
+        type: boolean
+        default: false
+      eight_workers:
+        description: Use the eight inference workers selected on a twelve-thread desktop
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ${{ inputs.platform }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build the original and optimized Windows CPU engines
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors
+          $src = 'engine/src/scnet/scnet_net.cpp'
+          $candidate = [IO.File]::ReadAllText((Join-Path $PWD $src))
+          $original = (git show "385cf1f:${src}") -join "`n"
+          if ($LASTEXITCODE -or $original.Length -lt 100000) { throw 'Missing baseline' }
+          $row = (git show "2eb91e0:${src}") -join "`n"
+          if ($LASTEXITCODE -or $row.Length -lt 100000) { throw 'Missing row-first six-row kernel' }
+          Add-Content engine/CMakeLists.txt '
+          add_executable(scnet_stream_ab ../.github/bench/stream_ab.cpp)
+          target_link_libraries(scnet_stream_ab PRIVATE srf_stream)'
+          New-Item -ItemType Directory -Path bins | Out-Null
+          cmake -S engine -B b -A x64 -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DSRF_BUILD_TOOLS=ON
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($variant in 'base','new','tile') {
+            $code = @{'base'=$original;'new'=$row;'tile'=$candidate}[$variant]
+            [IO.File]::WriteAllText((Join-Path $PWD $src),$code)
+            cmake --build b --config Release --target scnet_stream_ab --parallel 2
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Copy-Item b/Release/scnet_stream_ab.exe "bins/$variant.exe"
+          }
+          Copy-Item b/Release/libopenblas.dll bins
+      - name: Compare all eight channels, CPU time and real-time playback
+        if: ${{ ! inputs.controlled_clock && ! inputs.eight_workers }}
+        run: python .github/bench/compare.py
+      - name: Compare the eight-worker matrix sizes at identical completed work
+        if: ${{ inputs.eight_workers }}
+        env:
+          SCRATCH_WORKERS: '8'
+        run: python .github/bench/compare.py --no-live
+      - name: Compare callback output at identical delay with enough CPU time
+        if: ${{ ! inputs.eight_workers && (inputs.controlled_clock || inputs.platform == 'windows-2025') }}
+        run: python .github/bench/compare.py --controlled-clock
