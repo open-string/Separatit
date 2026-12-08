@@ -27,10 +27,13 @@ function Write-Input([int]$rate, [int]$seconds) {
 function Run-Trial([string[]]$Options) {
     $oldPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'  # The native tool reports its timing on stderr.
+    # The process inherits a Unicode working directory. Use ASCII relative
+    # filenames at the native CLI boundary, including on legacy code pages.
+    Push-Location -LiteralPath $temp
     try {
-        $lines = @(& $exe $model (Join-Path $temp 'input.f32') (Join-Path $temp 'out.f32') @Options 2>&1)
+        $lines = @(& $exe 'model.gguf' 'input.f32' 'out.f32' @Options 2>&1)
         $code = $LASTEXITCODE
-    } finally { $ErrorActionPreference = $oldPreference }
+    } finally { Pop-Location; $ErrorActionPreference = $oldPreference }
     $message = ($lines | ForEach-Object { "$_" }) -join [Environment]::NewLine
     Log $message
     return @{ Code = $code; Message = $message }
@@ -71,6 +74,7 @@ try {
     $cpu = Get-CimInstance Win32_Processor
     Log "CPU: $($cpu.Name -join ', ') / $([Environment]::ProcessorCount) logical processors"
     Log "OS: $([Environment]::OSVersion.VersionString)"
+    Copy-Item -LiteralPath $model -Destination (Join-Path $temp 'model.gguf')
     Log 'Measuring 60 seconds of stereo audio...'
     Write-Input 44100 60
     $offline = Run-Trial -Options @('--model')
