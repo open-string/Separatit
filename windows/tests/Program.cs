@@ -280,13 +280,7 @@ internal static partial class Program
                   window.FindName("SourceButton") is Button && window.FindName("OutputButton") is Button &&
                   window.FindName("JamButton") is Button, "One or more primary controls are missing.");
             VerifyMixerInteractions(window, output, settings);
-            var image = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight),
-                96, 96, PixelFormats.Pbgra32);
-            image.Render(window);
-            var png = new PngBitmapEncoder();
-            png.Frames.Add(BitmapFrame.Create(image));
-            using var file = File.Create(Path.Combine(output, "mixer-window.png"));
-            png.Save(file);
+            var image = Picture(window, Path.Combine(output, "mixer-window.png"));
             var outputButton = (Button)window.FindName("OutputButton");
             outputButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var entries = outputButton.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).ToArray();

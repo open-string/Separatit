@@ -61,16 +61,20 @@ internal static partial class Program
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-    private static void Picture(Window window, string path)
+    private static RenderTargetBitmap Picture(Window window, string path)
     {
         window.UpdateLayout();
-        var image = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight),
+        // Theme resources and text changes reach the retained drawing on a dispatcher render pass.
+        window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        var client = (FrameworkElement)window.Content;
+        var image = new RenderTargetBitmap((int)Math.Ceiling(client.ActualWidth), (int)Math.Ceiling(client.ActualHeight),
             96, 96, PixelFormats.Pbgra32);
-        image.Render(window);
+        image.Render(client);
         var png = new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(image));
         using var file = File.Create(path);
         png.Save(file);
+        return image;
     }
 
     private static void VerifyMixerInteractions(MixerWindow window, string output, string settings)
@@ -124,7 +128,12 @@ internal static partial class Program
                 var prompt = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
                 var ok = Children<Button>(prompt).Single();
                 Check(Equals(ok.Content, window.Text("headphonesConnected")), "Headphone acknowledgement was not localized.");
-                if (confirm) Click(ok); else prompt.Close();
+                if (confirm)
+                {
+                    Picture(prompt, Path.Combine(output, "microphone-zh.png"));
+                    Click(ok);
+                }
+                else prompt.Close();
             });
             Check(window.ConfirmHeadphones() == confirm, "Closing the microphone prompt must not consent to monitor.");
         }
@@ -141,8 +150,16 @@ internal static partial class Program
             Check(closed, "Closing with the tray disabled must exit the window.");
         }
         finally { if (!closed) restored.RequestQuit(); }
+        window.SetLanguage("de");
+        var source = (Button)window.FindName("SourceButton");
+        source.Content = "A very long application name to exercise the compact mixer at its fixed width";
+        window.UpdateLayout();
+        double right = source.TranslatePoint(new Point(source.ActualWidth, 0), window).X;
+        Check(right <= separation.TranslatePoint(new Point(), window).X, "Long source name covered the separation switch.");
         window.SetLanguage("en");
         window.SetAppearance("Light");
         Click(reset);
+        Check(mainSlider.Value == 100 && !reset.IsEnabled && window.SourceLabel.Text == "Source" &&
+            ((SolidColorBrush)window.BrushFor("Surface")).Color == Colors.White, "Reset or live appearance/language change was not applied.");
     }
 }
