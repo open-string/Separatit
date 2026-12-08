@@ -116,9 +116,10 @@ API int sep_gpu_name(char* name, int length) {
     return srf_stream_discrete_gpu(name, length > 0 ? static_cast<size_t>(length) : 0);
 }
 
-// backend: "gpu" for the app; the smoke test also uses "cpu" on runners without a GPU.
+// SCNet runs independently of the ggml backend registry and the Vulkan loader.
 API srf_stream* sep_split_open_on(const char* path, const char* backend, char* error, int length) {
     const size_t size = length > 0 ? static_cast<size_t>(length) : 0;
+    if (backend && std::strcmp(backend, "scnet") == 0) return srf_stream_open_scnet(path, 0, error, size);
     if (backend && std::strcmp(backend, "cpu") != 0 && !vulkan_loader_present()) {
         if (size) std::snprintf(error, size, "No Vulkan driver is installed.");
         return nullptr;

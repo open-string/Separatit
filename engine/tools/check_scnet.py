@@ -1,0 +1,86 @@
+"""Validate a packaged SCNet model against samples from 8e350b3 / Apple Accelerate."""
+import argparse
+import math
+import random
+import re
+import subprocess
+import tempfile
+from array import array
+from pathlib import Path
+
+FIXTURES = Path(__file__).with_name("fixtures")
+
+
+def mixture(rate, seconds, path):
+    rng = random.Random(792)
+    left, right = array("f"), array("f")
+    for i in range(2 * rate):
+        t = i / rate
+        beat = t % 0.5
+        decay = math.exp(-14 * beat)
+        hat = 0.08 * math.exp(-65 * (t % 0.25)) * rng.uniform(-1, 1)
+        bass = 0.18 * math.sin(math.tau * 55 * t) * (1 - .3 * decay)
+        kick = .25 * math.sin(math.tau * 62 * beat + 1.3 * (1 - math.exp(-50 * beat))) * decay
+        left.append(bass + kick + .12 * math.sin(math.tau * (220 if t < 1 else 330) * t) + hat)
+        right.append(.82 * bass + kick + .1 * math.sin(math.tau * 275 * t) + .7 * hat)
+    with path.open("wb") as f:
+        for channel in (left, right):
+            for _ in range(seconds // 2):
+                channel.tofile(f)
+
+
+def samples(path, rate):
+    # Sample all eight planes across startup and multiple burst boundaries.
+    rng = random.Random(1985)
+    offsets = sorted(rng.sample(range(rate // 8, 5 * rate), 128))
+    frames, extra = divmod(path.stat().st_size, 8 * 4)
+    if extra or frames < 5 * rate:
+        raise ValueError(f"Invalid planar output length {path.stat().st_size}")
+    values = array("f")
+    with path.open("rb") as f:
+        for ch in range(8):
+            for offset in offsets:
+                f.seek((ch * frames + offset) * 4)
+                values.fromfile(f, 4)
+    return values
+
+
+def check(executable, weights, directory, rate, seconds):
+    model = rate == 44100
+    src, dst = directory / "input.f32", directory / "out.f32"
+    mixture(rate, seconds, src)
+    run = subprocess.run([str(executable), str(weights), str(src), str(dst)] + (["--model"] if model else []),
+                         capture_output=True, text=True)
+    print(run.stderr, flush=True)
+    run.check_returncode()
+    if model:
+        rtf = re.search(r"RTF ([0-9.]+)", run.stderr)
+        if not rtf or float(rtf[1]) >= 1:
+            raise ValueError("SCNet CPU throughput is below real time")
+    elif dst.stat().st_size != seconds * rate * 8 * 4:
+        raise ValueError("Host did not deliver every input frame")
+    actual = samples(dst, rate)
+    expected = array("f")
+    expected.frombytes((FIXTURES / f"scnet-{rate}.f32").read_bytes())
+    if len(expected) != len(actual):
+        raise ValueError("Invalid SCNet reference")
+    width = len(actual) // 8
+    errors = []
+    for ch in range(8):
+        sl = slice(ch * width, (ch + 1) * width)
+        ref = expected[sl]
+        err = sum((a - b) ** 2 for a, b in zip(actual[sl], ref))
+        errors.append(math.sqrt(err / sum(b * b for b in ref)))
+    print(f"{rate} Hz per-plane relative RMS error: " + ", ".join(f"{e:.6g}" for e in errors), flush=True)
+    if not all(e < 0.002 for e in errors):
+        raise ValueError("Stem output differs from the Apple reference")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("executable", type=Path)
+    parser.add_argument("weights", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as temp:
+        for rate, seconds in [(44100, 60), (48000, 12)]:
+            check(args.executable.resolve(), args.weights.resolve(), Path(temp), rate, seconds)

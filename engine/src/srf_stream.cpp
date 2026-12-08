@@ -21,6 +21,9 @@
 #include <thread>
 #include <vector>
 
+#ifdef SRF_HAVE_SCNET
+#include "scnet/scnet_stream.h"
+#endif
 #include "audio_fifo.hpp"
 #include "dsp.hpp"
 #include "ggml-backend.h"
@@ -65,6 +68,11 @@ struct srf_stream {
 
     // engine objects (worker thread only, guarded by eng_mu; built on open before the thread starts)
     std::mutex eng_mu;
+#ifdef SRF_HAVE_SCNET
+    std::unique_ptr<scnet::ScnetEngine> scnet;
+    static constexpr int burst_block = 4096;
+    std::vector<float> burst;
+#endif
     std::unique_ptr<SubRoFormerNet> net;
     std::unique_ptr<StreamingAnalysis> an;
     std::unique_ptr<StreamingSynthesis> sy;
@@ -139,6 +147,13 @@ struct srf_stream {
     }
 
     void reset_engine() {
+#ifdef SRF_HAVE_SCNET
+        if (scnet) {
+            std::string error;
+            if (!scnet->reset(error)) throw std::runtime_error(error);
+            return;
+        }
+#endif
         net->reset();
         an->reset();
         sy->reset();
@@ -153,16 +168,34 @@ struct srf_stream {
         reset_engine();
     }
 
-    void publish(const std::vector<float>& separated) {
-        const int64_t count = int64_t(separated.size() / output_channels);
+    void publish(const float* separated, int64_t count) {
         const int64_t first = output_frame;
         output_frame += count;
         // Advance by the whole engine block, even if it arrived after its playback deadline.
         const int64_t late = std::max<int64_t>(0, played.load(std::memory_order_relaxed) - first);
         if (late >= count) return;
         std::array<const float*, output_channels> planes;
-        for (size_t c = 0; c < planes.size(); ++c) planes[c] = separated.data() + c * count + late;
+        for (size_t c = 0; c < planes.size(); ++c) planes[c] = separated + c * count + late;
         output.push(planes, size_t(count - late), first + late);
+    }
+
+    void process_block(const float* block) {
+#ifdef SRF_HAVE_SCNET
+        if (scnet) {
+            scnet->push(block, block + chunk, chunk);
+            while (int count = scnet->read(burst.data(), burst_block)) publish(burst.data(), count);
+            // The getters are read by the host while the worker is running.
+            steps.store(scnet->steps(), std::memory_order_relaxed);
+            step_ms.p95.store(scnet->step_ms_p95(), std::memory_order_relaxed);
+            step_ms.total.store(scnet->step_ms_total(), std::memory_order_relaxed);
+            return;
+        }
+#endif
+        const long long before = now_us();
+        const auto separated = separate(block);
+        publish(separated.data(), int64_t(separated.size() / output_channels));
+        step_ms.add((now_us() - before) / 1e3);
+        steps.fetch_add(1, std::memory_order_relaxed);
     }
 
     void worker_loop() {
@@ -180,10 +213,7 @@ struct srf_stream {
                 }
                 input.pull({block.data(), block.data() + chunk}, size_t(chunk), input_frame);
                 input_frame += chunk;
-                const long long before = now_us();
-                publish(separate(block.data()));
-                step_ms.add((now_us() - before) / 1e3);
-                steps.fetch_add(1, std::memory_order_relaxed);
+                process_block(block.data());
             }
         } catch (const std::exception& e) {
             publish_error(e.what());
@@ -282,6 +312,51 @@ srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char
 
 srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, size_t err_len) {
     return srf_stream_open_sprime_tier(gguf_path, SRF_TIER_LOW_LATENCY, nullptr, err, err_len);
+}
+
+srf_stream* srf_stream_open_scnet(const char* path, int delay_ms, char* err, size_t err_len) {
+    auto fail = [&](const char* msg) -> srf_stream* {
+        if (err && err_len) std::snprintf(err, err_len, "%s", msg);
+        return nullptr;
+    };
+#ifdef SRF_HAVE_SCNET
+    if (!path || !*path) return fail("SCNet model path is empty");
+    try {
+        auto e = std::make_unique<srf_stream>();
+#if defined(__APPLE__)
+        if (!e->ready) return fail("cannot create the SCNet worker semaphore");
+#endif
+        std::string error;
+        e->scnet = scnet::ScnetEngine::open(path, error);
+        if (!e->scnet) return fail(error.c_str());
+        e->chunk = 1024;
+        // Each pass releases 743 ms of audio. Keep one burst plus scheduling
+        // headroom in the queues even when a host requests a short delay.
+        if (delay_ms <= 0) {
+            const auto frames = e->scnet->latency_host_samples();
+            int margin_ms = 250;
+#if defined(_WIN32)
+            // Measure the all-padding first pass on this CPU. It has no audible
+            // output and would otherwise occupy the first live callback period.
+            float silence = 0;
+            e->scnet->push(&silence, &silence, 0);
+            margin_ms = std::max(margin_ms, int(std::ceil(e->scnet->step_ms_p95() * 1.4)) + 50);
+#endif
+            delay_ms = int((frames * 1000 + kSampleRate - 1) / kSampleRate) + margin_ms;
+        }
+        e->delay = int(int64_t(delay_ms) * kSampleRate / 1000);
+        e->input.allocate(kSampleRate * 2);
+        e->output.allocate(size_t(e->delay) + 73728);
+        e->burst.resize(srf_stream::output_channels * srf_stream::burst_block);
+        e->played = -int64_t(e->delay);
+        e->worker = std::thread(&srf_stream::worker_loop, e.get());
+        return e.release();
+    } catch (const std::exception& ex) {
+        return fail(ex.what());
+    }
+#else
+    return fail("SCNet is unavailable on this architecture");
+#endif
 }
 
 int srf_stream_discrete_gpu(char* name, size_t name_len) {

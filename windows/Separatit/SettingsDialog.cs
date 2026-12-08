@@ -6,7 +6,7 @@ namespace Separatit;
 
 internal sealed class SettingsDialog : Window
 {
-    internal SettingsDialog(MixerWindow owner, string appearance, string language, bool tray)
+    internal SettingsDialog(MixerWindow owner, string appearance, string language, bool tray, bool preferCpu)
     {
         Owner = owner;
         Title = owner.Text("settings");
@@ -26,6 +26,14 @@ internal sealed class SettingsDialog : Window
         {
             if (appearanceChoice.SelectedIndex >= 0) owner.SetAppearance(choices[appearanceChoice.SelectedIndex].Item1);
         };
+
+        var engine = new ComboBox
+        {
+            ItemsSource = new[] { owner.Text("automaticEngine"), "SCNet (CPU)" },
+            SelectedIndex = preferCpu ? 1 : 0, Width = 148
+        };
+        panel.Children.Add(Row(owner.Text("separationEngine"), engine));
+        engine.SelectionChanged += async (_, _) => await owner.SetCpuPreference(engine.SelectedIndex == 1);
 
         var trayCheck = new CheckBox { IsChecked = tray, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(Row(owner.Text("tray"), trayCheck));

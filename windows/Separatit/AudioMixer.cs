@@ -12,7 +12,7 @@ namespace Separatit;
 
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
     bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable,
-    bool SynthDrums = false)
+    bool SynthDrums = false, bool PreferCpu = false)
 {
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
 }
@@ -113,7 +113,7 @@ internal sealed class AudioMixer : IDisposable
             ISampleProvider? backing = process is null ? virtualSource?.Source : AtMixRate(process);
             if (route.Separate)
             {
-                split = NativeAudio.OpenSeparator(Path.Combine(AppContext.BaseDirectory, "models", "sprime_k13000ema_f16.gguf"));
+                split = NativeAudio.OpenSelectedSeparator(route.PreferCpu);
                 LatencyMilliseconds = (int)Math.Round(NativeAudio.sep_split_delay(split) * 1000d / Rate);
             }
             if (cancellationToken.IsCancellationRequested) { ready.TrySetCanceled(cancellationToken); return; }

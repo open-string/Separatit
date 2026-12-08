@@ -106,6 +106,7 @@ struct Strings {
     let lowLatency: String
     let standardTier: String
     let powerSaving: String
+    let lightweightTier: String
     let aboutMilliseconds: (Int) -> String
     let performanceNote: String
 
@@ -142,6 +143,9 @@ struct Strings {
         case .lowLatency: lowLatency
         case .standard: standardTier
         case .powerSaving: powerSaving
+        #if os(macOS)
+        case .lightweight: lightweightTier
+        #endif
         }
     }
 
@@ -221,7 +225,7 @@ extension Strings {
         openMixer: "Open Separatit", quit: "Quit Separatit",
         language: "Language",
         languageNote: "macOS menus change the next time you open Separatit.",
-        performance: "Performance", lowLatency: "Low Latency", standardTier: "Standard", powerSaving: "Power Saving",
+        performance: "Performance", lowLatency: "Low Latency", standardTier: "Standard", powerSaving: "Power Saving", lightweightTier: "Lightweight",
         aboutMilliseconds: { "about \($0) ms" },
         performanceNote: "Power Saving leaves more room for brief spikes in system load. Low Latency uses more GPU and CPU. Separation restarts briefly when you change this.",
         noOutput: "No system output found. Connect speakers or headphones and try again.",
@@ -278,7 +282,7 @@ extension Strings {
         openMixer: "打开 Separatit", quit: "退出 Separatit",
         language: "语言",
         languageNote: "macOS 自带菜单会在下次打开 Separatit 时切换。",
-        performance: "性能", lowLatency: "低延迟", standardTier: "标准", powerSaving: "省电",
+        performance: "性能", lowLatency: "低延迟", standardTier: "标准", powerSaving: "省电", lightweightTier: "轻量",
         aboutMilliseconds: { "约 \($0) 毫秒" },
         performanceNote: "省电模式会保留更多缓冲，以应对短时的系统负载波动。低延迟模式占用更多 GPU 和 CPU。更改后，分离会短暂重新开始。",
         noOutput: "找不到系统输出。请连接扬声器或耳机后重试。",
@@ -335,7 +339,7 @@ extension Strings {
         openMixer: "打開 Separatit", quit: "結束 Separatit",
         language: "語言",
         languageNote: "macOS 內建選單會在下次打開 Separatit 時切換。",
-        performance: "效能", lowLatency: "低延遲", standardTier: "標準", powerSaving: "省電",
+        performance: "效能", lowLatency: "低延遲", standardTier: "標準", powerSaving: "省電", lightweightTier: "輕量",
         aboutMilliseconds: { "約 \($0) 毫秒" },
         performanceNote: "省電模式會保留更多緩衝，以因應短暫的系統負載波動。低延遲模式會使用更多 GPU 和 CPU。變更後，分離會短暫重新開始。",
         noOutput: "找不到系統輸出。請連接喇叭或耳機後再試一次。",
@@ -392,7 +396,7 @@ extension Strings {
         openMixer: "Separatitを開く", quit: "Separatitを終了",
         language: "言語",
         languageNote: "macOS標準のメニューは、次にSeparatitを開いたときに切り替わります。",
-        performance: "パフォーマンス", lowLatency: "低遅延", standardTier: "標準", powerSaving: "省電力",
+        performance: "パフォーマンス", lowLatency: "低遅延", standardTier: "標準", powerSaving: "省電力", lightweightTier: "軽量",
         aboutMilliseconds: { "約\($0)ミリ秒" },
         performanceNote: "省電力モードは一時的な負荷の増加に備えてバッファを多めに取ります。低遅延モードでは GPU と CPU の負荷が増えます。変更すると、分離がいったん再開されます。",
         noOutput: "システムの出力が見つかりません。スピーカーまたはヘッドフォンを接続して、もう一度お試しください。",
@@ -450,7 +454,7 @@ extension Strings {
         openMixer: "Separatit 열기", quit: "Separatit 종료",
         language: "언어",
         languageNote: "macOS 기본 메뉴는 다음에 Separatit를 열 때 바뀝니다.",
-        performance: "성능", lowLatency: "낮은 지연", standardTier: "표준", powerSaving: "절전",
+        performance: "성능", lowLatency: "낮은 지연", standardTier: "표준", powerSaving: "절전", lightweightTier: "가벼운 분리",
         aboutMilliseconds: { "약 \($0)ms" },
         performanceNote: "절전 모드는 일시적인 시스템 부하 증가에 대비해 버퍼를 더 확보합니다. 낮은 지연 모드는 GPU와 CPU를 더 많이 사용합니다. 변경하면 분리가 잠시 다시 시작됩니다.",
         noOutput: "시스템 출력을 찾을 수 없습니다. 스피커나 헤드폰을 연결한 후 다시 시도하세요.",
@@ -507,7 +511,7 @@ extension Strings {
         openMixer: "Abrir Separatit", quit: "Salir de Separatit",
         language: "Idioma",
         languageNote: "Los menús de macOS cambiarán la próxima vez que abras Separatit.",
-        performance: "Rendimiento", lowLatency: "Baja latencia", standardTier: "Estándar", powerSaving: "Ahorro de energía",
+        performance: "Rendimiento", lowLatency: "Baja latencia", standardTier: "Estándar", powerSaving: "Ahorro de energía", lightweightTier: "Ligero",
         aboutMilliseconds: { "unos \($0) ms" },
         performanceNote: "Ahorro de energía deja más margen para picos breves de carga. Baja latencia usa más GPU y CPU. La separación se reinicia brevemente al cambiar este ajuste.",
         noOutput: "No se encontró ninguna salida. Conecta unos altavoces o auriculares y vuelve a intentarlo.",
@@ -564,7 +568,7 @@ extension Strings {
         openMixer: "Ouvrir Separatit", quit: "Quitter Separatit",
         language: "Langue",
         languageNote: "Les menus de macOS changeront à la prochaine ouverture de Separatit.",
-        performance: "Performances", lowLatency: "Faible latence", standardTier: "Standard", powerSaving: "Économie d’énergie",
+        performance: "Performances", lowLatency: "Faible latence", standardTier: "Standard", powerSaving: "Économie d’énergie", lightweightTier: "Léger",
         aboutMilliseconds: { "environ \($0) ms" },
         performanceNote: "Économie d’énergie laisse davantage de marge lors de brefs pics de charge. Faible latence sollicite davantage le GPU et le processeur. La séparation redémarre brièvement après ce changement.",
         noOutput: "Aucune sortie détectée. Connectez des haut-parleurs ou un casque, puis réessayez.",
@@ -621,7 +625,7 @@ extension Strings {
         openMixer: "Separatit öffnen", quit: "Separatit beenden",
         language: "Sprache",
         languageNote: "Die macOS-Menüs ändern sich, wenn du Separatit das nächste Mal öffnest.",
-        performance: "Leistung", lowLatency: "Niedrige Latenz", standardTier: "Standard", powerSaving: "Energie sparen",
+        performance: "Leistung", lowLatency: "Niedrige Latenz", standardTier: "Standard", powerSaving: "Energie sparen", lightweightTier: "Leichtgewichtig",
         aboutMilliseconds: { "etwa \($0) ms" },
         performanceNote: "Energiesparen bietet mehr Puffer für kurze Lastspitzen. Niedrige Latenz beansprucht GPU und CPU stärker. Beim Ändern wird die Trennung kurz neu gestartet.",
         noOutput: "Keine Systemausgabe gefunden. Schließe Lautsprecher oder Kopfhörer an und versuche es erneut.",

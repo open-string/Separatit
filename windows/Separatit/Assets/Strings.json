@@ -1,6 +1,7 @@
 {
   "en": {
-    "gpuRequired": "Separatit needs a discrete graphics card (NVIDIA, AMD Radeon or Intel Arc) with an up-to-date driver. No discrete GPU was found on this PC, so Separatit will close.",
+    "separationEngine": "Separation engine",
+    "automaticEngine": "Automatic",
     "systemAudio": "System Audio",
     "source": "Source",
     "chooseSource": "Choose an audio source",
@@ -93,7 +94,8 @@
     "cancel": "Cancel"
   },
   "zh-Hans": {
-    "gpuRequired": "Separatit 需要独立显卡（NVIDIA、AMD Radeon 或 Intel Arc），并安装最新的显卡驱动。这台电脑上没有找到独立显卡，Separatit 将退出。",
+    "separationEngine": "分离引擎",
+    "automaticEngine": "自动",
     "systemAudio": "系统音频",
     "source": "音源",
     "chooseSource": "选择音源",
@@ -186,7 +188,8 @@
     "cancel": "取消"
   },
   "zh-Hant": {
-    "gpuRequired": "Separatit 需要獨立顯示卡（NVIDIA、AMD Radeon 或 Intel Arc），並安裝最新的顯示卡驅動程式。這台電腦上找不到獨立顯示卡，Separatit 將會結束。",
+    "separationEngine": "分離引擎",
+    "automaticEngine": "自動",
     "systemAudio": "系統音訊",
     "source": "音源",
     "chooseSource": "選擇音源",
@@ -279,7 +282,8 @@
     "cancel": "取消"
   },
   "ja": {
-    "gpuRequired": "Separatit を使うには、単体GPU（NVIDIA、AMD Radeon、Intel Arc）と最新のグラフィックスドライバーが必要です。このPCには単体GPUが見つからないため、Separatit を終了します。",
+    "separationEngine": "分離エンジン",
+    "automaticEngine": "自動",
     "systemAudio": "システムオーディオ",
     "source": "音源",
     "chooseSource": "音源を選択",
@@ -356,7 +360,8 @@
     "typingControls": "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション"
   },
   "ko": {
-    "gpuRequired": "Separatit를 사용하려면 외장 그래픽 카드(NVIDIA, AMD Radeon 또는 Intel Arc)와 최신 그래픽 드라이버가 필요합니다. 이 PC에서 외장 GPU를 찾지 못해 Separatit를 종료합니다.",
+    "separationEngine": "분리 엔진",
+    "automaticEngine": "자동",
     "systemAudio": "시스템 오디오",
     "source": "음원",
     "chooseSource": "음원 선택",
@@ -433,7 +438,8 @@
     "typingControls": "Z/X 옥타브 · C/V 벨로시티 · 1/2 벤드 · 3–8 모듈레이션"
   },
   "es": {
-    "gpuRequired": "Separatit necesita una tarjeta gráfica dedicada (NVIDIA, AMD Radeon o Intel Arc) con el controlador actualizado. No se encontró ninguna GPU dedicada en este equipo, así que Separatit se cerrará.",
+    "separationEngine": "Motor de separación",
+    "automaticEngine": "Automático",
     "systemAudio": "Audio del sistema",
     "source": "Fuente de audio",
     "chooseSource": "Elegir una fuente de audio",
@@ -510,7 +516,8 @@
     "typingControls": "Z/X Octava · C/V Vel. · 1/2 Bend · 3–8 Mod."
   },
   "fr": {
-    "gpuRequired": "Separatit nécessite une carte graphique dédiée (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour. Aucun GPU dédié n’a été trouvé sur ce PC, Separatit va donc se fermer.",
+    "separationEngine": "Moteur de séparation",
+    "automaticEngine": "Automatique",
     "systemAudio": "Audio du système",
     "source": "Source audio",
     "chooseSource": "Choisir une source audio",
@@ -587,7 +594,8 @@
     "typingControls": "Z/X Octave · C/V Vél. · 1/2 Bend · 3–8 Mod."
   },
   "de": {
-    "gpuRequired": "Separatit benötigt eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber. Auf diesem PC wurde keine dedizierte GPU gefunden, daher wird Separatit beendet.",
+    "separationEngine": "Trennmodell",
+    "automaticEngine": "Automatisch",
     "systemAudio": "Systemaudio",
     "source": "Audioquelle",
     "chooseSource": "Audioquelle auswählen",

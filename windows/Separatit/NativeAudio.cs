@@ -46,11 +46,27 @@ internal static class NativeAudio
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int sep_capture_read(IntPtr capture, [Out] float[] destination, int frames);
 
-    // The app separates on a discrete GPU only. "cpu" remains for the smoke test on runners without a GPU.
-    internal static IntPtr OpenSeparator(string path, string backend = "gpu")
+    internal const string BalancedModel = "sprime_k13000ema_f16.gguf";
+    internal const string ScnetModel = "scnet_plain_t80_f32.gguf";
+
+    internal static IntPtr OpenSelectedSeparator(bool preferCpu)
     {
-        if (RuntimeInformation.ProcessArchitecture == Architecture.X64 && !System.Runtime.Intrinsics.X86.Avx2.IsSupported)
-            throw new PlatformNotSupportedException("Balanced separation on Windows x64 requires AVX2.");
+        CheckCpu();
+        string models = Path.Combine(AppContext.BaseDirectory, "models");
+        if (!preferCpu && DiscreteGpu() is not null)
+            return OpenSeparator(Path.Combine(models, BalancedModel), "gpu");
+        return OpenSeparator(Path.Combine(models, ScnetModel), "scnet");
+    }
+
+    private static void CheckCpu()
+    {
+        if (!System.Runtime.Intrinsics.X86.Avx2.IsSupported || !System.Runtime.Intrinsics.X86.Fma.IsSupported)
+            throw new PlatformNotSupportedException("Separation on Windows x64 requires a CPU with AVX2 and FMA.");
+    }
+
+    internal static IntPtr OpenSeparator(string path, string backend)
+    {
+        CheckCpu();
         return Open(error => sep_split_open_on(path, backend, error, error.Length));
     }
 

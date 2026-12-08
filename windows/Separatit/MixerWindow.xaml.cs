@@ -21,6 +21,7 @@ public partial class MixerWindow : Window
     private readonly Labels labels = new();
     private Forms.NotifyIcon? notification;
     private bool showInTray = true;
+    private bool preferCpu;
     private readonly MixerTrack[] tracks;
     private readonly DispatcherTimer meters;
     private readonly Typing typing;
@@ -75,7 +76,7 @@ public partial class MixerWindow : Window
     private Route CurrentRoute()
     {
         return new Route(source, isolation, output,
-            separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit);
+            separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, preferCpu);
     }
 
     private async Task ApplyRoute()
@@ -420,7 +421,13 @@ public partial class MixerWindow : Window
     }
 
     private void ShowSettings(object? sender, RoutedEventArgs? e) =>
-        new SettingsDialog(this, appearance, labels.Code, showInTray).ShowDialog();
+        new SettingsDialog(this, appearance, labels.Code, showInTray, preferCpu).ShowDialog();
+
+    internal Task SetCpuPreference(bool value) => EditRoute(() =>
+    {
+        preferCpu = value;
+        SaveSettings();
+    });
 
     internal void SetAppearance(string value)
     {
@@ -627,7 +634,7 @@ public partial class MixerWindow : Window
     private static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.json");
     // Releases up to 0.1.5 used the "Seperatit" spelling for the settings folder.
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
-    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool? SynthDrums = null);
+    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool? SynthDrums = null, bool PreferCpu = false);
 
     internal static string? SavedLanguage()
     {
@@ -651,6 +658,7 @@ public partial class MixerWindow : Window
             appearance = data.Appearance;
             labels.Code = data.Language ?? "en";
             showInTray = data.Tray ?? true;
+            preferCpu = data.PreferCpu;
             typing.SetDrumKit(data.SynthDrums ?? true);
             isolation = data.Isolation;
             if (Endpoints(DataFlow.Render).FirstOrDefault(item => item.Id == data.Output) is { } endpoint)
@@ -669,7 +677,7 @@ public partial class MixerWindow : Window
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-            File.WriteAllText(SettingsFile, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit)));
+            File.WriteAllText(SettingsFile, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit, preferCpu)));
         }
         catch (IOException error) { ShowNotice(error.Message); }
         catch (UnauthorizedAccessException error) { ShowNotice(error.Message); }

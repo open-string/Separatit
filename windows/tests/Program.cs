@@ -48,6 +48,21 @@ internal static class Program
 
         Stage("gpu", () => new { status = "passed", discreteGpu = NativeAudio.DiscreteGpu() });
         Stage("vbCable", () => VerifyCable(args[2]));
+        Stage("scnetSelection", () =>
+        {
+            bool autoSelectsCpu = NativeAudio.DiscreteGpu() is null;
+            foreach (bool preferCpu in new[] { true, false })
+            {
+                var stream = NativeAudio.OpenSelectedSeparator(preferCpu);
+                try
+                {
+                    int delay = NativeAudio.sep_split_delay(stream);
+                    Check((delay >= Rate) == (preferCpu || autoSelectsCpu), "Wrong engine selected by the app.");
+                }
+                finally { NativeAudio.sep_split_close(stream); }
+            }
+            return new { status = "passed", autoSelectsCpu };
+        });
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
         Stage("window", () => VerifyWindow(args[1]));
@@ -85,9 +100,10 @@ internal static class Program
         int latencyFrames;
         double pacedP95;
         long pacedStarved;
-        // The app requires a discrete GPU; hosted runners have none, so the engine is checked on the CPU there.
+        // Keep exercising the S′ reference path on runners without a GPU.
         string backend = NativeAudio.DiscreteGpu() is null ? "cpu" : "gpu";
-        IntPtr engine = NativeAudio.OpenSeparator(path, backend);
+        IntPtr Open() => NativeAudio.OpenSeparator(path, backend);
+        IntPtr engine = Open();
         try
         {
             latencyFrames = NativeAudio.sep_split_delay(engine);
@@ -109,7 +125,7 @@ internal static class Program
         }
         finally { NativeAudio.sep_split_close(engine); }
 
-        engine = NativeAudio.OpenSeparator(path, backend);
+        engine = Open();
         try
         {
             var clock = Stopwatch.StartNew();
