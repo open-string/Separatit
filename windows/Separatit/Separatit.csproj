@@ -27,6 +27,9 @@
     <Content Include="../../LICENSE" CopyToPublishDirectory="PreserveNewest" Link="licenses/Separatit.txt" />
     <Content Include="../../engine/ggml_custom/LICENSE" CopyToPublishDirectory="PreserveNewest" Link="licenses/ggml.txt" />
     <Content Include="../../engine/plugins/vendor/vst3/LICENSE.txt" CopyToPublishDirectory="PreserveNewest" Link="licenses/VST3.txt" />
+    <Content Include="../OpenBLAS-NOTICE.txt" CopyToPublishDirectory="PreserveNewest" Link="licenses/OpenBLAS.txt" />
+    <Content Include="$([System.IO.Path]::GetDirectoryName('$(SeparatitNativeDll)'))/libopenblas.dll" Condition="'$(SeparatitNativeDll)' != ''"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="libopenblas.dll" />
     <Content Include="$(SeparatitNativeDll)" Condition="'$(SeparatitNativeDll)' != ''"
       CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="separatit_native.dll" />
   </ItemGroup>

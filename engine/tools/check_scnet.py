@@ -1,5 +1,7 @@
 """Validate a packaged SCNet model against samples from 8e350b3 / Apple Accelerate."""
 import argparse
+import json
+import shutil
 import math
 import random
 import re
@@ -29,10 +31,23 @@ def mixture(rate, seconds, path):
                 channel.tofile(f)
 
 
+def reference_offsets(rate):
+    return sorted(random.Random(1985).sample(range(rate // 8, 5 * rate), 128))
+
+
+def prepare_test_kit(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    offsets = {}
+    for rate in (44100, 48000):
+        mixture(rate, 2, directory / f"input-{rate}.f32")
+        shutil.copy(FIXTURES / f"scnet-{rate}.f32", directory)
+        offsets[str(rate)] = reference_offsets(rate)
+    (directory / "offsets.json").write_text(json.dumps(offsets), encoding="ascii")
+
+
 def samples(path, rate):
     # Sample all eight planes across startup and multiple burst boundaries.
-    rng = random.Random(1985)
-    offsets = sorted(rng.sample(range(rate // 8, 5 * rate), 128))
+    offsets = reference_offsets(rate)
     frames, extra = divmod(path.stat().st_size, 8 * 4)
     if extra or frames < 5 * rate:
         raise ValueError(f"Invalid planar output length {path.stat().st_size}")
@@ -86,9 +101,15 @@ def check(executable, weights, directory, rate, seconds):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("executable", type=Path)
-    parser.add_argument("weights", type=Path)
+    parser.add_argument("--prepare-test-kit", type=Path)
+    parser.add_argument("executable", type=Path, nargs="?")
+    parser.add_argument("weights", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.prepare_test_kit:
+        prepare_test_kit(args.prepare_test_kit)
+        parser.exit()
+    if not args.executable or not args.weights:
+        parser.error("supply a benchmark executable and model")
     with tempfile.TemporaryDirectory() as temp:
         for rate, seconds in [(44100, 60), (48000, 12)]:
             check(args.executable.resolve(), args.weights.resolve(), Path(temp), rate, seconds)

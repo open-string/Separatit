@@ -19,6 +19,10 @@ target_compile_definitions(separatit_native PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
 target_include_directories(separatit_native PRIVATE ../../engine/plugins/vendor/vst3)
 target_link_libraries(separatit_native PRIVATE srf_stream mmdevapi ole32 uuid user32)
 set_target_properties(separatit_native PROPERTIES PREFIX "")
+if(TARGET scnet_openblas)
+  add_custom_command(TARGET separatit_native POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "$<TARGET_FILE:scnet_openblas>" "$<TARGET_FILE_DIR:separatit_native>")
+endif()
 if(MSVC)
   # vulkan-1.dll comes with the GPU driver. Delay-loading it lets the app start and explain the GPU requirement on
   # PCs without one (bridge.cpp checks for the loader before anything touches Vulkan).

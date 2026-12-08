@@ -58,7 +58,12 @@ inline void vDSP_mtrans(const float* x, int, float* y, int, size_t cols, size_t 
 }
 void vvtanhf(float* y, const float* x, const int* n);
 void vvexpf(float* y, const float* x, const int* n);
+#ifdef SCNET_OPENBLAS
+#include <cblas.h>
+void scnet_lstm_rows(const float*, int, const float*, const float*, const float*, float*, float*, int, int, int);
+#else
 enum ScnetBlasOrder { CblasRowMajor };
 enum ScnetTranspose { CblasNoTrans, CblasTrans };
 void cblas_sgemm(ScnetBlasOrder, ScnetTranspose ta, ScnetTranspose tb, int m, int n, int k,
                  float alpha, const float* a, int lda, const float* b, int ldb, float beta, float* c, int ldc);
+#endif

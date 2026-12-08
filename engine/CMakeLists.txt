@@ -63,8 +63,25 @@ if(APPLE OR (WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_GENERATOR_PLATF
   else()
     target_link_libraries(srf_scnet PUBLIC "-framework Accelerate")
   endif()
+  if(WIN32)
+    # The official LP64 build dispatches SGEMM for the user's x64 CPU.
+    FetchContent_Declare(scnet_blas
+      URL https://github.com/OpenMathLib/OpenBLAS/releases/download/v0.3.30/OpenBLAS-0.3.30-x64.zip
+      URL_HASH SHA256=8b04387766efc05c627e26d24797ec0d4ed4c105ec14fa7400aa84a02db22b66
+      SOURCE_SUBDIR headers-only)
+    FetchContent_MakeAvailable(scnet_blas)
+    add_library(scnet_openblas SHARED IMPORTED GLOBAL)
+    set_target_properties(scnet_openblas PROPERTIES
+      IMPORTED_LOCATION "${scnet_blas_SOURCE_DIR}/bin/libopenblas.dll"
+      IMPORTED_IMPLIB "${scnet_blas_SOURCE_DIR}/lib/libopenblas.lib"
+      INTERFACE_INCLUDE_DIRECTORIES "${scnet_blas_SOURCE_DIR}/include")
+    target_link_libraries(srf_scnet PRIVATE scnet_openblas)
+    target_compile_definitions(srf_scnet PRIVATE SCNET_OPENBLAS)
+    add_custom_command(TARGET srf_scnet POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "$<TARGET_FILE:scnet_openblas>" "$<TARGET_FILE_DIR:srf_scnet>")
+  endif()
   if(MSVC)
-    target_compile_options(srf_scnet PRIVATE /arch:AVX2 /bigobj)
+    target_compile_options(srf_scnet PRIVATE /arch:AVX2 /bigobj /fp:fast)
   elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|x64)$" OR CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
     target_compile_options(srf_scnet PRIVATE -mavx2 -mfma)
   endif()
@@ -96,5 +113,9 @@ if(SRF_BUILD_TOOLS)
   if(TARGET srf_scnet)
     add_executable(scnet_abi_check tools/scnet_abi_check.cpp)
     target_link_libraries(scnet_abi_check PRIVATE srf_stream)
+    if(MSVC AND SRF_USE_VULKAN)
+      target_link_options(scnet_abi_check PRIVATE "/DELAYLOAD:vulkan-1.dll")
+      target_link_libraries(scnet_abi_check PRIVATE delayimp)
+    endif()
   endif()
 endif()

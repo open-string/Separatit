@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <thread>
 #include <vector>
@@ -40,9 +41,14 @@ int main(int argc, char** argv) {
         return 2;
     }
     bool fast = false, model = false;
+    double pace_scale = 1.0;
     for (int i = 4; i < argc; i++) {
         if (!strcmp(argv[i], "--fast")) fast = true;
         if (!strcmp(argv[i], "--model")) model = true;
+        if (!strncmp(argv[i], "--pace=", 7)) {
+            pace_scale = std::strtod(argv[i] + 7, nullptr);
+            if (!std::isfinite(pace_scale) || pace_scale < 1.0) return 2;
+        }
     }
     const auto input = read_f32(argv[2]);
     if (input.empty() || input.size() % 2) { fprintf(stderr, "read %s failed\n", argv[2]); return 1; }
@@ -89,11 +95,12 @@ int main(int argc, char** argv) {
         const int block = 480;                         // 10 ms
         // pace at real time: the delay-line margin (burst + compute) is
         // calibrated for a 1x feed, exactly like the app's audio callback
+        fprintf(stderr, "wall seconds per audio second: %.3f\n", pace_scale);
         const auto start = std::chrono::steady_clock::now();
         long long fed = 0;
         const auto pace = [&](int n) {
             fed += n;
-            if (!fast) std::this_thread::sleep_until(start + std::chrono::microseconds(fed * 1000000LL / rate));
+            if (!fast) std::this_thread::sleep_until(start + std::chrono::microseconds(static_cast<long long>(fed * 1e6 * pace_scale / rate)));
         };
         for (size_t pos = 0; pos < samples; pos += block) {
             const int n = (int)((samples - pos < (size_t)block) ? samples - pos : block);

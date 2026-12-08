@@ -1,10 +1,12 @@
 param(
     [ValidateSet("x64")][string]$Architecture = "x64",
     [string]$Configuration = "Release",
-    [switch]$TestNative
+    [switch]$TestNative,
+    [switch]$IncludeTestKit
 )
 
 $ErrorActionPreference = "Stop"
+if ($IncludeTestKit) { $TestNative = [switch]::Present }
 $root = Split-Path $PSScriptRoot -Parent
 $native = Join-Path $root "build/windows-$Architecture"
 $stage = Join-Path $root "dist/Separatit-Windows-$Architecture"
@@ -49,5 +51,13 @@ New-Item -ItemType Directory -Path $drivers -Force | Out-Null
 Copy-Item -LiteralPath $cableArchive -Destination $drivers
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'VBCable-NOTICE.txt') -Destination $drivers
 Copy-Item -LiteralPath (Join-Path $native 'SCNet-Eigen-LICENSE.txt') -Destination (Join-Path $stage 'licenses')
+if ($IncludeTestKit) {
+    $qa = Join-Path $stage 'scnet-test'
+    Invoke-Checked "python" @((Join-Path $root 'engine/tools/check_scnet.py'), '--prepare-test-kit', $qa)
+    Copy-Item -LiteralPath (Join-Path $native "engine/$Configuration/scnet_abi_check.exe") -Destination $qa
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tests/Test-SCNet.ps1') -Destination $qa
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tests/Test-SCNet.cmd') -Destination $stage
+    (git -C $root rev-parse HEAD).Trim() | Set-Content (Join-Path $qa 'commit.txt') -Encoding ascii
+}
 Compress-Archive -Path "$stage/*" -DestinationPath $package -Force
 Write-Host "Built $package"
