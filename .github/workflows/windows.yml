@@ -40,6 +40,10 @@ jobs:
           $archive = Join-Path $env:RUNNER_TEMP 'VB-CABLE.zip'
           Invoke-WebRequest $driver.url -OutFile $archive
           ./windows/tests/Enable-TestCable.ps1 -Archive $archive
+          Get-PnpDevice -Class AudioEndpoint,Media -PresentOnly | ForEach-Object {
+            Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Parent,DEVPKEY_Device_Service,DEVPKEY_Device_HardwareIds,DEVPKEY_Device_ContainerId |
+              Select-Object InstanceId,KeyName,@{n='Value';e={$_.Data -join ';'}} | Format-List
+          }
       - name: Exercise the player with the reference kit's WASAPI capture library
         shell: pwsh
         env:
@@ -51,7 +55,7 @@ jobs:
           Expand-Archive $zip "$env:RUNNER_TEMP/reference"
           $test = 'windows/tests/Program.cs'
           $code = [IO.File]::ReadAllText((Resolve-Path $test))
-          $entry = 'if (args is ["--route-probe", var folder]) { Console.WriteLine(JsonSerializer.Serialize(VerifyPlayerRouting(folder))); return 0; }'
+          $entry = 'if (args is ["--route-probe", var folder]) { Console.WriteLine(JsonSerializer.Serialize(VerifyMasterPlayback(folder))); Console.WriteLine(JsonSerializer.Serialize(VerifyPlayerRouting(folder))); return 0; }'
           $diagnostic = @'
           if (args is ["--policy-diagnostic"]) {
               uint pid = (uint)Environment.ProcessId;
