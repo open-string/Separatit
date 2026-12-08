@@ -85,7 +85,7 @@ internal static class NativeAudio
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int sep_capture_read(IntPtr capture, [Out] float[] destination, int frames);
 
-    internal const string BalancedModel = "sprime_k13000ema_f16.gguf";
+    internal const string BalancedModel = "sprime_v2_f16.gguf";
     internal const string ScnetModel = "scnet_plain_t80_f32.gguf";
 
     internal static EngineMode RoutingMode(EngineMode mode) =>

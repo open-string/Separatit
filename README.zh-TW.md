@@ -35,7 +35,7 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 
 ## 模型與引用
 
-Separatit 採用 Sonicanvas 以 SubRoformer 為基礎實作的 S′ Balanced 串流模型。Mac 與 Windows 隨附同一份 FP16 GGUF 權重，在本機以 48 kHz 分離立體聲音訊。 [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+Separatit 採用 Sonicanvas 以 SubRoformer 為基礎實作的 S′ Balanced 串流模型。Mac 與 Windows 隨附同一份 FP16 GGUF 權重，在本機以 48 kHz 分離立體聲音訊。 [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 

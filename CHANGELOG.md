@@ -11,6 +11,7 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 - A first-run guide in the Mac mixer, following the website's "How it works": choose a source, flip the Separatit switch, mute the vocals, mute the drums and open Sing/Jam. Using the highlighted control moves it on. Help > Quick Tour shows it again.
 
 ### Changed
+- Updated the bundled SubRoFormer S′ model to v2. Its architecture and latency stay the same. The 20-song streaming benchmark gained about 0.25–0.30 dB SDR across the three presets.
 - Windows preloads the selected separation engine, offers the five-step mixer guide, and keeps a compact mixer in the system tray when the main window closes. Stereo VB-CABLE output sends music and MIDI to channel 1 and the Sing/Jam microphone to channel 2.
 - Confirm headphones in a compact dialog before microphone monitoring starts on Mac and Windows.
 - Sing/Jam defaults to the built-in synth drum kit and shows plug-in scan progress when you choose Rescan.

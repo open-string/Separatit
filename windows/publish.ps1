@@ -15,7 +15,7 @@ if ($IncludeTestKit) { $stageName += "-SCNet-test" }
 $stage = Join-Path $root "dist/$stageName"
 $package = "$stage.zip"
 $platform = "x64"
-$models = @("models/sprime_k13000ema_f16.gguf", "models/scnet_plain_t80_f32.gguf")
+$models = @("models/sprime_v2_f16.gguf", "models/scnet_plain_t80_f32.gguf")
 $driver = Get-Content (Join-Path $PSScriptRoot 'Separatit/Assets/VBCable.json') -Raw | ConvertFrom-Json
 $cableArchive = Join-Path $root 'build/VB-CABLE.zip'
 

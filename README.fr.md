@@ -35,7 +35,7 @@ Le guide macOS ci-dessous décrit la version 0.2.0, build 16, de ce dépôt. [Ve
 
 ## Modèle et référence
 
-Separatit utilise S′ Balanced, l’adaptation de SubRoformer développée par Sonicanvas pour le traitement en continu. Les applications Mac et Windows embarquent les mêmes poids FP16 au format GGUF et séparent le son stéréo à 48 kHz. [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+Separatit utilise S′ Balanced, l’adaptation de SubRoformer développée par Sonicanvas pour le traitement en continu. Les applications Mac et Windows embarquent les mêmes poids FP16 au format GGUF et séparent le son stéréo à 48 kHz. [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 

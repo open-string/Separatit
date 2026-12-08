@@ -43,7 +43,7 @@ After `publish.ps1`, build and run the harness from the repository root in Power
 ```powershell
 $native = "$PWD/build/windows-x64/Release/separatit_native.dll"
 dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o build/windows-smoke "-p:SeparatitNativeDll=$native"
-./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/sprime_k13000ema_f16.gguf ./build/windows-evidence ./dist/Separatit-Windows-x64/drivers/VB-CABLE.zip
+./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/sprime_v2_f16.gguf ./build/windows-evidence ./dist/Separatit-Windows-x64/drivers/VB-CABLE.zip
 ```
 
 The harness writes `build/windows-evidence/windows-smoke.json`. With a discrete GPU, the `balanced` section shows `"backend": "gpu"`. Its `realTimeP95Ms` should stay well below `stepBudgetMs`, and `realTimeStarvedFrames` should be 0. Attach the JSON to your report.
@@ -70,7 +70,7 @@ cmake -S engine -B build/engine-tools -DSRF_BUILD_TOOLS=ON -DSRF_USE_VULKAN=ON
 cmake --build build/engine-tools --target srf_compare
 ffmpeg -i song.wav -f f32le -ac 2 -ar 48000 song.f32
 T=build/engine-tools/srf_compare   # on Windows: build/engine-tools/Release/srf_compare.exe
-M=models/sprime_k13000ema_f16.gguf
+M=models/sprime_v2_f16.gguf
 $T gpu                                        # the discrete GPU the app would use
 $T run $M song.f32 cpu reference.f32 12       # the CPU reference, fed 12x slower than real time
 $T run $M song.f32 gpu test.f32               # real time, on the discrete GPU

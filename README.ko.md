@@ -35,7 +35,7 @@ Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 
 
 ## 모델 및 인용
 
-Separatit은 Sonicanvas가 SubRoformer를 바탕으로 만든 스트리밍 모델 S′ Balanced를 사용합니다. Mac과 Windows 앱에 같은 FP16 GGUF 가중치가 포함되어 있으며 기기에서 48 kHz 스테레오 오디오를 분리합니다. [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+Separatit은 Sonicanvas가 SubRoformer를 바탕으로 만든 스트리밍 모델 S′ Balanced를 사용합니다. Mac과 Windows 앱에 같은 FP16 GGUF 가중치가 포함되어 있으며 기기에서 48 kHz 스테레오 오디오를 분리합니다. [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 

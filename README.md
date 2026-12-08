@@ -35,7 +35,7 @@ The macOS guide below describes version 0.2.0, build 16 in this repository. [Git
 
 ## Model and citation
 
-Separatit uses Sonicanvas’s S′ Balanced streaming adaptation of SubRoformer. The Mac and Windows apps bundle the same FP16 GGUF weights and separate stereo audio at 48 kHz. [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+Separatit uses Sonicanvas’s S′ Balanced streaming adaptation of SubRoformer. The Mac and Windows apps bundle the same S′ v2 FP16 GGUF weights and separate stereo audio at 48 kHz. [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
 
 The Lightweight CPU mode uses plain SCNet with a streaming window of 80 frames, a 32-frame output step and four frames of lookahead. Its 44.1 kHz model is resampled at the 48 kHz host boundary. [SCNet](https://github.com/starrytong/SCNet) · [Bundled SCNet weights](models/scnet_plain_t80_f32.gguf)
 
@@ -136,7 +136,7 @@ The build bundles the model into the app and signs it locally. Set `STEM_MIXER_S
 | `app/` | macOS app (SwiftUI, Core Audio) |
 | `windows/` | Windows app (WPF, WASAPI), native bridge and smoke tests |
 | `engine/` | Streaming separation engine (C/C++ on a vendored ggml), plug-in host, macOS virtual audio driver |
-| `models/` | SubRoformer S′ Balanced model (GGUF, Git LFS) |
+| `models/` | SubRoformer S′ v2 and SCNet models (GGUF, Git LFS) |
 | `scripts/` | macOS build, signing and notarization |
 
 The engine is described in [engine/README.md](engine/README.md).

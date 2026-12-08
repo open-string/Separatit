@@ -35,7 +35,7 @@ Separatit 可以捕获整个系统的声音，也可以只捕获某个应用（�
 
 ## 模型与引用
 
-Separatit 使用 Sonicanvas 基于 SubRoformer 实现的 S′ Balanced 流式模型。Mac 和 Windows 随附同一份 FP16 GGUF 权重，在本机以 48 kHz 分离立体声音频。 [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+Separatit 使用 Sonicanvas 基于 SubRoformer 实现的 S′ Balanced 流式模型。Mac 和 Windows 随附同一份 FP16 GGUF 权重，在本机以 48 kHz 分离立体声音频。 [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
