@@ -11,6 +11,9 @@ on:
       check_signing:
         type: boolean
         default: false
+      synthesis_baseline:
+        type: string
+        required: false
 permissions:
   contents: write
 env:
@@ -18,6 +21,40 @@ env:
   DRAFT_TAG: ${{ inputs.draft_tag }}
 
 jobs:
+  synthesis:
+    if: ${{ !inputs.check_signing && inputs.synthesis_baseline != '' }}
+    name: Compare S-prime synthesis on Windows x64
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/bench
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.synthesis_baseline }}
+          path: previous
+          sparse-checkout: engine/src
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: candidate
+          sparse-checkout: engine/src
+      - name: Build both synthesis paths with their distribution flags
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -no_logo -arch=amd64
+          if errorlevel 1 exit /b 1
+          cl /nologo /O2 /EHsc /std:c++17 /Iprevious\engine\src .github\bench\sprime_synthesis.cpp previous\engine\src\dsp.cpp /Fe:synthesis-old.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /O2 /EHsc /std:c++17 /arch:AVX2 /Icandidate\engine\src .github\bench\sprime_synthesis.cpp candidate\engine\src\dsp.cpp /Fe:synthesis-new.exe
+          if errorlevel 1 exit /b 1
+      - name: Compare steady-state wall time and all emitted samples
+        run: python .github/bench/compare_synthesis.py
+
   windows:
     if: ${{ !inputs.check_signing }}
     name: Windows x64 (beta)
