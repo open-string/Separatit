@@ -66,7 +66,7 @@ The bundled VST interface headers are licensed under the MIT license in `engine/
 
 The engine's fused SubRoFormer ops have kernels only for CPU and Metal. On Vulkan, `engine/src/net.cpp` builds the same computation from standard ggml ops; attention uses ggml's flash attention when the device supports it.
 
-The native bridge (`windows/native/bridge.cpp`) loads `vulkan-1.dll` lazily, so the app can start and show a message on PCs without a GPU driver. The app separates only on a GPU that Vulkan reports as discrete.
+The native bridge (`windows/native/bridge.cpp`) loads `vulkan-1.dll` lazily, so the app can start and show a message on PCs without a GPU driver. Automatic uses that Vulkan path on discrete GPUs. When no discrete GPU is available, it selects SCNet on the CPU.
 
 ## Verification
 

@@ -26,6 +26,12 @@ internal static partial class Program
     {
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         if (args is ["--tone"]) return PlayTone();
+        if (args is ["--ui", var evidence])
+        {
+            Directory.CreateDirectory(evidence);
+            Console.WriteLine(JsonSerializer.Serialize(VerifyWindow(evidence)));
+            return 0;
+        }
         if (args.Length is not (3 or 4)) return 2;
         Directory.CreateDirectory(args[1]);
         var report = new Dictionary<string, object>
@@ -231,7 +237,17 @@ internal static partial class Program
                     GetClassName(handle, windowClass, windowClass.Capacity);
                     if (windowClass.ToString().StartsWith("HwndWrapper", StringComparison.Ordinal) &&
                         app.MainWindowTitle.Contains("Separatit", StringComparison.Ordinal))
-                        return new { status = "passed", title = app.MainWindowTitle };
+                    {
+                        using var again = Process.Start(new ProcessStartInfo(Path.GetFullPath(exe)) { UseShellExecute = false })
+                            ?? throw new InvalidOperationException("Could not reopen the mixer.");
+                        try
+                        {
+                            Check(again.WaitForExit(6000) && again.ExitCode == 0 && !app.HasExited,
+                                "Opening Separatit twice must activate the existing mixer.");
+                        }
+                        finally { if (!again.HasExited) again.Kill(entireProcessTree: true); }
+                        return new { status = "passed", title = app.MainWindowTitle, reopensExistingMixer = true };
+                    }
                 }
                 Thread.Sleep(100);
             }

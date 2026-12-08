@@ -47,7 +47,7 @@ public partial class MixerWindow
     private void UpdateOutputTitle()
     {
         string name = headphoneOutput is not null ? headphoneName! : outputTitle ?? Text("defaultOutput");
-        OutputButton.Content = name + "  ˅";
+        OutputButton.Content = name;
         OutputButton.ToolTip = name;
         AutomationProperties.SetHelpText(OutputButton, name);
     }

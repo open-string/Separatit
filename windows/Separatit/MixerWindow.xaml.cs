@@ -25,6 +25,7 @@ public partial class MixerWindow : Window
     private readonly TrackLevel[] levels = AudioMixer.Names.Select(_ => new TrackLevel()).ToArray();
     private readonly MixerTrack[] tracks;
     private bool quitting;
+    private string? displayedStatus;
     private bool finishedTour;
     private string? outputTitle;
     private readonly DispatcherTimer meters;
@@ -75,6 +76,7 @@ public partial class MixerWindow : Window
         meters = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         meters.Tick += (_, _) =>
         {
+            UpdateStatus();
             for (int i = 0; i < tracks.Length; i++)
             {
                 float peak = audio.Peak(i);
@@ -186,15 +188,23 @@ public partial class MixerWindow : Window
         Notice.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void RefreshControls()
+    private void UpdateStatus(bool force = false)
     {
         bool running = audio.SeparationRunning;
-        string status = Text(running ? "separating" : separate ? "connecting" : "stopped");
+        string status = Text(running ? audio.ReceivingSound ? "separating" : "waiting" : separate ? "connecting" : "stopped");
+        if (!force && status == displayedStatus) return;
+        displayedStatus = status;
         SourceLight.Fill = BrushFor(running ? "Active" : "Rail");
         SourceLight.ToolTip = running ? status + " · " + Text("latency", audio.LatencyMilliseconds) : status;
         AutomationProperties.SetName(SourceLight, status);
-        SeparateButton.IsEnabled = !changing;
         UpdateTray(status, running);
+    }
+
+    private void RefreshControls()
+    {
+        bool running = audio.SeparationRunning;
+        SeparateButton.IsEnabled = !changing;
+        UpdateStatus(force: true);
         UpdateMeterTimer();
         SplitMark.Stroke = BrushFor(separate ? "Active" : "Surface");
         string label = Text(separate ? "stop" : "start");
@@ -209,7 +219,9 @@ public partial class MixerWindow : Window
         InstrumentButton.Visibility = showsInstrument ? Visibility.Visible : Visibility.Collapsed;
         InstrumentScanProgress.Visibility = showsInstrument && manualScan ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(InstrumentScanProgress, Text("scanningPlugins"));
-        InstrumentButton.Content = "♪ " + (plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano")) + "  ˅";
+        InstrumentButton.Content = "♪ " + (plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano"));
+        InstrumentButton.ToolTip = InstrumentButton.Content;
+        InputButton.ToolTip = InputButton.Content;
         PluginButton.Visibility = showsInstrument && plugin is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -250,7 +262,13 @@ public partial class MixerWindow : Window
             return;
         }
         bool previous = jam;
-        await EditRoute(() => { jam = !jam; if (jam && input is not null) SelectHeadphones(); else ClearHeadphones(); if (!jam) { typing.Release(); typing.Close(); pluginWindow?.Close(); } });
+        await EditRoute(() =>
+        {
+            jam = !jam;
+            if (jam && input is not null) SelectHeadphones();
+            else ClearHeadphones();
+            if (!jam) { typing.Release(); typing.Close(); pluginWindow?.Close(); }
+        });
         if (jam != previous) TourAction(JamButton);
     }
 
@@ -263,7 +281,7 @@ public partial class MixerWindow : Window
             ClearHeadphones();
             jam = keyboard = true;
             input = null; midi = -1;
-            InputButton.Content = Text("computerKeyboard") + "  ˅";
+            InputButton.Content = Text("computerKeyboard");
         });
         if (jam != previous) TourAction(JamButton);
         if (jam) typing.Show(this);
@@ -298,7 +316,13 @@ public partial class MixerWindow : Window
     private async Task SetSource(uint id, string title)
     {
         uint previous = source;
-        await EditRoute(() => { source = id; sourceTitle = id == 0 ? null : title; SourceButton.Content = title + "  ˅"; });
+        await EditRoute(() =>
+        {
+            source = id;
+            sourceTitle = id == 0 ? null : title;
+            SourceButton.Content = title;
+            SourceButton.ToolTip = title;
+        });
         if (source != previous) TourAction(SourceButton);
     }
 
@@ -413,7 +437,7 @@ public partial class MixerWindow : Window
             if (endpoint is null) ClearHeadphones();
             else if (endpoint != input) SelectHeadphones();
             input = endpoint; channel = selectedChannel; midi = midiDevice; keyboard = false;
-            InputButton.Content = name + "  ˅";
+            InputButton.Content = name;
         });
     }
 
@@ -548,13 +572,13 @@ public partial class MixerWindow : Window
     private void UpdateLabels()
     {
         SourceLabel.Text = Text("source");
-        SourceButton.Content = (sourceTitle ?? Text("systemAudio")) + "  ˅";
+        SourceButton.Content = (sourceTitle ?? Text("systemAudio"));
         AutomationProperties.SetName(SourceButton, Text("source"));
         UpdateOutputTitle();
-        SourceButton.ToolTip = Text("chooseSource");
+        SourceButton.ToolTip = sourceTitle ?? Text("chooseSource");
         AutomationProperties.SetName(OutputButton, Text("chooseOutput"));
         if (keyboard || (input is null && midi < 0))
-            InputButton.Content = Text(keyboard ? "computerKeyboard" : "chooseInput") + "  ˅";
+            InputButton.Content = Text(keyboard ? "computerKeyboard" : "chooseInput");
         JamButton.Content = Text("practice");
         ResetButton.ToolTip = Text("reset") + " (Ctrl+0)";
         AutomationProperties.SetName(ResetButton, Text("reset"));

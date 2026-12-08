@@ -34,6 +34,8 @@ internal sealed class AudioMixer : IDisposable
 
     private readonly PreparedSeparator models = new();
     internal volatile bool SeparationRunning;
+    private long lastInputTick = long.MinValue;
+    internal bool ReceivingSound => Volatile.Read(ref lastInputTick) >= Environment.TickCount64 - 1400;
     internal Task Preload(bool preferCpu) => models.Preload(preferCpu);
 
     internal event Action<string>? Failed;
@@ -55,7 +57,12 @@ internal sealed class AudioMixer : IDisposable
         await changes.WaitAsync();
         try
         {
-            if (route == applied && worker is { IsCompleted: false }) return;
+            if (worker is { IsCompleted: false } && applied is not null &&
+                (route == applied || (!route.Separate && route == (applied with { PreferCpu = route.PreferCpu }))))
+            {
+                applied = route;
+                return;
+            }
             await StopRoute();
             applied = route;
             if (!route.Separate && !route.HasMonitor && !route.Jam) return;
@@ -78,6 +85,8 @@ internal sealed class AudioMixer : IDisposable
         cancellation?.Dispose();
         cancellation = null;
         worker = null;
+        midi.Clear();
+        Volatile.Write(ref lastInputTick, long.MinValue);
         Array.Clear(peaks);
     }
 
@@ -209,11 +218,14 @@ internal sealed class AudioMixer : IDisposable
             if (backing is not null) backing.Read(dry, 0, dry.Length);
             if (split != IntPtr.Zero)
             {
+                float signal = 0;
                 for (var frame = 0; frame < Block; frame++)
                 {
                     left[frame] = dry[frame * 2];
                     right[frame] = dry[frame * 2 + 1];
+                    signal = Math.Max(signal, Math.Max(Math.Abs(left[frame]), Math.Abs(right[frame])));
                 }
+                if (signal > .0001f) Volatile.Write(ref lastInputTick, Environment.TickCount64);
                 if (NativeAudio.sep_split_process(split, left, right, Block, stems) < 0)
                     throw new IOException("The separation engine stopped.");
                 if (elapsedFrames >= nextHealthCheck)

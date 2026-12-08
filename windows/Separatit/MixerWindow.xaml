@@ -32,6 +32,16 @@
     </Setter.Value>
    </Setter>
   </Style>
+  <Style x:Key="PickerButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+   <Setter Property="ContentTemplate">
+    <Setter.Value><DataTemplate>
+     <DockPanel LastChildFill="True">
+      <TextBlock DockPanel.Dock="Right" Text="⌄" Margin="5,0,1,0" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+     </DockPanel>
+    </DataTemplate></Setter.Value>
+   </Setter>
+  </Style>
   <Style x:Key="RoundButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
    <Setter Property="Width" Value="40" />
    <Setter Property="Height" Value="40" />
@@ -104,8 +114,8 @@
    <StackPanel>
     <DockPanel LastChildFill="True" HorizontalAlignment="Left">
      <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
-     <Button x:Name="SourceButton" Content="System Audio  ˅" FontSize="18" FontWeight="SemiBold"
-        Foreground="{DynamicResource Ink}" Style="{StaticResource QuietButton}" Click="ShowSource"
+     <Button x:Name="SourceButton" Content="System Audio" FontSize="18" FontWeight="SemiBold"
+        Foreground="{DynamicResource Ink}" Style="{StaticResource PickerButton}" Click="ShowSource"
         AutomationProperties.Name="Source" />
     </DockPanel>
     <TextBlock x:Name="SourceLabel" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Source" />
@@ -124,25 +134,25 @@
   <StackPanel x:Name="Tracks" Margin="0,16,0,0" />
   <Grid Margin="0,16,0,0">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
-   <Button x:Name="OutputButton" HorizontalAlignment="Left" FontSize="12" Content="System default output  ˅"
-    Click="ShowOutput" Style="{StaticResource QuietButton}" AutomationProperties.Name="Output" />
+   <Button x:Name="OutputButton" HorizontalAlignment="Left" FontSize="12" Content="System default output"
+    Click="ShowOutput" Style="{StaticResource PickerButton}" AutomationProperties.Name="Output" />
    <Button Grid.Column="1" x:Name="JamButton" MinWidth="76" Height="24" Content="Sing/Jam" FontSize="12"
     Click="ToggleJam" Style="{StaticResource QuietButton}" Background="{DynamicResource Circle}" />
    <Button Grid.Column="2" x:Name="SettingsButton" FontSize="18" Content="⚙" Click="ShowSettings" Style="{StaticResource QuietButton}"
     AutomationProperties.Name="Settings" ToolTip="Settings (Ctrl+,)" />
   </Grid>
-  <StackPanel x:Name="JamControls" Visibility="Collapsed" Orientation="Horizontal" Margin="0,4,0,0">
-   <Button x:Name="InputButton" Content="Choose Instrument Input  ˅" FontSize="12" Height="28" Click="ShowInput"
-    Style="{StaticResource QuietButton}" AutomationProperties.Name="Instrument input" />
+  <WrapPanel x:Name="JamControls" Visibility="Collapsed" Orientation="Horizontal" Margin="0,4,0,0">
+   <Button x:Name="InputButton" Content="Choose Instrument Input" FontSize="12" Height="28" Click="ShowInput"
+    Style="{StaticResource PickerButton}" AutomationProperties.Name="Instrument input" />
    <Button x:Name="KeyboardButton" Visibility="Collapsed" Content="⌨" FontSize="16" Width="31" Click="ShowKeyboard"
     Style="{StaticResource QuietButton}" ToolTip="Musical Typing (Ctrl+K)" AutomationProperties.Name="Musical Typing" />
-   <Button x:Name="InstrumentButton" Visibility="Collapsed" Margin="11,0,0,0" Content="♪ Built-in Synth Drum Kit  ˅"
-    Style="{StaticResource QuietButton}" FontSize="12" Click="ShowInstruments" AutomationProperties.Name="Choose instrument" />
+   <Button x:Name="InstrumentButton" Visibility="Collapsed" Margin="11,0,0,0" Content="♪ Built-in Synth Drum Kit"
+    Style="{StaticResource PickerButton}" FontSize="12" Click="ShowInstruments" AutomationProperties.Name="Choose instrument" />
    <ProgressBar x:Name="InstrumentScanProgress" Visibility="Collapsed" Width="22" Height="4" Margin="4,0"
     IsIndeterminate="{Binding IsVisible, RelativeSource={RelativeSource Self}}" />
    <Button x:Name="PluginButton" Visibility="Collapsed" Content="☷" Width="25" FontSize="14"
     Style="{StaticResource QuietButton}" Click="ShowPlugin" ToolTip="Edit Plug-in" AutomationProperties.Name="Edit Plug-in" />
-  </StackPanel>
+  </WrapPanel>
  </StackPanel>
  <Canvas x:Name="TourLayer" Visibility="Collapsed" ClipToBounds="True" />
  </Grid>

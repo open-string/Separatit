@@ -26,6 +26,7 @@ public partial class MixerWindow
         TourLayer.Visibility = Visibility.Visible;
         TourLayer.SizeChanged -= TourResized;
         TourLayer.SizeChanged += TourResized;
+        TourLayer.UpdateLayout();
         RenderTour();
         tourNext?.Focus();
     }

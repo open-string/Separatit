@@ -71,10 +71,12 @@ public partial class MixerWindow
         {
             var icon = running ? activeIcon : idleIcon;
             if (notification.Icon != icon) notification.Icon = icon;
-            notification.Text = "Separatit · " + status;
+            string tip = "Separatit · " + status;
+            notification.Text = tip.Length <= 63 ? tip : tip[..62] + "…";
         }
         if (trayPanel is null) return;
-        trayStatus!.Text = status + " · " + (sourceTitle ?? Text("systemAudio"));
+        trayStatus!.Text = status == Text("waiting") ? status : status + " · " + (sourceTitle ?? Text("systemAudio"));
+        trayStatus.ToolTip = trayStatus.Text;
         traySwitch!.Content = Text(separate ? "stop" : "start");
         traySwitch.IsEnabled = !changing;
         openMixer!.Content = Text("openMixer");
@@ -175,7 +177,8 @@ public partial class MixerWindow
         trayPanel?.Hide();
         Show();
         WindowState = WindowState.Normal;
-        Activate();
+        if (IsEnabled) Activate();
+        else OwnedWindows.Cast<Window>().LastOrDefault(w => w.IsVisible)?.Activate();
     }
 
     internal void RequestQuit() { quitting = true; Close(); }
