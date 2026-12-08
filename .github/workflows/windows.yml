@@ -79,6 +79,31 @@ jobs:
           '@
           $entry = "$diagnostic`n        $entry"
           [IO.File]::WriteAllText((Resolve-Path $test), $code.Replace('if (args is ["--tone"])', "$entry`n        if (args is [`"--tone`"])"))
+          $routing = (Resolve-Path 'windows/Separatit/PlayerRouting.cs')
+          $trace = @'
+          Console.WriteLine($"Watch root={pid} target={cable} sessions={string.Join(", ", sessions)}");
+          foreach(var ep in devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)) using(ep)
+              Console.WriteLine($"meter {ep.ID} -> {ep.AudioMeterInformation.MasterPeakValue:F4}");
+          '@
+          [IO.File]::WriteAllText($routing, [IO.File]::ReadAllText($routing).Replace('bool outside = sessions.Any', "$trace`n                bool outside = sessions.Any"))
+          $checks = (Resolve-Path 'windows/tests/PlayerRoutingChecks.cs')
+          $muteTest = @'
+          Console.WriteLine($"Fixture app={child.ProcessName}/{pid} system={system.ID} target={target.Id} owners={string.Join(",", owners)}");
+          using (var captureTest = new ProcessAudio(pid)) {
+              var controls = new List<AudioSessionControl>();
+              var all = system.AudioSessionManager.Sessions;
+              for(int i=0;i<all.Count;i++){var ctl=all[i]; if(owners.Contains(ctl.GetProcessID))controls.Add(ctl);else ctl.Dispose();}
+              var buf = new float[2048];
+              foreach(bool mute in new[]{false,true,false}) {
+                  foreach(var ctl in controls)ctl.SimpleAudioVolume.Mute=mute;
+                  float peak=0;
+                  for(int j=0;j<45;j++){Thread.Sleep(20);captureTest.Read(buf,0,buf.Length);if(j>20)peak=Math.Max(peak,buf.Max(s=>Math.Abs(s)));}
+                  Console.WriteLine($"Player mute={mute} capture={peak} physical={system.AudioMeterInformation.MasterPeakValue}");
+              }
+              foreach(var ctl in controls)ctl.Dispose();
+          }
+          '@
+          [IO.File]::WriteAllText($checks, [IO.File]::ReadAllText($checks).Replace('foreach (uint owner in owners) saved', "$muteTest`n            foreach (uint owner in owners) saved"))
           dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained false -o probe "-p:SeparatitNativeDll=$env:RUNNER_TEMP/reference/separatit_native.dll"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./probe/Separatit.WindowsSmoke.exe --policy-diagnostic
