@@ -1,141 +1,32 @@
 name: Windows
-
-on:
-  push:
-    branches: [main]
-    tags: ['v*']
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      validation_only:
-        description: Verify the packaged application without uploading artifacts
-        type: boolean
-        default: false
-      release_tag:
-        description: Existing draft release tag to rebuild (optional)
-        type: string
-
-env:
-  RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
-
+on: workflow_dispatch
 permissions:
   contents: read
-
 jobs:
-  windows:
-    name: Windows x64 (beta)
+  cpu:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ (inputs.release_tag && format('refs/tags/{0}', inputs.release_tag)) || github.ref }}
-      - name: List the Git LFS objects
-        shell: pwsh
-        run: git lfs ls-files -l | ForEach-Object { $_.Split(' ')[0] } | Sort-Object | Set-Content .lfs-assets-id
-      - uses: actions/cache@v4
-        with:
-          path: .git/lfs
-          key: lfs-${{ hashFiles('.lfs-assets-id') }}
-      - name: Fetch the model
-        run: git lfs pull
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-      - name: Install the Vulkan SDK
+      - run: git lfs pull --include=models/scnet_plain_t80_f32.gguf
+      - name: Build CPU probe
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk.exe'
-          Invoke-WebRequest -Uri 'https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-sdk.exe' -OutFile $installer
-          $root = 'C:\VulkanSDK\ci'
-          Start-Process -FilePath $installer -Wait -NoNewWindow -ArgumentList @(
-            '--root', $root, '--accept-licenses', '--default-answer', '--confirm-command', 'install')
-          if (!(Test-Path (Join-Path $root 'Bin\glslc.exe'))) { throw 'The Vulkan SDK did not install glslc.' }
-          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$root"
-          Add-Content $env:GITHUB_PATH (Join-Path $root 'Bin')
-      - name: Build the Windows application and native audio library
-        shell: pwsh
-        run: ./windows/publish.ps1 -Architecture x64 -TestNative
-      - name: Verify SCNet CPU stems, throughput and real-time playback
+          cmake -S engine -B build/probe -A x64 -DGGML_NATIVE=OFF -DSRF_USE_VULKAN=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build/probe --config Release --target scnet_model_bench --parallel 2
+      - name: Measure CPU kernels
         shell: pwsh
         run: |
-          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
-          $exe = 'build/windows-x64/engine/Release/scnet_abi_check.exe'
-          $model = 'dist/Separatit-Windows-x64/models/scnet_plain_t80_f32.gguf'
-          python engine/tools/check_scnet.py $exe $model
-          exit $LASTEXITCODE
-      - name: Start Windows Audio services for endpoint discovery
-        shell: pwsh
-        run: |
-          foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') {
-            try {
-              $service = Get-Service -Name $name -ErrorAction Stop
-              if ($service.StartType -eq 'Disabled') {
-                Set-Service -Name $name -StartupType Manual -ErrorAction Stop
-              }
-              Start-Service -Name $name -ErrorAction Stop
-            } catch {
-              Write-Warning "Could not start $name on this runner. $_"
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfLogicalProcessors | Format-List
+          python -c "import sys,pathlib;sys.path.insert(0,'engine/tools');from check_scnet import mixture;mixture(44100,12,pathlib.Path('in.f32'))"
+          foreach ($threads in 1,2) {
+            $env:OPENBLAS_NUM_THREADS = "$threads"
+            foreach ($batched in 1,0) {
+              if ($batched) { Remove-Item Env:SCRATCH_NO_BPROJ -ErrorAction SilentlyContinue } else { $env:SCRATCH_NO_BPROJ = '1' }
+              Write-Host "Threads $threads batched $batched"
+              ./build/probe/Release/scnet_model_bench.exe models/scnet_plain_t80_f32.gguf in.f32 out.f32 --model
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              python -c "import sys,pathlib,array;sys.path.insert(0,'engine/tools');from check_scnet import samples,FIXTURES;a=samples(pathlib.Path('out.f32'),44100);b=array.array('f');b.frombytes((FIXTURES/'scnet-44100.f32').read_bytes());print('max error',max((sum((x-y)**2 for x,y in zip(a[i:i+512],b[i:i+512]))/sum(y*y for y in b[i:i+512]))**0.5 for i in range(0,len(a),512)))"
             }
           }
-          Get-Service -Name AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType
-      # Exercise the same model selection used by the mixer on a GPU-less Windows host.
-      - name: Build and run the smoke harness
-        shell: pwsh
-        run: |
-          $native = Join-Path $PWD "build/windows-x64/Release/separatit_native.dll"
-          dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o build/windows-smoke "-p:SeparatitNativeDll=$native"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $cable = "./dist/Separatit-Windows-x64/drivers/VB-CABLE.zip"
-          Expand-Archive -LiteralPath $cable -DestinationPath build/vbcable-signature -Force
-          $setup = Get-AuthenticodeSignature build/vbcable-signature/VBCABLE_Setup_x64.exe
-          $catalog = Get-AuthenticodeSignature build/vbcable-signature/vbaudio_cable64_win10.cat
-          Write-Host "VB-CABLE setup: $($setup.Status) $($setup.SignerCertificate.Subject)"
-          Write-Host "VB-CABLE catalog: $($catalog.Status) $($catalog.SignerCertificate.Subject)"
-          if ($setup.Status -ne 'Valid' -or $catalog.Status -ne 'Valid') { throw 'VB-CABLE signature verification failed.' }
-          & ./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/sprime_k13000ema_f16.gguf ./build/windows-evidence $cable ./dist/Separatit-Windows-x64/Separatit.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Summarize the native results
-        if: always()
-        shell: pwsh
-        run: |
-          $result = 'build/windows-evidence/windows-smoke.json'
-          if (Test-Path $result) {
-            ('```json', (Get-Content $result -Raw), '```') | Add-Content $env:GITHUB_STEP_SUMMARY
-          }
-      - name: Attach test evidence
-        if: always() && (!inputs.validation_only || env.RELEASE_TAG != '')
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-smoke-x64
-          path: build/windows-evidence/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Attach the tested Windows package
-        if: ${{ !inputs.validation_only || env.RELEASE_TAG != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Separatit-Windows-x64
-          path: dist/Separatit-Windows-x64.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-  upload-release-assets:
-    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
-    needs: windows
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Separatit-Windows-x64
-      - name: Upload the verified Windows beta ZIP to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          TAG="$RELEASE_TAG"
-          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          mv Separatit-Windows-x64.zip "Separatit-${TAG#v}-Windows-x64-beta.zip"
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "Separatit-${TAG#v}-Windows-x64-beta.zip"

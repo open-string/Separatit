@@ -274,7 +274,7 @@ struct PackedB {
     int N = 0, K = 0;
 };
 
-static PackedB pack_b(const float* B, int N, int K) {
+static PackedB pack_b(const float* B, int N, int K, bool transpose = false) {
     // B row-major (N, K) — e.g. a torch weight (Out, In); the packed tile for
     // 16 output columns holds each K-run of those columns contiguously.
     PackedB p;
@@ -295,11 +295,19 @@ static PackedB pack_b(const float* B, int N, int K) {
     // B may point at a temporary (the LSTM's concatenated wcat), so own a copy
     p.raw_store.assign(B, B + (int64_t)N * K);
     p.raw = p.raw_store.data();
+#endif
+#if !defined(SCNET_X86) || defined(SCNET_OPENBLAS)
+#ifdef SCNET_X86
+    if (transpose) {
+#endif
     p.rawT_store.assign((int64_t)N * K, 0.f);
     for (int n = 0; n < N; n++)
         for (int k = 0; k < K; k++) p.rawT_store[(int64_t)k * N + n] = B[(int64_t)n * K + k];
     p.rawT = p.rawT_store.data();
     p.ldbT = N;
+#ifdef SCNET_X86
+    }
+#endif
 #endif
     return p;
 }
@@ -1744,8 +1752,12 @@ static void bilstm2(const float* xp, int64_t lda, const PackedB& wcat, const Pac
         if ((int64_t)zall_tl.size() < (int64_t)S * M * 8 * H) zall_tl.resize((int64_t)S * M * 8 * H);
         zall = zall_tl.data();
         PROF_SCOPE("dp.bproj");
-        cblas_sgemm(CblasRowMajor, atrans ? CblasTrans : CblasNoTrans, CblasNoTrans,
-                    S * M, 8 * H, In, 1.f, xp, lda, wcat.rawT, 8 * H, 0.f, zall, 8 * H);
+        parfor(S * M, [&](int b, int e) {
+            const float* x = xp + (atrans ? b : int64_t(b) * lda);
+            cblas_sgemm(CblasRowMajor, atrans ? CblasTrans : CblasNoTrans, CblasNoTrans,
+                        e-b, 8*H, In, 1.f, x, int(lda), wcat.rawT, 8*H, 0.f,
+                        zall + int64_t(b) * 8*H, 8*H);
+        });
     }
     const int ntask = 2 * SL;
     // per-direction ih+hh bias sums for the interleaved act kernel (bproj):
@@ -1787,7 +1799,7 @@ static void bilstm2(const float* xp, int64_t lda, const PackedB& wcat, const Pac
                 double _ta = prof_now(), _tb = 0, _tc = 0;
 #endif
                 if (bproj) {
-#ifndef SCNET_X86
+#if !defined(SCNET_X86) || defined(SCNET_OPENBLAS)
                     // gates stay INTERLEAVED in the zall slice; the recurrence
                     // GEMM writes a contiguous (Mb,4H) zrec (beta=0 — strided
                     // beta=1 C costs more than it saves) and lstm_act_rows
@@ -1810,8 +1822,13 @@ static void bilstm2(const float* xp, int64_t lda, const PackedB& wcat, const Pac
                     _tb = prof_now();
                     _acc_rec += _tb - _ta;  // projection itself ran up front
 # endif
+#ifdef SCNET_OPENBLAS
+                    scnet_lstm_rows(zr, 8 * H, zrec.data(), bsum[d].data(), c.data(), ct.data(),
+                                    hout, 2 * H, Mb, H);
+#else
                     lstm_act_rows(zr, 8 * H, zrec.data(), bsum[d].data(), c.data(), ct.data(),
                                   hout, 2 * H, Mb, H);
+#endif
                     c.swap(ct);
                     acted = true;
 # ifdef SCRATCH_PROF
@@ -2059,9 +2076,9 @@ struct Model {
                 std::vector<float> wcat((int64_t)8 * Hh * Hh);
                 memcpy(wcat.data(), wih_f, (size_t)4 * Hh * Hh * 4);
                 memcpy(wcat.data() + (int64_t)4 * Hh * Hh, wih_b, (size_t)4 * Hh * Hh * 4);
-                Q.wcat = pack_b(wcat.data(), 8 * Hh, Hh);
-                Q.whh_f = pack_b(W[s + ".weight_hh_l0"], 4 * Hh, Hh);
-                Q.whh_b = pack_b(W[s + ".weight_hh_l0_reverse"], 4 * Hh, Hh);
+                Q.wcat = pack_b(wcat.data(), 8 * Hh, Hh, true);
+                Q.whh_f = pack_b(W[s + ".weight_hh_l0"], 4 * Hh, Hh, true);
+                Q.whh_b = pack_b(W[s + ".weight_hh_l0_reverse"], 4 * Hh, Hh, true);
                 Q.wih_f_r = wih_f;
                 Q.wih_b_r = wih_b;
                 Q.whh_f_r = W[s + ".weight_hh_l0"];

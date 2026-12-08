@@ -70,6 +70,21 @@ if(APPLE OR (WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT CMAKE_GENERATOR_PLATF
   endif()
 endif()
 
+if(WIN32)
+  FetchContent_Declare(scnet_blas
+    URL https://github.com/OpenMathLib/OpenBLAS/releases/download/v0.3.30/OpenBLAS-0.3.30-x64.zip
+    URL_HASH SHA256=8b04387766efc05c627e26d24797ec0d4ed4c105ec14fa7400aa84a02db22b66
+    SOURCE_SUBDIR headers-only)
+  FetchContent_MakeAvailable(scnet_blas)
+  target_compile_definitions(srf_scnet PRIVATE SCNET_OPENBLAS)
+  target_include_directories(srf_scnet SYSTEM PRIVATE ${scnet_blas_SOURCE_DIR}/include)
+  target_link_libraries(srf_scnet PRIVATE "${scnet_blas_SOURCE_DIR}/lib/libopenblas.lib")
+  target_compile_options(srf_scnet PRIVATE /fp:fast)
+  add_executable(scnet_model_bench tools/scnet_model_bench.cpp)
+  target_link_libraries(scnet_model_bench PRIVATE srf_scnet)
+  add_custom_command(TARGET scnet_model_bench POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${scnet_blas_SOURCE_DIR}/bin/libopenblas.dll" "$<TARGET_FILE_DIR:scnet_model_bench>")
+endif()
 add_library(srf_stream STATIC src/srf_stream.cpp)
 target_include_directories(srf_stream PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(srf_stream PUBLIC srf_net srf_dsp)
