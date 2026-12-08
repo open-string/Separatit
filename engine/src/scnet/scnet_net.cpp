@@ -267,7 +267,7 @@ struct PackedB {
     const float* raw = nullptr;
     // arm64 NN path: (K, N) transposed copy — cblas NN beats NT by up to
     // 1.44x on the LSTM shapes (M6-measured); ldbT is its row stride
-    // Windows also uses this view for its batched LSTM kernels.
+    // Windows uses this view for the batched input projection.
     std::vector<float> rawT_store;
     const float* rawT = nullptr;
     int ldbT = 0;
@@ -465,6 +465,46 @@ static void gemm_nt_packed_t(const float* A, int lda, const float* tiles, float*
 }
 }
 #endif
+
+#if defined(SCNET_X86) && defined(SCNET_OPENBLAS)
+// A small hidden-state batch multiplies the same weight matrix at every time step.
+// Six rows by sixteen gates keep twelve partial sums in AVX2 registers.
+static void lstm_recurrent_gemm(const float* previous, const PackedB& weights, float* gates,
+                                int rows, int hidden) {
+    const int width = weights.N;
+    const int stride = 2 * hidden;  // forward/backward hidden states are interleaved
+    if (width % 16 != 0) {
+        gemm_nt_packed_t(previous, stride, weights.t.data(), gates, width, rows, width, hidden, true);
+        return;
+    }
+    const int full_rows = rows - rows % 6;
+    for (int col = 0; col < width; col += 16) {
+        const float* tile = weights.t.data() + size_t(col) * hidden;
+        for (int row = 0; row < full_rows; row += 6) {
+            const float* src = previous + row * stride;
+            __m256 low[6]{}, high[6]{};
+            for (int k = 0; k < hidden; ++k) {
+                const __m256 w0 = _mm256_loadu_ps(tile + k * 16);
+                const __m256 w1 = _mm256_loadu_ps(tile + k * 16 + 8);
+                for (int r = 0; r < 6; ++r) {
+                    const __m256 x = _mm256_broadcast_ss(src + r * stride + k);
+                    low[r] = _mm256_fmadd_ps(x, w0, low[r]);
+                    high[r] = _mm256_fmadd_ps(x, w1, high[r]);
+                }
+            }
+            for (int r = 0; r < 6; ++r) {
+                float* dst = gates + (row + r) * width + col;
+                _mm256_storeu_ps(dst, low[r]);
+                _mm256_storeu_ps(dst + 8, high[r]);
+            }
+        }
+    }
+    if (full_rows < rows)
+        gemm_nt_packed_t(previous + full_rows * stride, stride, weights.t.data(), gates + full_rows * width,
+                         width, rows - full_rows, width, hidden, true);
+}
+#endif
+
 static void sgemm_nt(float* C, const float* A, const float* B, int M, int N, int K,
                      float beta = 0.f) {  // C(M,N) = A(M,K) B(K,N), B stored (N,K)
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, M, N, K, 1.f, A, K, B, K, beta, C, N);
@@ -1812,9 +1852,14 @@ static void bilstm2(const float* xp, int64_t lda, const PackedB& wcat, const Pac
                     float* hout = out + ((int64_t)t * M + m0) * 2 * H + (D.back ? H : 0);
                     if (step > 0) {  // recurrence still runs per step
                         const int tp = D.back ? (t + 1) : (t - 1);  // previous step's rows
+                        const float* previous = out + ((int64_t)tp * M + m0) * 2 * H + (D.back ? H : 0);
+#if defined(SCNET_X86) && defined(SCNET_OPENBLAS)
+                        // Reuse the gate weights packed at model load across every recurrent step.
+                        lstm_recurrent_gemm(previous, *D.whh, zrec.data(), Mb, H);
+#else
                         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasNoTrans, Mb, H4, H, 1.f,
-                                    out + ((int64_t)tp * M + m0) * 2 * H + (D.back ? H : 0),
-                                    2 * H, D.whh->rawT, D.whh->ldbT, 0.f, zrec.data(), H4);
+                                    previous, 2 * H, D.whh->rawT, D.whh->ldbT, 0.f, zrec.data(), H4);
+#endif
                     } else
                         memset(zrec.data(), 0, (size_t)Mb * H4 * 4);
 # ifdef SCRATCH_PROF
@@ -2076,8 +2121,8 @@ struct Model {
                 memcpy(wcat.data(), wih_f, (size_t)4 * Hh * Hh * 4);
                 memcpy(wcat.data() + (int64_t)4 * Hh * Hh, wih_b, (size_t)4 * Hh * Hh * 4);
                 Q.wcat = pack_b(wcat.data(), 8 * Hh, Hh, true);
-                Q.whh_f = pack_b(W[s + ".weight_hh_l0"], 4 * Hh, Hh, true);
-                Q.whh_b = pack_b(W[s + ".weight_hh_l0_reverse"], 4 * Hh, Hh, true);
+                Q.whh_f = pack_b(W[s + ".weight_hh_l0"], 4 * Hh, Hh);
+                Q.whh_b = pack_b(W[s + ".weight_hh_l0_reverse"], 4 * Hh, Hh);
                 Q.wih_f_r = wih_f;
                 Q.wih_b_r = wih_b;
                 Q.whh_f_r = W[s + ".weight_hh_l0"];
