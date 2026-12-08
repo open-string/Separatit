@@ -52,9 +52,32 @@ jobs:
           $test = 'windows/tests/Program.cs'
           $code = [IO.File]::ReadAllText((Resolve-Path $test))
           $entry = 'if (args is ["--route-probe", var folder]) { Console.WriteLine(JsonSerializer.Serialize(VerifyPlayerRouting(folder))); return 0; }'
+          $diagnostic = @'
+          if (args is ["--policy-diagnostic"]) {
+              uint pid = (uint)Environment.ProcessId;
+              Console.WriteLine($"Session {Process.GetCurrentProcess().SessionId}, interactive={Environment.UserInteractive}, user={Environment.UserName}");
+              using var api = new PlayerAudioPolicy();
+              using var devices = new MMDeviceEnumerator();
+              var list = devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+              foreach (var d in list) using (d) Console.WriteLine($"Endpoint {d.FriendlyName} / {d.ID} / basic={VBCable.IsBasicAdapter(d)}");
+              using var endpoint = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+              string target = PlayerAudioPolicy.RenderId(endpoint.ID);
+              void Read(string stage) { foreach (var r in Enum.GetValues<Role>()) try { Console.WriteLine($"{stage} {r}: {api.Get(pid,r) ?? "DEFAULT"}"); } catch(Exception e) { Console.WriteLine($"{stage} {r}: get 0x{e.HResult:X8}"); } }
+              void Set(Role role,string? id) { try { api.Set(pid,role,id); Console.WriteLine($"Set {role} {id ?? "DEFAULT"} OK"); } catch(Exception e) { Console.WriteLine($"Set {role}: 0x{e.HResult:X8}"); } }
+              Read("before");
+              using var sound = new WaveOutEvent();
+              sound.Init(new SignalGenerator(48000,2) { Gain=.02 }.ToWaveProvider());
+              sound.Play(); Thread.Sleep(500); Read("playing");
+              Set(Role.Console,target); Set(Role.Multimedia,target); Thread.Sleep(500); Read("assigned");
+              Set(Role.Console,null); Set(Role.Multimedia,null); Thread.Sleep(500); Read("cleared");
+              return 0;
+          }
+          '@
+          $entry = "$diagnostic`n        $entry"
           [IO.File]::WriteAllText((Resolve-Path $test), $code.Replace('if (args is ["--tone"])', "$entry`n        if (args is [`"--tone`"])"))
           dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained false -o probe "-p:SeparatitNativeDll=$env:RUNNER_TEMP/reference/separatit_native.dll"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./probe/Separatit.WindowsSmoke.exe --policy-diagnostic
           ./probe/Separatit.WindowsSmoke.exe --route-probe "$env:RUNNER_TEMP/evidence"
           exit $LASTEXITCODE
   synthesis:
