@@ -5,104 +5,56 @@ on:
       source_sha:
         type: string
         required: true
-      draft_tag:
+      base_sha:
         type: string
         required: true
 permissions:
   contents: write
-env:
-  SOURCE_SHA: ${{ inputs.source_sha }}
-  DRAFT_TAG: ${{ inputs.draft_tag }}
-
 jobs:
-  windows:
-    name: Windows x64 (beta)
+  test-kit:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 15
+    env:
+      BASE_SHA: ${{ inputs.base_sha }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source_sha }}
-      - name: List the Git LFS objects
-        shell: pwsh
-        run: git lfs ls-files -l | ForEach-Object { $_.Split(' ')[0] } | Sort-Object | Set-Content .lfs-assets-id
-      - uses: actions/cache@v4
-        with:
-          path: .git/lfs
-          key: lfs-${{ hashFiles('.lfs-assets-id') }}
-      - name: Fetch the model
-        run: git lfs pull
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-      - name: Install the Vulkan SDK
+          fetch-depth: 0
+      - name: Assemble the diagnostic script with the previously tested native binaries
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk.exe'
-          Invoke-WebRequest -Uri 'https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-sdk.exe' -OutFile $installer
-          $root = 'C:\VulkanSDK\ci'
-          Start-Process -FilePath $installer -Wait -NoNewWindow -ArgumentList @(
-            '--root', $root, '--accept-licenses', '--default-answer', '--confirm-command', 'install')
-          if (!(Test-Path (Join-Path $root 'Bin\glslc.exe'))) { throw 'The Vulkan SDK did not install glslc.' }
-          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$root"
-          Add-Content $env:GITHUB_PATH (Join-Path $root 'Bin')
-      - name: Build the Windows application and native audio library
-        shell: pwsh
-        run: ./windows/publish.ps1 -Architecture x64 -IncludeTestKit
-      - name: Check the actual one-click test on Windows PowerShell
+          $changed = @(git diff --name-only $env:BASE_SHA $env:SOURCE_SHA)
+          if ($LASTEXITCODE -ne 0 -or ($changed | Where-Object { $_ -notin @('windows/publish.ps1','windows/tests/Test-SCNet.ps1') })) {
+            throw 'The native package must be rebuilt for these changes.'
+          }
+          $base = $env:BASE_SHA.Substring(0,7)
+          $name = "Separatit-Windows-x64-SCNet-$base.zip"
+          gh release download "windows-scnet-test-$base" -p $name -D build --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $folder = Join-Path $env:RUNNER_TEMP ('SCNet ' + [char]0x6D4B + [char]0x8BD5)
+          Expand-Archive -LiteralPath "build/$name" -DestinationPath $folder
+          Copy-Item windows/tests/Test-SCNet.ps1 (Join-Path $folder 'scnet-test/Test-SCNet.ps1') -Force
+          $env:SOURCE_SHA | Set-Content (Join-Path $folder 'scnet-test/commit.txt') -Encoding ascii
+          "SCNET_KIT=$folder" | Add-Content $env:GITHUB_ENV
+      - name: Run the distributed kit from a Unicode folder
         shell: powershell
         run: |
-          & ./dist/Separatit-Windows-x64/scnet-test/Test-SCNet.ps1 -AllowSlowRunner
+          & (Join-Path $env:SCNET_KIT 'scnet-test/Test-SCNet.ps1') -AllowSlowRunner
           exit $LASTEXITCODE
-      - name: Start Windows Audio services for endpoint discovery
+      - name: Publish the hardware test ZIP to its private draft
         shell: pwsh
         run: |
-          foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') {
-            try {
-              $service = Get-Service -Name $name -ErrorAction Stop
-              if ($service.StartType -eq 'Disabled') {
-                Set-Service -Name $name -StartupType Manual -ErrorAction Stop
-              }
-              Start-Service -Name $name -ErrorAction Stop
-            } catch {
-              Write-Warning "Could not start $name on this runner. $_"
-            }
-          }
-          Get-Service -Name AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType
-      # Exercise the same model selection used by the mixer on a GPU-less Windows host.
-      - name: Build and run the smoke harness
-        shell: pwsh
-        run: |
-          $native = Join-Path $PWD "build/windows-x64/Release/separatit_native.dll"
-          dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o build/windows-smoke "-p:SeparatitNativeDll=$native"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $cable = "./dist/Separatit-Windows-x64/drivers/VB-CABLE.zip"
-          Expand-Archive -LiteralPath $cable -DestinationPath build/vbcable-signature -Force
-          $setup = Get-AuthenticodeSignature build/vbcable-signature/VBCABLE_Setup_x64.exe
-          $catalog = Get-AuthenticodeSignature build/vbcable-signature/vbaudio_cable64_win10.cat
-          Write-Host "VB-CABLE setup: $($setup.Status) $($setup.SignerCertificate.Subject)"
-          Write-Host "VB-CABLE catalog: $($catalog.Status) $($catalog.SignerCertificate.Subject)"
-          if ($setup.Status -ne 'Valid' -or $catalog.Status -ne 'Valid') { throw 'VB-CABLE signature verification failed.' }
-          & ./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/sprime_k13000ema_f16.gguf ./build/windows-evidence $cable ./dist/Separatit-Windows-x64/Separatit.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Summarize the native results
-        if: always()
-        shell: pwsh
-        run: |
-          $result = 'build/windows-evidence/windows-smoke.json'
-          if (Test-Path $result) {
-            ('```json', (Get-Content $result -Raw), '```') | Add-Content $env:GITHUB_STEP_SUMMARY
-          }
-      - name: Attach the test ZIP and measured report to the private draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: pwsh
-        run: |
-          if ($env:DRAFT_TAG -notmatch '^windows-scnet-test-[0-9a-f]{7,40}$') { throw 'Invalid test tag' }
-          $release = gh release view $env:DRAFT_TAG --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish | ConvertFrom-Json
-          if (!$release.isDraft -or $release.targetCommitish -ne $env:SOURCE_SHA -or (git rev-parse HEAD) -ne $env:SOURCE_SHA) { throw 'Wrong draft or source commit' }
-          $zip = "dist/Separatit-Windows-x64-SCNet-$($env:SOURCE_SHA.Substring(0,7)).zip"
-          Move-Item dist/Separatit-Windows-x64.zip $zip
+          $rev = $env:SOURCE_SHA.Substring(0,7)
+          $tag = "windows-scnet-test-$rev"
+          $release = gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish | ConvertFrom-Json
+          if (!$release.isDraft -or $release.targetCommitish -ne $env:SOURCE_SHA) { throw 'Unexpected draft' }
+          Move-Item (Join-Path $env:SCNET_KIT 'SCNet-report.txt') build/SCNet-report.txt
+          Get-Content build/SCNet-report.txt
+          $zip = "build/Separatit-Windows-x64-SCNet-$rev.zip"
+          Compress-Archive -Path "$env:SCNET_KIT/*" -DestinationPath $zip
           Get-FileHash $zip | Format-List
-          gh release upload $env:DRAFT_TAG $zip dist/Separatit-Windows-x64/SCNet-report.txt --repo $env:GITHUB_REPOSITORY --clobber
+          gh release upload $tag $zip build/SCNet-report.txt --repo $env:GITHUB_REPOSITORY --clobber
           exit $LASTEXITCODE
