@@ -8,6 +8,9 @@ on:
       draft_tag:
         type: string
         required: true
+      check_signing:
+        type: boolean
+        default: false
 permissions:
   contents: write
 env:
@@ -16,6 +19,7 @@ env:
 
 jobs:
   windows:
+    if: ${{ !inputs.check_signing }}
     name: Windows x64 (beta)
     runs-on: windows-2025
     timeout-minutes: 60
@@ -117,3 +121,53 @@ jobs:
             gh release upload $env:DRAFT_TAG @($files.FullName) --repo $env:GITHUB_REPOSITORY --clobber
             exit $LASTEXITCODE
           }
+
+  check-signing:
+    if: ${{ inputs.check_signing }}
+    permissions:
+      contents: read
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+      - name: Verify the publisher gate on Windows with the actual GPU test package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = gh release view $env:DRAFT_TAG --repo $env:GITHUB_REPOSITORY --json isDraft,targetCommitish,assets | ConvertFrom-Json
+          if (!$release.isDraft) { throw 'Expected a private test draft.' }
+          $asset = $release.assets | Where-Object { $_.name -eq ("Separatit-Windows-x64-GPU-" + $release.targetCommitish.Substring(0,7) + ".zip") }
+          if (!$asset) { throw 'Expected test package is missing.' }
+          gh release download $env:DRAFT_TAG --repo $env:GITHUB_REPOSITORY --pattern $asset.name --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw 'Download failed.' }
+          $zip = Join-Path $env:RUNNER_TEMP $asset.name
+          $hash = (Get-FileHash $zip).Hash
+          if ("sha256:$hash" -ne $asset.digest) { throw 'Digest mismatch.' }
+          try { ./windows/Sign-Package.ps1 -Package $zip -VerifyOnly; throw 'Incorrectly accepted unsigned distribution.' }
+          catch {
+            if ($_.Exception.Message -notmatch 'Separatit.exe has no valid embedded Authenticode signature') { throw }
+            Write-Host "Unsigned distribution rejected: $($_.Exception.Message)"
+          }
+          $extracted = Join-Path $env:RUNNER_TEMP 'extracted'
+          Expand-Archive -LiteralPath $zip -DestinationPath $extracted
+          $app = Get-AuthenticodeSignature (Join-Path $extracted 'Separatit.exe')
+          $vendor = Get-AuthenticodeSignature (Join-Path $extracted 'System.Private.CoreLib.dll')
+          if ($app.Status -ne 'NotSigned' -or $vendor.Status -ne 'Valid') { throw "Unexpected signatures ($($app.Status), $($vendor.Status))." }
+          $sample = Join-Path $env:RUNNER_TEMP 'signature-fixture'
+          New-Item -Type Directory "$sample/drivers" -Force | Out-Null
+          Copy-Item "$extracted/Separatit.exe","$extracted/Separatit.dll","$extracted/separatit_native.dll" $sample
+          Copy-Item "$extracted/drivers/VB-CABLE.zip" "$sample/drivers/"
+          $fixture = "$sample.zip"
+          Compress-Archive "$sample/*" $fixture
+          try { ./windows/Sign-Package.ps1 -Package $fixture -CertificateThumbprint ('0' * 40); throw 'Incorrectly produced a signed file.' }
+          catch {
+            if ($_.Exception.Message -notmatch 'SignTool failed') { throw }
+            Write-Host "Missing identity rejected: $($_.Exception.Message)"
+          }
+          if ((Test-Path "$sample-signed.zip") -or (Get-FileHash $zip).Hash -ne $hash) { throw 'Failed signing modified a distribution.' }
+          Write-Host "The Microsoft dependency is valid and the original input is intact. No signed package was emitted."
+          exit 0
