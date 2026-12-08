@@ -66,10 +66,12 @@ internal static partial class Program
         window.UpdateLayout();
         // Theme resources and text changes reach the retained drawing on a dispatcher render pass.
         window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-        var client = (FrameworkElement)window.Content;
+        // The window decorator includes the owner's padding. Rendering a child
+        // with its own margin would crop the tray footer or confirmation button.
+        var client = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
         var image = new RenderTargetBitmap((int)Math.Ceiling(client.ActualWidth), (int)Math.Ceiling(client.ActualHeight),
             96, 96, PixelFormats.Pbgra32);
-        image.Render(client);
+        image.Render(window);
         var png = new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(image));
         using var file = File.Create(path);
