@@ -39,8 +39,15 @@ srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char
 // backend: as for srf_stream_open_sprime_balanced_on, or NULL for the platform's default.
 enum { SRF_TIER_POWER_SAVING = 0, SRF_TIER_STANDARD = 1, SRF_TIER_LOW_LATENCY = 2 };
 srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const char* backend, char* err, size_t err_len);
+// The plain-SCNet Sechet CPU engine (Apple Silicon and Windows x64): 906 ms of algorithmic latency at
+// 80/32/4 plus the scheduling margin.  gguf_path: scnet_plain_t80_f32.gguf.  delay_ms: as for
+// srf_stream_open. Returns NULL and supplies an error message if opening fails.
+srf_stream* srf_stream_open_scnet(const char* gguf_path, int delay_ms, char* err, size_t err_len);
 // 1 when this build can run on a discrete GPU, with its description written to name; 0 otherwise.
 int srf_stream_discrete_gpu(char* name, size_t name_len);
+// Device of this opened model. The returned UTF-8 string is valid until close.
+const char* srf_stream_device(const srf_stream*);
+int srf_stream_vulkan_info(const srf_stream*, char* info, size_t size);
 void srf_stream_close(srf_stream*);
 
 // After a fatal worker error the object keeps producing silence; this returns the message
@@ -65,8 +72,17 @@ long long srf_stream_in_samples(const srf_stream*);      // samples accepted per
 long long srf_stream_out_samples(const srf_stream*);     // samples emitted per channel
 long long srf_stream_starved(const srf_stream*);         // slots that were zero-filled
 long long srf_stream_steps(const srf_stream*);           // engine steps run
+double srf_stream_step_audio_ms(const srf_stream*);      // audio duration advanced by one steady-state inference step
 double srf_stream_step_ms_p95(const srf_stream*);        // engine step wall time p95
 double srf_stream_step_ms_total(const srf_stream*);      // engine step wall time, summed since open
+
+// Wall-clock phases of the single S' step at P95. The fields sum to total_ms
+// and include host/driver waits. Returns the sample count (up to 256), or 0
+// for SCNet or before the first live step. Call from a diagnostics thread.
+typedef struct srf_step_profile {
+    double total_ms, analysis_ms, prepare_ms, compute_ms, readback_ms, masks_ms, synthesis_ms, publish_ms;
+} srf_step_profile;
+int srf_stream_p95_profile(srf_stream*, srf_step_profile*);
 
 #ifdef __cplusplus
 }

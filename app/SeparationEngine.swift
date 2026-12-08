@@ -6,6 +6,7 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
     case lowLatency = 2
     case standard = 1
     case powerSaving = 0
+    case lightweight = 3
 
     static let key = "separationTier"
 
@@ -22,6 +23,7 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
         case .lowLatency: 337
         case .standard: 417
         case .powerSaving: 577
+        case .lightweight: 1157
         }
     }
 }
@@ -32,12 +34,16 @@ final class SeparationEngine {
     let handle: OpaquePointer
 
     init(tier: SeparationTier) throws {
-        guard let weights = Bundle.main.url(forResource: "sprime_k13000ema_f16", withExtension: "gguf", subdirectory: "models") else {
+        let model = tier == .lightweight ? "scnet_plain_t80_f32" : "sprime_k13000ema_f16"
+        guard let weights = Bundle.main.url(forResource: model, withExtension: "gguf", subdirectory: "models") else {
             throw RouteError.missingModel
         }
         let start = ProcessInfo.processInfo.systemUptime
         var error = [CChar](repeating: 0, count: 256)
-        guard let handle = srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count) else {
+        let opened = tier == .lightweight
+            ? srf_stream_open_scnet(weights.path, 0, &error, error.count)
+            : srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count)
+        guard let handle = opened else {
             NSLog("Separatit model: %@", String(cString: error))
             throw RouteError.modelFailed
         }

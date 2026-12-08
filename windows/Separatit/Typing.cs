@@ -158,7 +158,8 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         panel.Content = body;
         panel.PreviewKeyDown += (_, args) => args.Handled = KeyDown(args.Key, args.IsRepeat);
         panel.PreviewKeyUp += (_, args) => args.Handled = KeyUp(args.Key);
-        panel.Closed += (_, _) => { panel = null; status = null; keys.Clear(); };
+        panel.Deactivated += (_, _) => Release();
+        panel.Closed += (_, _) => { Release(); panel = null; status = null; keys.Clear(); };
         RefreshStatus();
         panel.Show();
     }
@@ -203,6 +204,6 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
     {
         if (status is not null && panel?.Owner is MixerWindow owner)
             status.Text = DrumKit ? "C/V · " + owner.Text("typingVelocity", velocity) :
-                $"Octave {basis / 12 - 1}   Velocity {velocity}   {(sustain ? "■" : "□")} Tab";
+                $"{owner.Text("typingOctave", basis / 12 - 1)}   {owner.Text("typingVelocity", velocity)}   {(sustain ? "■" : "□")} {owner.Text("typingSustain")}";
     }
 }

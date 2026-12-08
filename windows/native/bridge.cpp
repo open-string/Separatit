@@ -116,13 +116,16 @@ API int sep_gpu_name(char* name, int length) {
     return srf_stream_discrete_gpu(name, length > 0 ? static_cast<size_t>(length) : 0);
 }
 
-// backend: "gpu" for the app; the smoke test also uses "cpu" on runners without a GPU.
+// SCNet runs independently of the ggml backend registry and the Vulkan loader.
 API srf_stream* sep_split_open_on(const char* path, const char* backend, char* error, int length) {
     const size_t size = length > 0 ? static_cast<size_t>(length) : 0;
+    if (backend && std::strcmp(backend, "scnet") == 0) return srf_stream_open_scnet(path, 0, error, size);
     if (backend && std::strcmp(backend, "cpu") != 0 && !vulkan_loader_present()) {
         if (size) std::snprintf(error, size, "No Vulkan driver is installed.");
         return nullptr;
     }
+    if (backend && std::strcmp(backend, "gpu-standard") == 0)
+        return srf_stream_open_sprime_tier(path, SRF_TIER_STANDARD, "gpu", error, size);
     return srf_stream_open_sprime_balanced_on(path, backend, error, size);
 }
 
@@ -132,6 +135,16 @@ API srf_stream* sep_split_open(const char* path, char* error, int length) {
 
 API void sep_split_close(srf_stream* stream) { srf_stream_close(stream); }
 
+API const char* sep_split_device(srf_stream* stream) { return srf_stream_device(stream); }
+
+API const char* sep_split_error(srf_stream* stream) { return srf_stream_error(stream); }
+
+API double sep_split_step_audio_ms(srf_stream* stream) { return srf_stream_step_audio_ms(stream); }
+
+API double sep_split_total_ms(srf_stream* stream) { return srf_stream_step_ms_total(stream); }
+
+API int sep_split_reset(srf_stream* stream) { return srf_stream_reset(stream); }
+
 API int sep_split_delay(srf_stream* stream) { return srf_stream_delay_samples(stream); }
 
 API long long sep_split_starved(srf_stream* stream) { return srf_stream_starved(stream); }
@@ -139,6 +152,12 @@ API long long sep_split_starved(srf_stream* stream) { return srf_stream_starved(
 API long long sep_split_steps(srf_stream* stream) { return srf_stream_steps(stream); }
 
 API double sep_split_p95_ms(srf_stream* stream) { return srf_stream_step_ms_p95(stream); }
+
+API int sep_split_p95_profile(srf_stream* stream, srf_step_profile* profile) { return srf_stream_p95_profile(stream, profile); }
+
+API int sep_split_vulkan_info(srf_stream* stream, char* info, int length) {
+    return length > 0 && srf_stream_vulkan_info(stream, info, static_cast<size_t>(length));
+}
 
 
 API int sep_split_process(srf_stream* stream, const float* left, const float* right, int frames, float* out) {

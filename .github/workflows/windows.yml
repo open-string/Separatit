@@ -7,6 +7,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      validation_only:
+        description: Verify the packaged application without uploading artifacts
+        type: boolean
+        default: false
       release_tag:
         description: Existing draft release tag to rebuild (optional)
         type: string
@@ -51,7 +55,15 @@ jobs:
           Add-Content $env:GITHUB_PATH (Join-Path $root 'Bin')
       - name: Build the Windows application and native audio library
         shell: pwsh
-        run: ./windows/publish.ps1 -Architecture x64
+        run: ./windows/publish.ps1 -Architecture x64 -TestNative
+      - name: Verify SCNet CPU stems, throughput and real-time playback
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
+          $exe = 'build/windows-x64/engine/Release/scnet_abi_check.exe'
+          $model = 'dist/Separatit-Windows-x64/models/scnet_plain_t80_f32.gguf'
+          python engine/tools/check_scnet.py $exe $model
+          exit $LASTEXITCODE
       - name: Start Windows Audio services for endpoint discovery
         shell: pwsh
         run: |
@@ -67,7 +79,7 @@ jobs:
             }
           }
           Get-Service -Name AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType
-      # Hosted runners have no GPU: the smoke test confirms the GPU check fails cleanly and runs the engine on the CPU.
+      # Exercise the same model selection used by the mixer on a GPU-less Windows host.
       - name: Build and run the smoke harness
         shell: pwsh
         run: |
@@ -81,7 +93,7 @@ jobs:
           Write-Host "VB-CABLE setup: $($setup.Status) $($setup.SignerCertificate.Subject)"
           Write-Host "VB-CABLE catalog: $($catalog.Status) $($catalog.SignerCertificate.Subject)"
           if ($setup.Status -ne 'Valid' -or $catalog.Status -ne 'Valid') { throw 'VB-CABLE signature verification failed.' }
-          & ./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/sprime_k13000ema_f16.gguf ./build/windows-evidence $cable
+          & ./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/sprime_k13000ema_f16.gguf ./build/windows-evidence $cable ./dist/Separatit-Windows-x64/Separatit.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Summarize the native results
         if: always()
@@ -92,7 +104,7 @@ jobs:
             ('```json', (Get-Content $result -Raw), '```') | Add-Content $env:GITHUB_STEP_SUMMARY
           }
       - name: Attach test evidence
-        if: always()
+        if: always() && (!inputs.validation_only || env.RELEASE_TAG != '')
         uses: actions/upload-artifact@v4
         with:
           name: windows-smoke-x64
@@ -100,6 +112,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Attach the tested Windows package
+        if: ${{ !inputs.validation_only || env.RELEASE_TAG != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Separatit-Windows-x64

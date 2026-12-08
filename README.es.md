@@ -17,7 +17,7 @@ Separatit escucha lo que se está reproduciendo (todo el sistema o una sola app,
 | Plataforma | Estado | Requisitos |
 | --- | --- | --- |
 | macOS | [Descargar para Mac · DMG notarizado · build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 o posterior |
-| Windows | [Descargar la beta para Windows](https://openstring.fyi/download) | Windows 11 x64 y una GPU dedicada (NVIDIA, AMD Radeon o Intel Arc) con el controlador al día |
+| Windows | [Descargar la beta para Windows](https://openstring.fyi/download) | (Beta publicada) Windows 11 x64 y una GPU dedicada (NVIDIA, AMD Radeon o Intel Arc) con el controlador al día |
 
 La guía de macOS describe la versión 0.2.0, build 16, de este repositorio. [Versiones en GitHub](https://github.com/open-string/Seperatit/releases)
 
@@ -27,7 +27,8 @@ La guía de macOS describe la versión 0.2.0, build 16, de este repositorio. [Ve
 
 - **Cualquier fuente.** Separa toda la salida del sistema o elige una app en ejecución.
 - **Cuatro pistas.** Voces, bajo, batería y otros, cada una con su volumen, su silencio y su medidor de nivel (−48 a 0 dBFS). Haz doble clic en un regulador para volver al 100 %.
-- En el Mac puedes elegir entre tres latencias de separación. **Baja latencia** añade unos 337 ms (se recomienda un M4 o posterior), **Estándar** unos 417 ms y **Ahorro de energía** unos 577 ms. Este último es el ajuste predeterminado y el que menos GPU utiliza. A esto se suma la latencia del dispositivo de salida.
+- En el Mac puedes elegir entre tres latencias de separación por GPU. **Baja latencia** añade unos 337 ms (se recomienda un M4 o posterior), **Estándar** unos 417 ms y **Ahorro de energía** unos 577 ms. Este último es el ajuste predeterminado y el que menos GPU utiliza. A esto se suma la latencia del dispositivo de salida.
+- En Mac, el modo ligero ejecuta SCNet en la CPU con unos 1157 ms de latencia.
 - Con **Sing/Jam** puedes cantar con un micrófono o tocar con MIDI, el teclado del ordenador o los pads en pantalla. El instrumento inicial es la batería sintetizada integrada. Mac y Windows admiten instrumentos VST3 y VST2. En el Mac también puedes usar Audio Units.
 - **Envío a otras apps.** Envía la mezcla a una salida virtual de dos pistas (macOS) o a VB-CABLE (Windows), por ejemplo para usarla en OBS.
 - **Ocho idiomas.** Inglés, chino simplificado, chino tradicional, japonés, coreano, español, francés y alemán, con apariencia clara y oscura.
@@ -90,7 +91,7 @@ El fader y el silencio de **Sing/Jam** controlan la escucha. Lo que tocas va dir
 
 ## Windows (beta)
 
-La versión para Windows ejecuta la separación en una **GPU dedicada** mediante Vulkan. En un PC sin GPU dedicada, explica el requisito y se cierra.
+Al compilar este repositorio para Windows, el modo automático usa S′ Balanced si detecta una GPU Vulkan dedicada y SCNet en la CPU en los demás equipos. Puedes elegir **Ajustes → Motor de separación → SCNet (CPU)**. La CPU debe ser x64 con AVX2 y FMA.
 
 Es una beta. Su ruta de cálculo con Vulkan se ha verificado en Apple Silicon a través de MoltenVK y produce las mismas pistas que la app de Mac. La compilación de Windows supera la CI en máquinas sin GPU. Todavía hay que probarla en tarjetas NVIDIA, AMD e Intel Arc reales. Consulta [windows/README.md](windows/README.md) para ejecutarla, enrutar el audio con VB-CABLE y compilarla.
 

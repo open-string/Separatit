@@ -2,9 +2,9 @@
 
 Separatit for Windows is a native WPF mixer for Windows 11 x64. The Windows x64 beta is available on Openstring. You can build it from this repository. [Download for Windows](https://openstring.fyi/download) · [Build instructions](#building)
 
-Windows loads the same Sonicanvas S′ Balanced FP16 GGUF as the Mac app, with the same four stems and 700 Hz bass filter. [Bundled weights](../models/sprime_k13000ema_f16.gguf) · [SubRoformer model and paper citation](../README.md#model-and-citation)
+Builds from this repository include two separation models. **Automatic** uses S′ Balanced on a discrete Vulkan GPU and SCNet on the CPU when no discrete GPU is detected. Choose **Settings → Separation engine → GPU (Vulkan)** to require the discrete GPU, or **SCNet (CPU)** to force the CPU. While separating, the mixer shows the active device beneath the source. The GPU uses the Standard profile with a 160 ms step and about 417 ms of playback latency before the output device. Windows x64 separation requires AVX2 and FMA. The published beta linked above uses S′ Balanced and requires a discrete GPU. [S′ Balanced weights](../models/sprime_k13000ema_f16.gguf) · [SCNet weights](../models/scnet_plain_t80_f32.gguf) · [Model references](../README.md#model-and-citation)
 
-The separator runs on a **discrete GPU** through Vulkan. Supported cards are NVIDIA, AMD Radeon and Intel Arc, with a current driver. Integrated graphics are not used. When Separatit starts on a PC without a discrete GPU, it explains the requirement and closes.
+Extract the entire Windows test ZIP, exit the mixer, and double-click **Test-GPU.cmd** beside **Separatit.exe**. It processes 20 seconds of stereo audio with the mixer's GPU model. **Separatit-GPU-report.json** appears beside the launcher when the directory is writable. A copy is also available in `%TEMP%`. The report identifies the active adapter and its Vulkan capabilities, the average compute RTF, and missing frames. `p95StepBreakdownMs` splits the same P95 step into CPU analysis, input preparation and upload, synchronized GPU computation, readback, mask application, synthesis, and output. The standard profile advances 160 ms of audio per step. **Test-SCNet.cmd** tests the CPU model separately.
 
 The audio host uses WASAPI and WinMM MIDI.
 
@@ -12,12 +12,16 @@ The audio host uses WASAPI and WinMM MIDI.
 
 ## Running the app
 
-Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build includes the Windows desktop runtime and the GGUF model. The Windows executables are not signed yet, so Windows SmartScreen may ask you to confirm the first launch. Load Windows x64 VST2 or VST3 instruments.
+Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build includes the Windows desktop runtime and the model weights. Current private test ZIPs are unsigned. Windows 11 Smart App Control can block them. A signed release needs an identity issued by a publicly trusted Windows code-signing provider. Load Windows x64 VST2 or VST3 instruments.
 
 - **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
 - **Output** selects an active WASAPI render endpoint and offers VB-CABLE setup when needed.
 - **Sing/Jam** accepts an audio-interface input, a MIDI controller or the computer keyboard. The default synth drum kit has ten clickable pads. The instrument menu also offers the built-in piano and installed Windows VST2 or VST3 instruments. The Sing/Jam fader controls live monitoring, and the sliders button opens the selected plug-in editor.
-- **Settings** provides appearance, language, audio routing and a system tray option. The first-run interface uses the same compact mixer layout as the Mac version.
+- **Settings** provides engine selection, appearance, language, audio routing and a system tray option. The five-step first-run guide highlights the live mixer controls. Press F1, or open Quick Tour in Settings, to replay it.
+
+The selected separation model preloads in the background. Closing or minimizing the mixer keeps audio running when the system tray is enabled. Click its icon for levels, mute and start/stop. A green dot at the lower left means the engine is running. Right-click to reopen or quit.
+
+Choosing a microphone asks you to confirm your headphones before monitoring starts. While using the mic, Windows headphones can become the temporary playback device. Selecting a different output overrides that choice. The mixer keeps your usual output preference for the next session.
 
 ## Sending to another app
 
@@ -25,7 +29,7 @@ Open **Output → Install VB-CABLE** once, approve the VB-Audio installer, choos
 
 In Separatit, choose **Output → VB-CABLE → Other apps**. Then select **CABLE Output** as the audio input in OBS or your receiving app.
 
-- The cable carries a mono mix, including Jam. If the Windows cable endpoint exposes stereo, Separatit sends that mono signal to both channels.
+- With a stereo VB-CABLE, channel 1 carries the backing mix and any MIDI or computer-keyboard instrument. Channel 2 carries only the Sing/Jam microphone and is silent otherwise. A mono-only cable carries the combined mix.
 - Keep your speakers or headphones as the Windows default.
 - When Separate is off, Separatit sends the original source.
 
@@ -58,13 +62,34 @@ Open a new terminal after installing the Vulkan SDK, so that `VULKAN_SDK` is set
 
 The script builds the native library (engine, Vulkan backend and audio bridge) and the WPF application. It then writes the self-contained package to `dist/Separatit-Windows-x64.zip`. The first build compiles the Vulkan shaders and takes several minutes.
 
+### Windows publisher signing
+
+Use an approved public code-signing identity on a Windows signing machine. A hardware-backed CA certificate can be selected from the current user's `My` certificate store. For Azure Artifact Signing use an approved **Public Trust** profile, the x64 signing Dlib, its metadata JSON, and the publisher name on the certificate. [Microsoft signing guidance](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control) · [Azure signing setup](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)
+
+```powershell
+# Build and sign using a provisioned certificate.
+.\windows\publish.ps1 -CodeSigning @{ CertificateThumbprint = $thumbprint }
+
+# Or sign an existing tested ZIP with the Azure Dlib.
+.\windows\Sign-Package.ps1 -Package $zip -Dlib $dlib -Metadata $metadata -ExpectedPublisher $publisher
+
+# Verify the signed ZIP on a clean Windows machine.
+.\windows\Sign-Package.ps1 -Package $signedZip -VerifyOnly -ExpectedPublisher $publisher
+```
+
+A successful signing run writes a separate `-signed.zip`. The script signs the application and the approved unsigned dependencies, preserves existing vendor signatures, checks the VB-CABLE archive, and verifies the publisher and timestamp. In a signed build, run the GPU test directly from the extracted folder with the mixer closed.
+
+```powershell
+.\Separatit.exe --test-gpu "$env:TEMP\Separatit-GPU-report.json"
+```
+
 The bundled VST interface headers are licensed under the MIT license in `engine/plugins/vendor/vst3/LICENSE.txt`.
 
 ## How the GPU path works
 
 The engine's fused SubRoFormer ops have kernels only for CPU and Metal. On Vulkan, `engine/src/net.cpp` builds the same computation from standard ggml ops; attention uses ggml's flash attention when the device supports it.
 
-The native bridge (`windows/native/bridge.cpp`) loads `vulkan-1.dll` lazily, so the app can start and show a message on PCs without a GPU driver. The app separates only on a GPU that Vulkan reports as discrete.
+The native bridge (`windows/native/bridge.cpp`) loads `vulkan-1.dll` lazily, so the app can start and show a message on PCs without a GPU driver. Automatic uses that Vulkan path on discrete GPUs. When no discrete GPU is available, it selects SCNet on the CPU.
 
 ## Verification
 

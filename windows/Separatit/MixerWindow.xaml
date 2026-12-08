@@ -32,18 +32,56 @@
     </Setter.Value>
    </Setter>
   </Style>
-  <Style x:Key="RoundButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
-   <Setter Property="Width" Value="40" />
-   <Setter Property="Height" Value="40" />
+  <Style x:Key="AccentButton" TargetType="Button">
+   <Setter Property="Background" Value="{DynamicResource Active}" />
+   <Setter Property="Foreground" Value="Black" />
    <Setter Property="Template">
     <Setter.Value>
      <ControlTemplate TargetType="Button">
-      <Border x:Name="Fill" CornerRadius="24" Background="{TemplateBinding Background}">
-       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <Border x:Name="Fill" CornerRadius="12" BorderThickness="1" BorderBrush="Transparent" Background="{TemplateBinding Background}">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
       </Border>
       <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.8" /></Trigger>
-       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Fill" Property="Opacity" Value="0.45" /></Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.93" /></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.82" /></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Fill" Property="BorderBrush" Value="{DynamicResource Ink}" /></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="PickerButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+   <Setter Property="ContentTemplate">
+    <Setter.Value><DataTemplate>
+     <DockPanel LastChildFill="True">
+      <TextBlock DockPanel.Dock="Right" Text="⌄" Margin="5,0,1,0" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+     </DockPanel>
+    </DataTemplate></Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="MixerSwitch" TargetType="ToggleButton">
+   <Setter Property="Cursor" Value="Hand" />
+   <Setter Property="MinHeight" Value="36" />
+   <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ToggleButton">
+      <StackPanel x:Name="Target" Orientation="Horizontal" Background="Transparent" VerticalAlignment="Center">
+       <ContentPresenter x:Name="Title" VerticalAlignment="Center" Margin="0,0,8,0" />
+       <Border x:Name="Pill" Width="40" Height="23" CornerRadius="12" Background="{DynamicResource Rail}">
+        <Ellipse x:Name="Knob" Width="19" Height="19" Margin="2" HorizontalAlignment="Left"
+                 Fill="White" Stroke="#24000000" StrokeThickness="0.7" />
+       </Border>
+      </StackPanel>
+      <ControlTemplate.Triggers>
+       <Trigger Property="Content" Value="{x:Null}"><Setter TargetName="Title" Property="Visibility" Value="Collapsed" /></Trigger>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Active}" />
+        <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
+       </Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Target" Property="Opacity" Value="0.85" /></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Target" Property="Opacity" Value="0.6" /></Trigger>
       </ControlTemplate.Triggers>
      </ControlTemplate>
     </Setter.Value>
@@ -77,7 +115,16 @@
         <Track.Thumb>
          <Thumb Width="14" Height="14">
           <Thumb.Template>
-           <ControlTemplate><Ellipse Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}" /></ControlTemplate>
+           <ControlTemplate TargetType="Thumb">
+            <Ellipse x:Name="Grip" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}" />
+            <ControlTemplate.Triggers>
+             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+              <Setter TargetName="Grip" Property="Fill" Value="{DynamicResource Surface}" />
+              <Setter TargetName="Grip" Property="Stroke" Value="{DynamicResource Secondary}" />
+              <Setter TargetName="Grip" Property="StrokeThickness" Value="1.5" />
+             </DataTrigger>
+            </ControlTemplate.Triggers>
+           </ControlTemplate>
           </Thumb.Template>
          </Thumb>
         </Track.Thumb>
@@ -88,51 +135,49 @@
    </Setter>
   </Style>
  </Window.Resources>
+ <Grid x:Name="MixerSurface">
  <StackPanel Margin="36,12,24,18">
   <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <StackPanel>
-    <StackPanel Orientation="Horizontal">
-     <Button x:Name="SourceButton" Content="System Audio  ˅" FontSize="18" FontWeight="SemiBold"
-        Foreground="{DynamicResource Ink}" Style="{StaticResource QuietButton}" Click="ShowSource"
+    <DockPanel LastChildFill="True" HorizontalAlignment="Left">
+     <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
+     <Button x:Name="SourceButton" Content="System Audio" FontSize="18" FontWeight="SemiBold"
+        Foreground="{DynamicResource Ink}" Style="{StaticResource PickerButton}" Click="ShowSource"
         AutomationProperties.Name="Source" />
-     <Ellipse x:Name="SourceLight" Margin="8,0,0,0" Width="7" Height="7"
-        Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
-    </StackPanel>
-    <TextBlock x:Name="SourceLabel" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Source" />
+    </DockPanel>
+    <TextBlock x:Name="SourceLabel" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Source" />
    </StackPanel>
    <Button Grid.Column="1" x:Name="ResetButton" Content="↶" FontSize="20" Click="ResetMix"
       Style="{StaticResource QuietButton}" ToolTip="Reset Mix (Ctrl+0)" AutomationProperties.Name="Reset Mix" />
-   <Button Grid.Column="2" x:Name="SeparateButton" Style="{StaticResource RoundButton}" Background="{DynamicResource Ink}"
-      Click="ToggleSeparate" ToolTip="Start Separating (Ctrl+Enter)" AutomationProperties.Name="Start Separating">
-    <Path x:Name="SplitMark" Width="20" Height="17" Stretch="Uniform" StrokeThickness="1.6"
-     StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{DynamicResource Surface}"
-     Data="M 0,8 L 5,8 M 5,8 C 10,8 10,0 16,0 L 20,0 M 5,8 C 10,8 10,5 16,5 L 20,5 M 5,8 C 10,8 10,11 16,11 L 20,11 M 5,8 C 10,8 10,16 16,16 L 20,16" />
-   </Button>
+   <ToggleButton Grid.Column="2" x:Name="SeparateButton" Content="Separatit" FontWeight="Medium" Style="{StaticResource MixerSwitch}"
+     Checked="SwitchChanged" Unchecked="SwitchChanged" AutomationProperties.Name="Separatit" />
   </Grid>
   <TextBlock x:Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"
     Foreground="{DynamicResource Secondary}" />
   <StackPanel x:Name="Tracks" Margin="0,16,0,0" />
   <Grid Margin="0,16,0,0">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
-   <Button x:Name="OutputButton" HorizontalAlignment="Left" FontSize="12" Content="System default output  ˅"
-    Click="ShowOutput" Style="{StaticResource QuietButton}" AutomationProperties.Name="Output" />
+   <Button x:Name="OutputButton" HorizontalAlignment="Left" FontSize="12" Content="System default output"
+    Click="ShowOutput" Style="{StaticResource PickerButton}" AutomationProperties.Name="Output" />
    <Button Grid.Column="1" x:Name="JamButton" MinWidth="76" Height="24" Content="Sing/Jam" FontSize="12"
     Click="ToggleJam" Style="{StaticResource QuietButton}" Background="{DynamicResource Circle}" />
    <Button Grid.Column="2" x:Name="SettingsButton" FontSize="18" Content="⚙" Click="ShowSettings" Style="{StaticResource QuietButton}"
     AutomationProperties.Name="Settings" ToolTip="Settings (Ctrl+,)" />
   </Grid>
-  <StackPanel x:Name="JamControls" Visibility="Collapsed" Orientation="Horizontal" Margin="0,4,0,0">
-   <Button x:Name="InputButton" Content="Choose Instrument Input  ˅" FontSize="12" Height="28" Click="ShowInput"
-    Style="{StaticResource QuietButton}" AutomationProperties.Name="Instrument input" />
+  <WrapPanel x:Name="JamControls" Visibility="Collapsed" Orientation="Horizontal" Margin="0,4,0,0">
+   <Button x:Name="InputButton" Content="Choose Instrument Input" FontSize="12" Height="28" Click="ShowInput"
+    Style="{StaticResource PickerButton}" AutomationProperties.Name="Instrument input" />
    <Button x:Name="KeyboardButton" Visibility="Collapsed" Content="⌨" FontSize="16" Width="31" Click="ShowKeyboard"
     Style="{StaticResource QuietButton}" ToolTip="Musical Typing (Ctrl+K)" AutomationProperties.Name="Musical Typing" />
-   <Button x:Name="InstrumentButton" Visibility="Collapsed" Margin="11,0,0,0" Content="♪ Built-in Synth Drum Kit  ˅"
-    Style="{StaticResource QuietButton}" FontSize="12" Click="ShowInstruments" AutomationProperties.Name="Choose instrument" />
+   <Button x:Name="InstrumentButton" Visibility="Collapsed" Margin="11,0,0,0" Content="♪ Built-in Synth Drum Kit"
+    Style="{StaticResource PickerButton}" FontSize="12" Click="ShowInstruments" AutomationProperties.Name="Choose instrument" />
    <ProgressBar x:Name="InstrumentScanProgress" Visibility="Collapsed" Width="22" Height="4" Margin="4,0"
     IsIndeterminate="{Binding IsVisible, RelativeSource={RelativeSource Self}}" />
    <Button x:Name="PluginButton" Visibility="Collapsed" Content="☷" Width="25" FontSize="14"
     Style="{StaticResource QuietButton}" Click="ShowPlugin" ToolTip="Edit Plug-in" AutomationProperties.Name="Edit Plug-in" />
-  </StackPanel>
+  </WrapPanel>
  </StackPanel>
+ <Canvas x:Name="TourLayer" Visibility="Collapsed" ClipToBounds="True" />
+ </Grid>
 </Window>

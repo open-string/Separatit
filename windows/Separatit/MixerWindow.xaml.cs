@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -21,7 +22,15 @@ public partial class MixerWindow : Window
     private readonly Labels labels = new();
     private Forms.NotifyIcon? notification;
     private bool showInTray = true;
+    internal EngineMode Engine { get; private set; }
+    private readonly TrackLevel[] levels = AudioMixer.Names.Select(_ => new TrackLevel()).ToArray();
     private readonly MixerTrack[] tracks;
+    private bool quitting;
+    private string? displayedStatus;
+    private bool syncingSwitch;
+    private KeyValuePair<uint, string>[] sourceApps = [];
+    private bool finishedTour;
+    private string? outputTitle;
     private readonly DispatcherTimer meters;
     private readonly Typing typing;
     private bool separate, jam, changing;
@@ -39,43 +48,107 @@ public partial class MixerWindow : Window
     private bool scanning;
     private bool manualScan;
 
-    public MixerWindow()
+    private readonly string settingsFile;
+
+    public MixerWindow() : this(DefaultSettingsFile) { }
+
+    internal MixerWindow(string settingsFile)
     {
+        this.settingsFile = settingsFile;
         InitializeComponent();
-        tracks = AudioMixer.Names.Select((name, index) => new MixerTrack(this, name, index)).ToArray();
+        tracks = AudioMixer.Names.Select((name, index) => new MixerTrack(this, name, index, levels[index])).ToArray();
+        for (int i = 0; i < levels.Length; i++)
+        {
+            int index = i;
+            var level = levels[i];
+            bool muted = level.Muted;
+            level.Changed += () =>
+            {
+                audio.SetTrack(index, level.Volume, level.Muted);
+                ResetButton.IsEnabled = levels.Any(item => item.Volume != 100 || item.Muted);
+                if (level.Muted != muted)
+                {
+                    muted = level.Muted;
+                    if (index == 0 || index == 2) TourAction(tracks[index].MuteButton);
+                }
+            };
+        }
         foreach (var track in tracks) Tracks.Children.Add(track.Row);
         typing = new Typing(audio.Note, audio.Midi);
-        audio.Failed += message => Dispatcher.InvokeAsync(async () => await ReportAudioFailure(message));
+        audio.Failed += (route, error) => Dispatcher.InvokeAsync(async () =>
+        {
+            if (route == CurrentRoute()) await ReportAudioFailure(error);
+        });
         meters = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         meters.Tick += (_, _) =>
         {
-            for (int i = 0; i < tracks.Length; i++) tracks[i].Meter.Update(audio.Peak(i));
+            UpdateStatus();
+            for (int i = 0; i < tracks.Length; i++)
+            {
+                float peak = audio.Peak(i);
+                if (IsVisible) tracks[i].Meter.Update(peak);
+                if (trayPanel?.IsVisible == true) trayTracks![i].Meter.Update(peak);
+            }
         };
-        meters.Start();
+        ResetButton.IsEnabled = false;
+        labels.Code = Labels.SystemLanguage();
         LoadSettings();
         ApplyTheme();
         UpdateLabels();
         ConfigureTray();
-        StateChanged += (_, _) => { if (showInTray && WindowState == WindowState.Minimized) Hide(); };
+        StateChanged += (_, _) => { if (showInTray && WindowState == WindowState.Minimized) HideMixer(); };
+        IsVisibleChanged += (_, _) => UpdateMeterTimer();
         RefreshControls();
-        Loaded += async (_, _) => { if (isolation is not null || sendToCable) await EditRoute(() => { }); };
+        Loaded += async (_, _) =>
+        {
+            _ = audio.Preload(Engine);
+            WatchAudioDevices();
+            if (!finishedTour) ShowTour();
+            if (isolation is not null || sendToCable) await EditRoute(() => { });
+        };
         PreviewKeyDown += Shortcut;
         PreviewKeyUp += (_, e) => { if (typing.KeyUp(e.Key)) e.Handled = true; };
         Application.Current.Deactivated += (_, _) => typing.Release();
-        Closing += (_, e) => { if (changing) e.Cancel = true; };
-        Closed += (_, _) => { meters.Stop(); typing.Close(); pluginWindow?.Close(); audio.Dispose(); plugin?.Dispose(); DisposeTray(); };
+        Application.Current.SessionEnding += EndingSession;
+        SystemEvents.UserPreferenceChanged += SystemPreferenceChanged;
+        Closing += (_, e) =>
+        {
+            if (showInTray && !quitting) { e.Cancel = true; HideMixer(); }
+            else if (changing) { e.Cancel = true; quitting = true; }
+        };
+        Closed += (_, _) =>
+        {
+            quitting = true;
+            Application.Current.SessionEnding -= EndingSession;
+            SystemEvents.UserPreferenceChanged -= SystemPreferenceChanged;
+            StopWatchingDevices();
+            meters.Stop();
+            typing.Close(); pluginWindow?.Close(); trayPanel?.Close();
+            audio.Dispose(); plugin?.Dispose(); DisposeTray();
+        };
     }
 
     internal string Text(string key, params object[] args) => labels.Get(key, args);
 
     internal Brush BrushFor(string key) => (Brush)FindResource(key);
 
-    internal void UpdateTrack(int index, int value, bool muted) => audio.SetTrack(index, value, muted);
+    private void EndingSession(object? sender, SessionEndingCancelEventArgs args) => quitting = true;
+
+    private void SystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs args) =>
+        Dispatcher.InvokeAsync(() => { if (!quitting && appearance == "System") { ApplyTheme(); RefreshControls(); } });
+
+    private void UpdateMeterTimer()
+    {
+        bool visible = IsVisible || trayPanel?.IsVisible == true;
+        meters.IsEnabled = visible && (audio.SeparationRunning || jam);
+        if (!meters.IsEnabled && visible)
+            foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Update(0);
+    }
 
     private Route CurrentRoute()
     {
-        return new Route(source, isolation, output,
-            separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit);
+        return new Route(source, isolation, headphoneOutput ?? output,
+            separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine);
     }
 
     private async Task ApplyRoute()
@@ -90,12 +163,18 @@ public partial class MixerWindow : Window
         if (changing) return;
         changing = true;
         try { change(); await ApplyRoute(); }
-        catch (Exception error) { await ReportAudioFailure(error.Message); }
-        finally { changing = false; RefreshControls(); }
+        catch (Exception error) { await ReportAudioFailure(error); }
+        finally { changing = false; RefreshControls(); if (quitting) _ = Dispatcher.InvokeAsync(Close); }
     }
 
-    private async Task ReportAudioFailure(string error)
+    private async Task ReportAudioFailure(Exception failure)
     {
+        string error = failure switch
+        {
+            SeparationOverload overload => overload.Describe(labels),
+            GpuUnavailableException => Text("gpuUnavailable"),
+            _ => failure.Message
+        };
         bool wasSeparating = separate;
         separate = false;
         if (wasSeparating && (isolation is not null || sendToCable))
@@ -103,12 +182,13 @@ public partial class MixerWindow : Window
             try
             {
                 await ApplyRoute();
-                ShowNotice(error + " " + "Original audio is playing through the selected output.");
+                ShowNotice(error + " " + Text("originalPlaying"));
                 return;
             }
             catch (Exception) { }
         }
         jam = false;
+        ClearHeadphones();
         try { await audio.Configure(CurrentRoute()); } catch { }
         RefreshControls();
         ShowNotice(error);
@@ -120,13 +200,31 @@ public partial class MixerWindow : Window
         Notice.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    private void UpdateStatus(bool force = false)
+    {
+        bool running = audio.SeparationRunning;
+        string status = Text(running ? audio.ReceivingSound ? "separating" : "waiting" : separate ? "connecting" : "stopped");
+        string sourceLabel = running && audio.ActiveDevice is { } device ? device : Text("source");
+        if (!force && status == displayedStatus && SourceLabel.Text == sourceLabel) return;
+        SourceLabel.Text = sourceLabel;
+        SourceLabel.ToolTip = sourceLabel;
+        displayedStatus = status;
+        SourceLight.Fill = BrushFor(running ? "Active" : "Rail");
+        SourceLight.ToolTip = running ? status + " · " + sourceLabel + " · " + Text("latency", audio.LatencyMilliseconds) : status;
+        AutomationProperties.SetName(SourceLight, status);
+        UpdateTray(status, running);
+    }
+
     private void RefreshControls()
     {
-        SourceLight.Fill = BrushFor(separate ? "Active" : "Rail");
-        SplitMark.Stroke = BrushFor(separate ? "Active" : "Surface");
+        bool running = audio.SeparationRunning;
+        SeparateButton.IsEnabled = !changing;
+        UpdateStatus(force: true);
+        UpdateMeterTimer();
+        SyncSwitches();
         string label = Text(separate ? "stop" : "start");
         AutomationProperties.SetName(SeparateButton, label);
-        SeparateButton.ToolTip = label + " (Ctrl+Enter)" + (separate ? $" · {audio.LatencyMilliseconds} ms" : "");
+        SeparateButton.ToolTip = label + " (Ctrl+Enter)" + (running ? " · " + Text("latency", audio.LatencyMilliseconds) : "");
         JamButton.Background = BrushFor(jam ? "Ink" : "Circle");
         JamButton.Foreground = BrushFor(jam ? "Active" : "Secondary");
         tracks[4].Row.Visibility = jam ? Visibility.Visible : Visibility.Collapsed;
@@ -136,16 +234,40 @@ public partial class MixerWindow : Window
         InstrumentButton.Visibility = showsInstrument ? Visibility.Visible : Visibility.Collapsed;
         InstrumentScanProgress.Visibility = showsInstrument && manualScan ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(InstrumentScanProgress, Text("scanningPlugins"));
-        InstrumentButton.Content = "♪ " + (plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano")) + "  ˅";
+        InstrumentButton.Content = "♪ " + (plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano"));
+        InstrumentButton.ToolTip = InstrumentButton.Content;
+        InputButton.ToolTip = InputButton.Content;
         PluginButton.Visibility = showsInstrument && plugin is not null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SyncSwitches()
+    {
+        syncingSwitch = true;
+        try
+        {
+            SeparateButton.IsChecked = separate;
+            if (traySwitch is not null) traySwitch.IsChecked = separate;
+        }
+        finally { syncingSwitch = false; }
+    }
+
+    private void SwitchChanged(object sender, RoutedEventArgs args)
+    {
+        if (syncingSwitch) return;
+        // Reflect the accepted route, including when routing setup is cancelled.
+        SyncSwitches();
+        ToggleSeparate(sender, args);
     }
 
     private async void ToggleSeparate(object? sender, RoutedEventArgs? e)
     {
-        if (!separate && isolation is null && !sendToCable) await PickIsolation();
-        if (!separate && !(isolation is null ? sendToCable : HasIndependentOutput(output, isolation))) return;
+        if (changing) return;
+        bool previous = separate;
+        if (!separate && isolation is null && !sendToCable) { if (!IsVisible) RestoreWindow(); await PickIsolation(); }
+        if (!separate && !(isolation is null ? sendToCable : HasIndependentOutput(headphoneOutput ?? output, isolation))) return;
         ShowNotice(null);
         await EditRoute(() => separate = !separate);
+        if (separate != previous) TourAction(SeparateButton);
     }
 
     private bool HasIndependentOutput(string? id, string isolated)
@@ -166,30 +288,66 @@ public partial class MixerWindow : Window
 
     private async void ToggleJam(object? sender, RoutedEventArgs? e)
     {
-        if (!jam && input is null && midi < 0 && MidiIn.NumberOfDevices == 0)
+        if (changing) return;
+        if (!jam && input is not null && !ConfirmHeadphones()) return;
+        if (!jam && (keyboard || (input is null && midi < 0 && MidiIn.NumberOfDevices == 0)))
         {
             await PickKeyboard();
             return;
         }
-        await EditRoute(() => { jam = !jam; if (!jam) { typing.Release(); typing.Close(); pluginWindow?.Close(); } });
+        bool previous = jam;
+        await EditRoute(() =>
+        {
+            jam = !jam;
+            if (jam && input is not null) SelectHeadphones();
+            else ClearHeadphones();
+            if (!jam) { typing.Release(); typing.Close(); pluginWindow?.Close(); }
+        });
+        if (jam != previous) TourAction(JamButton);
     }
 
     private async Task PickKeyboard()
     {
+        if (changing) return;
+        bool previous = jam;
         await EditRoute(() =>
         {
+            ClearHeadphones();
             jam = keyboard = true;
             input = null; midi = -1;
-            InputButton.Content = Text("computerKeyboard") + "  ˅";
+            InputButton.Content = Text("computerKeyboard");
         });
+        if (jam != previous) TourAction(JamButton);
         if (jam) typing.Show(this);
     }
 
     private async void ShowKeyboard(object sender, RoutedEventArgs e) => await PickKeyboard();
 
-    private void ShowSource(object sender, RoutedEventArgs e)
+    private async void ShowSource(object sender, RoutedEventArgs e)
     {
-        var menu = Menu((Button)sender);
+        var menu = Menu(SourceButton);
+        void Populate()
+        {
+            menu.Items.Clear();
+            Add(menu, Text("systemAudio"), () => SetSource(0, Text("systemAudio")), source == 0);
+            if (sourceApps.Length > 0) menu.Items.Add(new Separator());
+            foreach (var app in sourceApps)
+                Add(menu, app.Value, () => SetSource(app.Key, app.Value), source == app.Key);
+        }
+        Populate();
+        menu.IsOpen = true;
+        try
+        {
+            var apps = await Task.Run(ListSourceApps);
+            if (quitting || SourceButton.ContextMenu != menu || sourceApps.SequenceEqual(apps)) return;
+            sourceApps = apps;
+            if (menu.IsOpen) Populate();
+        }
+        catch (Win32Exception error) { ShowNotice(error.Message); }
+    }
+
+    private static KeyValuePair<uint, string>[] ListSourceApps()
+    {
         var entries = new Dictionary<uint, string>();
         foreach (var process in Process.GetProcesses())
         {
@@ -198,22 +356,33 @@ public partial class MixerWindow : Window
                 try
                 {
                     if (process.Id == Environment.ProcessId || process.MainWindowHandle == IntPtr.Zero) continue;
-                    entries[(uint)process.Id] = process.ProcessName;
+                    string name = process.ProcessName;
+                    try
+                    {
+                        var description = process.MainModule?.FileVersionInfo.FileDescription;
+                        if (!string.IsNullOrWhiteSpace(description)) name = description;
+                    }
+                    catch (Win32Exception) { }
+                    entries[(uint)process.Id] = name;
                 }
                 catch (InvalidOperationException) { }
                 catch (Win32Exception) { }
             }
         }
-        Add(menu, Text("systemAudio"), () => SetSource(0, Text("systemAudio")), source == 0);
-        menu.Items.Add(new Separator());
-        foreach (var item in entries.OrderBy(item => item.Value))
-            Add(menu, item.Value, () => SetSource(item.Key, item.Value), source == item.Key);
-        menu.IsOpen = true;
+        return entries.OrderBy(item => item.Value, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.Key).ToArray();
     }
 
     private async Task SetSource(uint id, string title)
     {
-        await EditRoute(() => { source = id; sourceTitle = id == 0 ? null : title; SourceButton.Content = title + "  ˅"; });
+        uint previous = source;
+        await EditRoute(() =>
+        {
+            source = id;
+            sourceTitle = id == 0 ? null : title;
+            SourceButton.Content = title;
+            SourceButton.ToolTip = title;
+        });
+        if (source != previous) TourAction(SourceButton);
     }
 
     private void ShowOutput(object sender, RoutedEventArgs e)
@@ -221,14 +390,14 @@ public partial class MixerWindow : Window
         var menu = Menu((Button)sender);
         var endpoints = Endpoints(DataFlow.Render);
         var cable = PrimaryCable(endpoints);
-        Add(menu, Text("defaultOutput"), () => SetOutput(null, Text("defaultOutput")), output is null);
+        Add(menu, Text("defaultOutput"), () => SetOutput(null, Text("defaultOutput")), (headphoneOutput ?? output) is null);
         menu.Items.Add(new Separator());
         if (cable is null)
             Add(menu, Text("installCable"), InstallCable);
         else
-            Add(menu, Text("cableOutput"), () => SetOutput(cable.Id, "VB-CABLE", true), output == cable.Id);
+            Add(menu, Text("cableOutput"), () => SetOutput(cable.Id, "VB-CABLE", true), (headphoneOutput ?? output) == cable.Id);
         foreach (var endpoint in endpoints.Where(item => item != cable))
-            Add(menu, endpoint.Name, () => SetOutput(endpoint.Id, endpoint.Name, endpoint.IsCable), output == endpoint.Id);
+            Add(menu, endpoint.Name, () => SetOutput(endpoint.Id, endpoint.Name, endpoint.IsCable), (headphoneOutput ?? output) == endpoint.Id);
         menu.Items.Add(new Separator());
         Add(menu, Text("audioRouting"), PickIsolation);
         if (cable is not null) Add(menu, Text("soundSettings"), () => OpenLink("ms-settings:sound"));
@@ -278,7 +447,9 @@ public partial class MixerWindow : Window
             output = id;
             sendToCable = send;
             if (!send && isolation is null) separate = false;
-            OutputButton.Content = name + "  ˅";
+            headphoneOutput = null;
+            outputTitle = id is null ? null : name;
+            UpdateOutputTitle();
         });
         SaveSettings();
     }
@@ -286,9 +457,9 @@ public partial class MixerWindow : Window
     private void ShowInput(object sender, RoutedEventArgs e)
     {
         var menu = Menu((Button)sender);
-        Add(menu, Text("noInput"), () => SetInput(null, 0, -1, Text("chooseInput")));
+        Add(menu, Text("noInput"), () => SetInput(null, 0, -1, Text("chooseInput")), input is null && midi < 0 && !keyboard);
         menu.Items.Add(new Separator());
-        foreach (var item in Endpoints(DataFlow.Capture))
+        foreach (var item in Endpoints(DataFlow.Capture).Where(item => !item.IsCable))
         {
             if (item.Channels <= 1)
                 Add(menu, item.Name, () => SetInput(item.Id, 0, -1, item.Name), input == item.Id);
@@ -317,11 +488,15 @@ public partial class MixerWindow : Window
 
     private async Task SetInput(string? endpoint, int selectedChannel, int midiDevice, string name)
     {
+        if (changing) return;
+        if (endpoint is not null && endpoint != input && !ConfirmHeadphones()) return;
         await EditRoute(() =>
         {
             typing.Release(); typing.Close(); pluginWindow?.Close();
+            if (endpoint is null) ClearHeadphones();
+            else if (endpoint != input) SelectHeadphones();
             input = endpoint; channel = selectedChannel; midi = midiDevice; keyboard = false;
-            InputButton.Content = name + "  ˅";
+            InputButton.Content = name;
         });
     }
 
@@ -341,7 +516,7 @@ public partial class MixerWindow : Window
         foreach (var instrument in instrumentList ?? [])
             Add(menu, instrument.Display, () => SelectInstrument(instrument), instrument == plugin?.Instrument);
         menu.Items.Add(new Separator());
-        Add(menu, "Add plug-in…", AddInstrument);
+        Add(menu, Text("addPlugin"), AddInstrument);
         Add(menu, Text(manualScan ? "scanningPlugins" : "scanPlugins"), () => ScanInstruments(true)).IsEnabled = !manualScan;
     }
 
@@ -368,10 +543,10 @@ public partial class MixerWindow : Window
 
     private async Task AddInstrument()
     {
-        var dialog = new OpenFileDialog { Title = "Add an instrument", Filter = "VST instruments (*.vst3;*.dll)|*.vst3;*.dll" };
+        var dialog = new OpenFileDialog { Title = Text("choosePlugin"), Filter = "VST instruments (*.vst3;*.dll)|*.vst3;*.dll" };
         if (dialog.ShowDialog(this) != true) return;
         var found = await InstrumentScan.Probe(dialog.FileName);
-        if (found.Length == 0) { ShowNotice("No compatible instrument was found."); return; }
+        if (found.Length == 0) { ShowNotice(Text("noPluginsFound")); return; }
         addedInstruments.UnionWith(found);
         instrumentList = (instrumentList ?? []).Concat(found).Distinct().OrderBy(item => item.Name).ToArray();
         await SelectInstrument(found[0]);
@@ -422,6 +597,13 @@ public partial class MixerWindow : Window
     private void ShowSettings(object? sender, RoutedEventArgs? e) =>
         new SettingsDialog(this, appearance, labels.Code, showInTray).ShowDialog();
 
+    internal Task SetEngine(EngineMode value) => EditRoute(() =>
+    {
+        Engine = value;
+        if (!separate) _ = audio.Preload(value);
+        SaveSettings();
+    });
+
     internal void SetAppearance(string value)
     {
         appearance = value;
@@ -448,54 +630,31 @@ public partial class MixerWindow : Window
 
     private void UpdateLabels()
     {
-        SourceLabel.Text = Text("source");
-        SourceButton.Content = (sourceTitle ?? Text("systemAudio")) + "  ˅";
+        SourceButton.Content = (sourceTitle ?? Text("systemAudio"));
         AutomationProperties.SetName(SourceButton, Text("source"));
-        if (output is null) OutputButton.Content = Text("defaultOutput") + "  ˅";
+        UpdateOutputTitle();
+        SourceButton.ToolTip = sourceTitle ?? Text("chooseSource");
         AutomationProperties.SetName(OutputButton, Text("chooseOutput"));
         if (keyboard || (input is null && midi < 0))
-            InputButton.Content = Text(keyboard ? "computerKeyboard" : "chooseInput") + "  ˅";
+            InputButton.Content = Text(keyboard ? "computerKeyboard" : "chooseInput");
         JamButton.Content = Text("practice");
         ResetButton.ToolTip = Text("reset") + " (Ctrl+0)";
         AutomationProperties.SetName(ResetButton, Text("reset"));
         AutomationProperties.SetName(SettingsButton, Text("settings"));
         SettingsButton.ToolTip = Text("settings") + " (Ctrl+,)";
-        PluginButton.ToolTip = Text("editPlugin");
+        PluginButton.ToolTip = Text("editPlugin") + " (Ctrl+Alt+E)";
+        AutomationProperties.SetName(PluginButton, Text("editPlugin"));
+        AutomationProperties.SetName(InputButton, Text("chooseInput"));
+        AutomationProperties.SetName(KeyboardButton, Text("musicalTyping"));
+        AutomationProperties.SetName(InstrumentButton, Text("choosePlugin"));
         KeyboardButton.ToolTip = Text("musicalTyping") + " (Ctrl+K)";
         string[] keys = ["vocals", "bass", "drums", "other", "practice"];
-        for (int i = 0; i < tracks.Length; i++) tracks[i].Translate(Text(keys[i]));
-    }
-
-    private void ConfigureTray()
-    {
-        DisposeTray();
-        if (!showInTray) { if (IsLoaded && !IsVisible) RestoreWindow(); return; }
-        notification = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Text = "Separatit", Visible = true };
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add(Text("openMixer"), null, (_, _) => Dispatcher.Invoke(RestoreWindow));
-        var play = menu.Items.Add(Text(separate ? "stop" : "start"), null, (_, _) => Dispatcher.Invoke(() => ToggleSeparate(null, null)));
-        menu.Opening += (_, _) => play.Text = Text(separate ? "stop" : "start");
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(Text("quit"), null, (_, _) => Dispatcher.Invoke(Close));
-        notification.ContextMenuStrip = menu;
-        notification.MouseClick += (_, args) => { if (args.Button == Forms.MouseButtons.Left) Dispatcher.Invoke(RestoreWindow); };
-    }
-
-    private void RestoreWindow()
-    {
-        Show();
-        WindowState = WindowState.Normal;
-        Activate();
-    }
-
-    private void DisposeTray()
-    {
-        if (notification is null) return;
-        notification.Visible = false;
-        notification.ContextMenuStrip?.Dispose();
-        notification.Icon?.Dispose();
-        notification.Dispose();
-        notification = null;
+        for (int i = 0; i < tracks.Length; i++)
+        {
+            tracks[i].Translate(Text(keys[i]));
+            trayTracks?[i].Translate(Text(keys[i]));
+        }
+        if (TourLayer.IsVisible) RenderTour();
     }
 
     internal async Task PickIsolation()
@@ -513,6 +672,10 @@ public partial class MixerWindow : Window
             ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
+        dialog.Resources.MergedDictionaries.Add(Resources);
+        dialog.SetResourceReference(BackgroundProperty, "Surface");
+        dialog.SetResourceReference(ForegroundProperty, "Ink");
+        dialog.PreviewKeyDown += (_, args) => { if (args.Key == Key.Escape) dialog.DialogResult = false; };
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock
         {
@@ -529,9 +692,10 @@ public partial class MixerWindow : Window
         var link = new Button { Content = Text("soundSettings"), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
         link.Click += async (_, _) => await OpenLink(source == 0 ? "ms-settings:sound" : "ms-settings:apps-volume");
         panel.Children.Add(link);
-        var save = new Button { Content = "Use endpoint", IsDefault = true, Padding = new Thickness(10, 5, 10, 5), HorizontalAlignment = HorizontalAlignment.Right };
+        var save = new Button { Content = Text("useEndpoint"), IsEnabled = choice.SelectedItem is Endpoint, IsDefault = true, Padding = new Thickness(10, 5, 10, 5), HorizontalAlignment = HorizontalAlignment.Right };
+        choice.SelectionChanged += (_, _) => save.IsEnabled = choice.SelectedItem is Endpoint;
         save.Click += (_, _) => { if (choice.SelectedItem is Endpoint) dialog.DialogResult = true; };
-        var disable = new Button { Content = "Turn off isolation", Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 8, 0) };
+        var disable = new Button { Content = Text("disableIsolation"), Visibility = isolation is null ? Visibility.Collapsed : Visibility.Visible, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 8, 0) };
         bool disabled = false;
         disable.Click += (_, _) => { disabled = true; dialog.DialogResult = true; };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -569,10 +733,10 @@ public partial class MixerWindow : Window
         return item;
     }
 
-    private record Endpoint(string Id, string Name, int Channels, bool IsCable);
+    private record Endpoint(string Id, string Name, int Channels, bool IsCable, bool Headphones);
 
     private static Endpoint? PrimaryCable(IEnumerable<Endpoint> endpoints) =>
-        endpoints.Where(item => item.IsCable).OrderBy(item => item.Channels).FirstOrDefault();
+        endpoints.Where(item => item.IsCable).OrderBy(item => item.Channels < 2).ThenBy(item => item.Channels).FirstOrDefault();
 
     private static Endpoint[] Endpoints(DataFlow direction)
     {
@@ -585,7 +749,7 @@ public partial class MixerWindow : Window
                 try
                 {
                     result.Add(new Endpoint(device.ID, device.FriendlyName, device.AudioClient.MixFormat.Channels,
-                        direction == DataFlow.Render && VBCable.IsBasicAdapter(device)));
+                        VBCable.IsBasicAdapter(device), direction == DataFlow.Render && IsHeadphoneDevice(device)));
                 }
                 catch (System.Runtime.InteropServices.COMException) { }
             }
@@ -595,8 +759,17 @@ public partial class MixerWindow : Window
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F1) { if (!e.IsRepeat) ShowTour(); e.Handled = true; return; }
+        if (HandleTourKey(e)) return;
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && (e.Key == Key.E || e.SystemKey == Key.E))
+        {
+            if (!e.IsRepeat && jam && plugin is not null) ShowPlugin(this, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
+            if (e.IsRepeat) return;
             if (e.Key == Key.Enter) { ToggleSeparate(null, null); e.Handled = true; }
             else if (e.Key == Key.OemComma) { ShowSettings(null, null); e.Handled = true; }
             else if (e.Key == Key.D0) { ResetMix(null, null); e.Handled = true; }
@@ -621,22 +794,24 @@ public partial class MixerWindow : Window
         string[] keys = ["Surface", "Ink", "Secondary", "Rail", "MeterIdle", "Active", "Circle", "Hover"];
         for (int i = 0; i < keys.Length; i++)
             Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])!);
-        foreach (var track in tracks) track.ApplyTheme();
+        foreach (var track in tracks.Concat(trayTracks ?? [])) track.ApplyTheme();
+        if (TourLayer.IsVisible) RenderTour();
     }
 
-    private static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.json");
+    private static string DefaultSettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.json");
     // Releases up to 0.1.5 used the "Seperatit" spelling for the settings folder.
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
-    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool? SynthDrums = null);
+    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false, string? Engine = null);
 
     internal static string? SavedLanguage()
     {
         try
         {
-            string file = File.Exists(SettingsFile) ? SettingsFile : LegacySettingsFile;
+            string file = File.Exists(DefaultSettingsFile) ? DefaultSettingsFile : LegacySettingsFile;
             return File.Exists(file) ? System.Text.Json.JsonSerializer.Deserialize<Preferences>(File.ReadAllText(file))?.Language : null;
         }
         catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
         catch (System.Text.Json.JsonException) { return null; }
     }
 
@@ -644,32 +819,47 @@ public partial class MixerWindow : Window
     {
         try
         {
-            string file = File.Exists(SettingsFile) ? SettingsFile : LegacySettingsFile;
+            string file = settingsFile == DefaultSettingsFile && !File.Exists(settingsFile) ? LegacySettingsFile : settingsFile;
             if (!File.Exists(file)) return;
             var data = System.Text.Json.JsonSerializer.Deserialize<Preferences>(File.ReadAllText(file));
             if (data is null) return;
             appearance = data.Appearance;
-            labels.Code = data.Language ?? "en";
+            labels.Code = data.Language ?? Labels.SystemLanguage();
+            finishedTour = data.FinishedTour;
             showInTray = data.Tray ?? true;
+            Engine = data.Engine switch
+            {
+                "Gpu" => EngineMode.Gpu, "Cpu" => EngineMode.Cpu, "Automatic" => EngineMode.Automatic,
+                _ => data.PreferCpu ? EngineMode.Cpu : EngineMode.Automatic
+            };
             typing.SetDrumKit(data.SynthDrums ?? true);
-            isolation = data.Isolation;
-            if (Endpoints(DataFlow.Render).FirstOrDefault(item => item.Id == data.Output) is { } endpoint)
+            var endpoints = Endpoints(DataFlow.Render);
+            isolation = endpoints.Any(item => item.Id == data.Isolation) ? data.Isolation : null;
+            if (endpoints.FirstOrDefault(item => item.Id == data.Output) is { } endpoint)
             {
                 output = endpoint.Id;
                 sendToCable = endpoint.IsCable;
-                OutputButton.Content = (sendToCable ? "VB-CABLE" : endpoint.Name) + "  ˅";
+                outputTitle = sendToCable ? "VB-CABLE" : endpoint.Name;
+                UpdateOutputTitle();
             }
         }
         catch (IOException) { }
         catch (System.Text.Json.JsonException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private void SaveSettings()
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-            File.WriteAllText(SettingsFile, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit)));
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsFile)!);
+            string temp = settingsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit, Engine == EngineMode.Cpu, finishedTour, Engine.ToString())));
+                File.Move(temp, settingsFile, true);
+            }
+            finally { File.Delete(temp); }
         }
         catch (IOException error) { ShowNotice(error.Message); }
         catch (UnauthorizedAccessException error) { ShowNotice(error.Message); }

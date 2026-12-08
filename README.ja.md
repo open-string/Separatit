@@ -17,7 +17,7 @@ Separatit は、システム全体の音声、またはブラウザや音楽プ�
 | プラットフォーム | 状態 | 動作環境 |
 | --- | --- | --- |
 | macOS | [Mac 版をダウンロード · 公証済み DMG · ビルド 12](https://openstring.fyi/download) | Apple Silicon、macOS 14.1 以降 |
-| Windows | [Windows ベータ版をダウンロード](https://openstring.fyi/download) | Windows 11 x64、および最新のドライバを入れた独立 GPU（NVIDIA、AMD Radeon、Intel Arc） |
+| Windows | [Windows ベータ版をダウンロード](https://openstring.fyi/download) | (公開中のベータ版) Windows 11 x64、および最新のドライバを入れた独立 GPU（NVIDIA、AMD Radeon、Intel Arc） |
 
 以下の macOS 向けの説明は、このリポジトリのバージョン 0.2.0、ビルド 16 に対応しています。 [GitHub のリリース履歴](https://github.com/open-string/Seperatit/releases)
 
@@ -27,7 +27,8 @@ Separatit は、システム全体の音声、またはブラウザや音楽プ�
 
 - **あらゆる音源**：システム全体の出力を分離するか、起動中のアプリを 1 つ選べます。
 - **4 つのトラック**：ボーカル、ベース、ドラム、その他。それぞれに音量、ミュート、レベルメーター（−48〜0 dBFS）があります。スライダーをダブルクリックすると 100% に戻ります。
-- Mac の分離遅延は 3 段階から選べます。「低遅延」は約 337 ms（M4 以降を推奨）、「標準」は約 417 ms、初期設定の「省電力」は約 577 ms です。「省電力」では GPU 負荷が最も低くなります。再生時には出力機器の遅延も加わります。
+- Mac の GPU 分離遅延は 3 段階から選べます。「低遅延」は約 337 ms（M4 以降を推奨）、「標準」は約 417 ms、初期設定の「省電力」は約 577 ms です。「省電力」では GPU 負荷が最も低くなります。再生時には出力機器の遅延も加わります。
+- Mac の「軽量」モードは CPU で SCNet を実行し、分離遅延は約 1157 ms です。
 - **Sing/Jam** ではマイクで歌ったり、MIDI、パソコンのキーボード、画面上のドラムパッドで演奏したりできます。初期音色は内蔵シンセドラムキットです。Mac と Windows は VST3・VST2 音源に対応し、Mac では Audio Units も使えます。
 - **他のアプリへ送る**：ミックスを2トラック仮想出力（macOS）や VB-CABLE（Windows）に送り、OBS などで使えます。
 - **8 言語に対応**：英語、簡体字中国語、繁体字中国語、日本語、韓国語、スペイン語、フランス語、ドイツ語。ライトとダークの外観に対応しています。
@@ -88,7 +89,7 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 ## Windows（ベータ）
 
-Windows 版は、Vulkan を使って**独立 GPU** 上で分離を行います。独立 GPU のない PC では、その要件を説明して終了します。
+このリポジトリからビルドした Windows 版では、自動設定で専用 Vulkan GPU があれば S′ Balanced、なければ CPU で SCNet を実行します。**設定 → 分離エンジン → SCNet (CPU)** からも選べます。CPU には AVX2 と FMA に対応する x64 プロセッサが必要です。
 
 現在はベータ版です。Vulkan の計算経路は Apple Silicon 上の MoltenVK で検証済みで、Mac 版と同じトラックを出力します。Windows 版のビルドは、GPU のない CI 環境でテストに合格しています。実際の NVIDIA、AMD、Intel Arc の GPU でのテストはまだこれからです。実行方法、VB-CABLE を使ったオーディオのルーティング、ビルド手順は [windows/README.md](windows/README.md) をご覧ください。
 

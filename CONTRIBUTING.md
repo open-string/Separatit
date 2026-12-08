@@ -4,7 +4,7 @@ Thanks for helping. Bug reports, test results, translations and code are all wel
 
 ## Where help is most needed: Windows beta
 
-The Windows app runs the separation model on a discrete GPU through Vulkan. It builds and passes its smoke tests in CI, but hosted runners have no GPU, so the GPU path has not been tested widely on real hardware. Useful contributions, roughly in order of impact:
+The Windows app runs S′ Balanced on a discrete Vulkan GPU or SCNet on the CPU. It builds and passes its smoke tests in CI, but hosted runners have no GPU, so the GPU path has not been tested widely on real hardware. Useful contributions, roughly in order of impact:
 
 1. **Test on your GPU.** Run the [smoke harness](#running-the-windows-smoke-test-on-your-gpu) on a PC with an NVIDIA, AMD or Intel Arc card, then file a **GPU test report** issue with the result. Reports of dropouts or crashes are just as valuable as passes.
 2. **Make the GPU path faster.** The model's fused ops (`ggml_srf_attn`, `ggml_srf_nrrope`, `ggml_srf_rms`, `ggml_srf_swiglu`, `ggml_srf_add3`, `ggml_srf_rope`) exist only for CPU and Metal. On Vulkan, `engine/src/net.cpp` builds them from standard ggml ops (see `std_*`). Native Vulkan kernels in `engine/ggml_custom/src/ggml-vulkan/` would bring the Windows path closer to the Metal one.

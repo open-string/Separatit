@@ -15,7 +15,7 @@ using NAudio.Wave.SampleProviders;
 
 namespace Separatit;
 
-internal static class Program
+internal static partial class Program
 {
     private const string Library = "separatit_native.dll";
     private const int Step = 3840;
@@ -26,7 +26,13 @@ internal static class Program
     {
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         if (args is ["--tone"]) return PlayTone();
-        if (args.Length != 3) return 2;
+        if (args is ["--ui", var evidence])
+        {
+            Directory.CreateDirectory(evidence);
+            Console.WriteLine(JsonSerializer.Serialize(VerifyWindow(evidence)));
+            return 0;
+        }
+        if (args.Length is not (3 or 4)) return 2;
         Directory.CreateDirectory(args[1]);
         var report = new Dictionary<string, object>
         {
@@ -48,12 +54,80 @@ internal static class Program
 
         Stage("gpu", () => new { status = "passed", discreteGpu = NativeAudio.DiscreteGpu() });
         Stage("vbCable", () => VerifyCable(args[2]));
+        Stage("scnetSelection", () =>
+        {
+            string? gpu = NativeAudio.DiscreteGpu();
+            foreach (var mode in Enum.GetValues<EngineMode>())
+            {
+                if (mode == EngineMode.Gpu && gpu is null)
+                {
+                    try
+                    {
+                        var unexpected = NativeAudio.OpenSelectedSeparator(mode);
+                        NativeAudio.sep_split_close(unexpected);
+                        throw new InvalidOperationException("Forced GPU succeeded on a PC without a discrete GPU.");
+                    }
+                    catch (GpuUnavailableException) { }
+                    continue;
+                }
+                var stream = NativeAudio.OpenSelectedSeparator(mode);
+                try
+                {
+                    bool cpu = mode == EngineMode.Cpu || gpu is null;
+                    Check(NativeAudio.DeviceLabel(stream) == (cpu ? "CPU · SCNet" : $"GPU · {gpu} (Vulkan)"),
+                        "The device of the opened model does not match the selection.");
+                    double budget = NativeAudio.sep_split_step_audio_ms(stream);
+                    Check(cpu ? budget > 740 && budget < 746 : budget == 160, "Wrong model or GPU step size.");
+                }
+                finally { NativeAudio.sep_split_close(stream); }
+            }
+            return new { status = "passed", autoSelectsCpu = gpu is null, forcedGpu = gpu ?? "unavailable" };
+        });
+        Stage("separationHealth", () =>
+        {
+            var health = new SeparationHealth();
+            long total = Rate * 2;
+            Check(health.NextCheck == Rate * 3 && !health.Overloaded(total), "Startup starvation leaked into the first check.");
+            Check(!health.Overloaded(total += Rate) && !health.Overloaded(total), "An isolated stall stopped playback.");
+            Check(!health.Overloaded(total += Rate / 2), "A half-window gap stopped playback.");
+            Check(!health.Overloaded(total += Rate) && health.Overloaded(total += Rate), "A sustained underrun was missed.");
+            Check(health.MissingFrames == Rate * 2 && health.NextCheck == Rate * 9, "The underrun report is misaligned.");
+            return new { status = "passed", recoveredSingleStall = true, caughtSustainedOverload = true };
+        });
+        Stage("preparedModel", VerifyPreparedModel);
+        Stage("outputChannels", VerifyOutputChannels);
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
+        if (args.Length == 4)
+        {
+            Stage("packagedStartup", () => VerifyStartup(args[3]));
+            Stage("packagedGpuTest", () => VerifyGpuTest(args[3], args[1]));
+        }
         Stage("window", () => VerifyWindow(args[1]));
         File.WriteAllText(Path.Combine(args[1], "windows-smoke.json"),
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         return exit;
+    }
+
+    private static object VerifyGpuTest(string app, string evidence)
+    {
+        string report = Path.Combine(Path.GetFullPath(evidence), "GPU-report.json");
+        var start = new ProcessStartInfo(Path.GetFullPath(app)) { UseShellExecute = false };
+        start.ArgumentList.Add("--test-gpu");
+        start.ArgumentList.Add(report);
+        using var process = Process.Start(start)!;
+        if (!process.WaitForExit(120000)) { process.Kill(entireProcessTree: true); throw new TimeoutException("GPU test timed out."); }
+        using var json = JsonDocument.Parse(File.ReadAllText(report));
+        var root = json.RootElement;
+        string? gpu = NativeAudio.DiscreteGpu();
+        Check(process.ExitCode == (gpu is null ? 2 : 0), $"Unexpected GPU test exit {process.ExitCode}: {root}");
+        Check(gpu is null
+            ? root.GetProperty("status").GetString() == "no-discrete-gpu" && !root.TryGetProperty("computeRtf", out _)
+            : root.GetProperty("device").GetString() == $"GPU · {gpu} (Vulkan)" && root.GetProperty("allFourStemsProducedAudio").GetBoolean()
+              && root.GetProperty("p95WithinBudget").GetBoolean() && root.GetProperty("p95StepBreakdownMs").GetProperty("vulkanGraphAndWait").GetDouble() > 0
+              && !string.IsNullOrEmpty(root.GetProperty("vulkanCapabilities").GetString()),
+            "The packaged GPU diagnostic did not identify the device it ran on.");
+        return new { status = "passed", diagnostic = root.Clone() };
     }
 
     private static object VerifyCable(string path)
@@ -85,9 +159,10 @@ internal static class Program
         int latencyFrames;
         double pacedP95;
         long pacedStarved;
-        // The app requires a discrete GPU; hosted runners have none, so the engine is checked on the CPU there.
+        // Keep exercising the S′ reference path on runners without a GPU.
         string backend = NativeAudio.DiscreteGpu() is null ? "cpu" : "gpu";
-        IntPtr engine = NativeAudio.OpenSeparator(path, backend);
+        IntPtr Open() => NativeAudio.OpenSeparator(path, backend);
+        IntPtr engine = Open();
         try
         {
             latencyFrames = NativeAudio.sep_split_delay(engine);
@@ -105,11 +180,17 @@ internal static class Program
             }
             Check(energy.Sum() > .01, "The engine did not produce any separated audio.");
             pacedP95 = sep_split_p95_ms(engine);
+            Check(NativeAudio.sep_split_p95_profile(engine, out var p) == 20, "Warm-up leaked into the live S′ profile.");
+            double[] phases = [p.AnalysisMs, p.PrepareMs, p.ComputeMs, p.ReadbackMs, p.MasksMs, p.SynthesisMs, p.PublishMs];
+            Check(phases.All(x => double.IsFinite(x) && x >= 0) && p.ComputeMs > 0 && p.SynthesisMs > 0 &&
+                  Math.Abs(phases.Sum() - pacedP95) < .001 && p.TotalMs == pacedP95, "The S′ profile does not explain the measured P95 step.");
             pacedStarved = NativeAudio.sep_split_starved(engine);
+            Check(NativeAudio.sep_split_reset(engine) == 0 && NativeAudio.sep_split_p95_profile(engine, out _) == 0,
+                  "A stream reset retained the previous S′ timing profile.");
         }
         finally { NativeAudio.sep_split_close(engine); }
 
-        engine = NativeAudio.OpenSeparator(path, backend);
+        engine = Open();
         try
         {
             var clock = Stopwatch.StartNew();
@@ -195,10 +276,53 @@ internal static class Program
         return 0;
     }
 
+    private static object VerifyStartup(string exe)
+    {
+        using var app = Process.Start(new ProcessStartInfo(Path.GetFullPath(exe)) { UseShellExecute = false })
+            ?? throw new InvalidOperationException("Could not start packaged Separatit.");
+        try
+        {
+            var timer = Stopwatch.StartNew();
+            while (!app.HasExited && timer.Elapsed < TimeSpan.FromSeconds(20))
+            {
+                app.Refresh();
+                var handle = app.MainWindowHandle;
+                if (handle != IntPtr.Zero)
+                {
+                    var windowClass = new System.Text.StringBuilder(256);
+                    GetClassName(handle, windowClass, windowClass.Capacity);
+                    if (windowClass.ToString().StartsWith("HwndWrapper", StringComparison.Ordinal) &&
+                        app.MainWindowTitle.Contains("Separatit", StringComparison.Ordinal))
+                    {
+                        using var again = Process.Start(new ProcessStartInfo(Path.GetFullPath(exe)) { UseShellExecute = false })
+                            ?? throw new InvalidOperationException("Could not reopen the mixer.");
+                        try
+                        {
+                            Check(again.WaitForExit(6000) && again.ExitCode == 0 && !app.HasExited,
+                                "Opening Separatit twice must activate the existing mixer.");
+                        }
+                        finally { if (!again.HasExited) again.Kill(entireProcessTree: true); }
+                        return new { status = "passed", title = app.MainWindowTitle, reopensExistingMixer = true };
+                    }
+                }
+                Thread.Sleep(100);
+            }
+            throw new InvalidOperationException("The packaged mixer did not open its main WPF window.");
+        }
+        finally
+        {
+            if (!app.HasExited) { app.Kill(entireProcessTree: true); app.WaitForExit(); }
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int length);
+
     private static object VerifyWindow(string output)
     {
-        _ = new Application();
-        var window = new MixerWindow();
+        _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        string settings = Path.Combine(Path.GetFullPath(output), Guid.NewGuid().ToString("N"), "settings.json");
+        var window = new MixerWindow(settings);
         try
         {
             window.Show();
@@ -208,16 +332,11 @@ internal static class Program
             var tracks = window.FindName("Tracks") as StackPanel;
             Check(tracks?.Children.OfType<Grid>().Count(item => item.IsVisible) == 4, "Four stem rows must be visible at startup.");
             Check(window.FindName("RecordButton") is null, "The removed recording control must not appear.");
-            Check(window.FindName("SeparateButton") is Button &&
+            Check(window.FindName("SeparateButton") is System.Windows.Controls.Primitives.ToggleButton &&
                   window.FindName("SourceButton") is Button && window.FindName("OutputButton") is Button &&
                   window.FindName("JamButton") is Button, "One or more primary controls are missing.");
-            var image = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight),
-                96, 96, PixelFormats.Pbgra32);
-            image.Render(window);
-            var png = new PngBitmapEncoder();
-            png.Frames.Add(BitmapFrame.Create(image));
-            using var file = File.Create(Path.Combine(output, "mixer-window.png"));
-            png.Save(file);
+            VerifyMixerInteractions(window, output, settings);
+            var image = Picture(window, Path.Combine(output, "mixer-window.png"));
             var outputButton = (Button)window.FindName("OutputButton");
             outputButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var entries = outputButton.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).ToArray();
@@ -227,7 +346,7 @@ internal static class Program
             Check(entries.Contains(window.Text("cableSupport")), "The VB-Audio license entry is missing from the Output menu.");
             return new { status = "passed", size = new[] { image.PixelWidth, image.PixelHeight }, outputMenu = entries };
         }
-        finally { window.Close(); }
+        finally { window.RequestQuit(); }
     }
 
     private static void Check(bool passed, string message)

@@ -12,9 +12,10 @@ internal sealed class Labels
     internal string Code { get; set; } = "en";
 
     // The saved interface language; before the first launch, the Windows display language when Separatit has it.
-    internal static string Preferred()
+    internal static string Preferred() => MixerWindow.SavedLanguage() ?? SystemLanguage();
+
+    internal static string SystemLanguage()
     {
-        if (MixerWindow.SavedLanguage() is { } saved) return saved;
         var culture = System.Globalization.CultureInfo.CurrentUICulture;
         var code = culture.TwoLetterISOLanguageName;
         if (code == "zh")

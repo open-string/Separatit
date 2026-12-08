@@ -17,7 +17,7 @@ Separatit listens to whatever is playing (the whole system, or one app such as a
 | Platform | Status | Requirements |
 | --- | --- | --- |
 | macOS | [Download for Mac · notarized DMG · build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 or later |
-| Windows | [Download Windows beta](https://openstring.fyi/download) | Windows 11 x64 and a discrete GPU (NVIDIA, AMD Radeon or Intel Arc) with a current driver |
+| Windows | [Download Windows beta](https://openstring.fyi/download) | (For the published beta) Windows 11 x64 and a discrete GPU (NVIDIA, AMD Radeon or Intel Arc) with a current driver |
 
 The macOS guide below describes version 0.2.0, build 16 in this repository. [GitHub Releases](https://github.com/open-string/Seperatit/releases)
 
@@ -28,6 +28,7 @@ The macOS guide below describes version 0.2.0, build 16 in this repository. [Git
 - **Any source.** Separate the whole system output, or pick one running app.
 - **Four stems.** Vocals, bass, drums and other, each with its own volume, mute and level meter (−48 to 0 dBFS). Double-click a slider to return it to 100%.
 - On Mac, **Low Latency** adds about 337 ms (recommended for M4 or later), **Standard** about 417 ms and **Power Saving** about 577 ms. Power Saving is the default and uses the least GPU time. Your output device adds its own latency.
+- SCNet Lightweight uses the CPU and adds about 1157 ms on Mac.
 - **Sing/Jam** lets you sing through a microphone or play along with MIDI, the computer keyboard or the on-screen drum pads. The built-in synth drum kit is the default. Both platforms support VST3 and VST2 instruments, and macOS also supports Audio Units.
 - **Send to other apps.** Route the mix to a two-track virtual output (macOS) or VB-CABLE (Windows), for example into OBS.
 - **Eight languages.** English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French and German, with light and dark appearance.
@@ -35,6 +36,8 @@ The macOS guide below describes version 0.2.0, build 16 in this repository. [Git
 ## Model and citation
 
 Separatit uses Sonicanvas’s S′ Balanced streaming adaptation of SubRoformer. The Mac and Windows apps bundle the same FP16 GGUF weights and separate stereo audio at 48 kHz. [sprime_k13000ema_f16.gguf](models/sprime_k13000ema_f16.gguf)
+
+The Lightweight CPU mode uses plain SCNet with a streaming window of 80 frames, a 32-frame output step and four frames of lookahead. Its 44.1 kHz model is resampled at the 48 kHz host boundary. [SCNet](https://github.com/starrytong/SCNet) · [Bundled SCNet weights](models/scnet_plain_t80_f32.gguf)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
@@ -107,7 +110,7 @@ The Sing/Jam fader and mute control live monitoring. Your playing goes straight 
 
 ## Windows (beta)
 
-The Windows version runs the separator on a **discrete GPU** through Vulkan. On a PC without one, it explains the requirement and closes. It is a beta. Its Vulkan code path produces the same stems as the Mac app when tested on Apple Silicon through MoltenVK, and the Windows build passes CI on runners without a GPU. It still needs testing on real NVIDIA, AMD and Intel Arc cards. See [windows/README.md](windows/README.md) for running, audio routing with VB-CABLE, and building.
+In builds from this repository, Automatic selects S′ Balanced on a discrete Vulkan GPU and SCNet on the CPU when no discrete GPU is available. Choose **Settings → Separation engine → GPU (Vulkan)** to require the discrete GPU, or **SCNet (CPU)** to use the CPU. The running mixer shows the device beneath the source. CPU separation requires an x64 processor with AVX2 and FMA. It is a beta. Its Vulkan code path produces the same stems as the Mac app when tested on Apple Silicon through MoltenVK, and the Windows build passes CI on runners without a GPU. It still needs testing on real NVIDIA, AMD and Intel Arc cards. See [windows/README.md](windows/README.md) for running, audio routing with VB-CABLE, and building.
 
 **Help wanted.** Reports from your GPU, fixes and Windows-specific improvements are very welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -6,16 +6,31 @@ using System.Windows.Shapes;
 
 namespace Separatit;
 
+internal sealed class TrackLevel
+{
+    internal int Volume { get; private set; } = 100;
+    internal bool Muted { get; private set; }
+    internal event Action? Changed;
+    internal void Set(int volume, bool muted)
+    {
+        if (volume == Volume && muted == Muted) return;
+        Volume = volume;
+        Muted = muted;
+        Changed?.Invoke();
+    }
+}
+
 internal sealed class MixerTrack
 {
     private readonly MixerWindow window;
-    private readonly string name;
+    private readonly TrackLevel level;
     private readonly int index;
     private readonly Slider fader;
     private readonly TextBlock label;
     private readonly TextBlock percentage;
     private readonly Button speaker;
-    private bool muted;
+    internal Button MuteButton => speaker;
+    private bool rendering;
 
     private static readonly Geometry SpeakerCone = Geometry.Parse("M0,5 L4,5 8,1 8,13 4,9 0,9 Z");
     private static readonly Geometry SpeakerWaves = Geometry.Parse("M11,4 Q14,7 11,10 M14,2 Q18,7 14,12");
@@ -24,13 +39,13 @@ internal sealed class MixerTrack
     internal Grid Row { get; }
     internal TrackMeter Meter { get; }
 
-    internal MixerTrack(MixerWindow window, string name, int index)
+    internal MixerTrack(MixerWindow window, string name, int index, TrackLevel level, bool compact = false)
     {
         this.window = window;
-        this.name = name;
+        this.level = level;
         this.index = index;
-        Row = new Grid { Height = 50 };
-        foreach (var width in new[] { new GridLength(86), new GridLength(1, GridUnitType.Star), new GridLength(56), new GridLength(40) })
+        Row = new Grid { Height = compact ? 42 : 50 };
+        foreach (var width in new[] { new GridLength(compact ? 75 : 86), new GridLength(1, GridUnitType.Star), new GridLength(56), new GridLength(40) })
             Row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
 
         label = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center };
@@ -38,7 +53,18 @@ internal sealed class MixerTrack
         var assembly = new Grid { Height = 37 };
         fader = new Slider { Value = 100, Style = (Style)window.FindResource("GainSlider"), Height = 25, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(fader, name + " volume");
-        fader.ValueChanged += (_, _) => Publish();
+        fader.SmallChange = 1;
+        fader.LargeChange = 10;
+        bool dragging = false;
+        fader.AddHandler(System.Windows.Controls.Primitives.Thumb.DragStartedEvent, new System.Windows.Controls.Primitives.DragStartedEventHandler((_, _) => dragging = true));
+        fader.AddHandler(System.Windows.Controls.Primitives.Thumb.DragCompletedEvent, new System.Windows.Controls.Primitives.DragCompletedEventHandler((_, _) => dragging = false));
+        fader.ValueChanged += (_, _) =>
+        {
+            if (rendering) return;
+            int value = dragging && Math.Abs(fader.Value - 100) < 2 ? 100 : (int)Math.Round(fader.Value);
+            level.Set(value, level.Muted);
+            if (dragging && value == 100 && fader.Value != 100) fader.Value = 100;
+        };
         fader.MouseDoubleClick += (_, e) => { fader.Value = 100; e.Handled = true; };
         assembly.Children.Add(fader);
         Meter = new TrackMeter { Height = 4, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
@@ -50,6 +76,7 @@ internal sealed class MixerTrack
         speaker.Content = new Image { Source = null, Width = 15, Height = 13 };
         speaker.Click += (_, _) => ToggleMute();
         At(speaker, 3);
+        level.Changed += Render;
         ApplyTheme();
     }
 
@@ -58,23 +85,29 @@ internal sealed class MixerTrack
         Meter.Idle = window.BrushFor("MeterIdle");
         Meter.Active = window.BrushFor("Secondary");
         Meter.InvalidateVisual();
-        Publish();
+        Render();
     }
 
     internal void Translate(string title)
     {
         label.Text = title;
+        fader.ToolTip = window.Text("sliderHelp");
         AutomationProperties.SetName(fader, window.Text("volume", title));
-        Publish();
+        Render();
     }
 
-    internal void ToggleMute() { muted = !muted; Publish(); }
-    internal void Reset() { muted = false; fader.Value = 100; Publish(); }
+    internal void ToggleMute() => level.Set(level.Volume, !level.Muted);
+    internal void Reset() => level.Set(100, false);
 
-    private void Publish()
+    private void Render()
     {
-        int value = (int)Math.Round(fader.Value);
-        window.UpdateTrack(index, value, muted);
+        bool muted = level.Muted;
+        int value = level.Volume;
+        rendering = true;
+        fader.Value = value;
+        rendering = false;
+        fader.Tag = muted;
+        AutomationProperties.SetHelpText(fader, $"{value}%");
         percentage.Text = $"{value}%";
         percentage.Foreground = window.BrushFor("Secondary");
         label.Foreground = window.BrushFor(muted ? "Secondary" : "Ink");

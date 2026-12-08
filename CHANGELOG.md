@@ -5,12 +5,14 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ## [Unreleased]
 
 ### Added
+- Run plain SCNet on the CPU in the Mac Lightweight tier or Windows separation settings. Windows automatically selects SCNet on PCs without a discrete Vulkan GPU.
 - Play the built-in synth drum kit from MIDI pads, the computer keyboard or the on-screen pads in Sing/Jam.
 - Automatically cancel acoustic feedback when monitoring a microphone on macOS and Windows.
 - A first-run guide in the Mac mixer, following the website's "How it works": choose a source, flip the Separatit switch, mute the vocals, mute the drums and open Sing/Jam. Using the highlighted control moves it on. Help > Quick Tour shows it again.
 
 ### Changed
-- On Mac, confirm headphones in a compact dialog before microphone monitoring starts.
+- Windows preloads the selected separation engine, offers the five-step mixer guide, and keeps a compact mixer in the system tray when the main window closes. Stereo VB-CABLE output sends music and MIDI to channel 1 and the Sing/Jam microphone to channel 2.
+- Confirm headphones in a compact dialog before microphone monitoring starts on Mac and Windows.
 - Sing/Jam defaults to the built-in synth drum kit and shows plug-in scan progress when you choose Rescan.
 - Request shorter audio buffers on macOS while playing live MIDI instruments.
 - Closing the Mac mixer keeps it in the menu bar. A green dot marks an active separation engine.

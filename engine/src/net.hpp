@@ -2,6 +2,7 @@
 // Semantics: SPEC.md §3-§4 (normative: the Python engine). Do not change signatures.
 #pragma once
 #include <complex>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -37,6 +38,9 @@ public:
     // model geometry (GGUF srf.* metadata; B defaults 576 / 18 / 1536 / 12, S' = 384 / 12 / 1024 / 6)
     void model_dims(int& dim, int& heads, int& ffn, int& n_layers) const;
 
+    const char* device_description() const;
+    bool vulkan_info(char* info, std::size_t size) const;
+    bool uses_vulkan() const;
     void reset();
 
     // feats: 4*k frames x 128 channels x 128 bands (StreamingAnalysis layout, row-major); k may be 0.
@@ -62,6 +66,8 @@ public:
     // Wall time of the last step() in nanoseconds (0 on the CPU backend for the compute split is acceptable).
     long long last_ns_build = 0;
     long long last_ns_compute = 0;
+    long long last_ns_readback = 0;
+    long long last_ns_mask = 0;
     long long last_ns_total = 0;
 
 private:

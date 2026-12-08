@@ -14,6 +14,8 @@ extern "C" {
 GGML_BACKEND_API ggml_backend_t ggml_backend_vk_init(size_t dev_num);
 
 GGML_BACKEND_API bool ggml_backend_is_vk(ggml_backend_t backend);
+// Enabled capabilities of the device bound to this backend, for diagnostics.
+GGML_BACKEND_API bool ggml_backend_vk_runtime_info(ggml_backend_t backend, char * info, size_t size);
 GGML_BACKEND_API int  ggml_backend_vk_get_device_count(void);
 GGML_BACKEND_API void ggml_backend_vk_get_device_description(int device, char * description, size_t description_size);
 GGML_BACKEND_API void ggml_backend_vk_get_device_memory(int device, size_t * free, size_t * total);
