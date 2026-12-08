@@ -12,7 +12,7 @@ namespace Separatit;
 
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
     bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable,
-    bool SynthDrums = false, EngineMode Engine = EngineMode.Automatic)
+    bool SynthDrums = false, EngineMode Engine = EngineMode.Automatic, bool RedirectPlayer = false)
 {
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
 }
@@ -42,7 +42,7 @@ internal sealed class SeparationHealth
     }
 }
 
-internal sealed class AudioMixer : IDisposable
+internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
 {
     internal const int Rate = 48000;
     internal static readonly WaveFormat MixFormat = WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2);
@@ -50,6 +50,7 @@ internal sealed class AudioMixer : IDisposable
     private const int Block = 256;
     private readonly int[] volumes = [100, 100, 100, 100, 100];
     private readonly int[] muted = new int[5];
+    private int masterVolume = 100;
     private readonly float[] peaks = new float[5];
     private readonly ConcurrentQueue<uint> midi = new();
     private readonly SemaphoreSlim changes = new(1);
@@ -74,6 +75,7 @@ internal sealed class AudioMixer : IDisposable
     }
 
     internal float Peak(int index) => Volatile.Read(ref peaks[index]);
+    internal void SetMaster(int volume, bool muted) => Volatile.Write(ref masterVolume, muted ? 0 : Math.Clamp(volume, 0, 100));
     internal void Note(int note, int velocity) =>
         midi.Enqueue(((uint)(velocity == 0 ? 0x80 : 0x90) << 16) | ((uint)note << 8) | (uint)velocity);
     internal void Midi(uint message) => midi.Enqueue(message);
@@ -130,7 +132,6 @@ internal sealed class AudioMixer : IDisposable
                 throw new InvalidOperationException("Use speakers as the Windows default and free VB-CABLE from Audio routing before sending the mix to it.");
             using var virtualSource = route.IsolationEndpoint is not null && route.Process == 0
                 ? new CapturedInput(devices.GetDevice(route.IsolationEndpoint), true, -1) : null;
-            using var process = route.HasMonitor && virtualSource is null ? new ProcessAudio(route.Process) : null;
             using var input = route.Jam && route.Input is not null
                 ? new CapturedInput(devices.GetDevice(route.Input), false, route.InputChannel) : null;
             using var keyboard = route.Jam && route.MidiDevice >= 0 ? new MidiIn(route.MidiDevice) : null;
@@ -150,7 +151,6 @@ internal sealed class AudioMixer : IDisposable
                 };
                 keyboard.Start();
             }
-            ISampleProvider? backing = process is null ? virtualSource?.Source : AtMixRate(process);
             if (route.Separate)
             {
                 split = models.Acquire(route.Engine);
@@ -186,11 +186,27 @@ internal sealed class AudioMixer : IDisposable
                     !route.SendToCable && !VBCable.IsBasicAdapter(device))
                     afc = NativeAudio.sep_afc_open(Rate, monoEndpoint ? 0 : 1);
             }
-            output?.Play();
-            SeparationRunning = split != IntPtr.Zero;
-            ready.TrySetResult();
-            Mix(route, split, afc, drums, backing, input?.Source, output is null ? null : playback, twoTrack, cancellationToken);
-            output?.Stop();
+            using var player = route.Process != 0 && route.IsolationEndpoint is { } isolated && !route.SendToCable
+                ? new PlayerRouting.MonitorRoute(playerRouting, route.Process, isolated, route.RedirectPlayer) : null;
+            player?.WaitUntilReady(cancellationToken);
+            using var process = route.HasMonitor && virtualSource is null ? new ProcessAudio(route.Process) : null;
+            ISampleProvider? backing = process is null ? virtualSource?.Source : AtMixRate(process);
+            Exception? playbackError = null;
+            void OutputStopped(object? sender, StoppedEventArgs e) =>
+                Volatile.Write(ref playbackError, e.Exception ?? new PlayerRoutingException("noOutput"));
+            if (output is not null) output.PlaybackStopped += OutputStopped;
+            try
+            {
+                output?.Play();
+                SeparationRunning = split != IntPtr.Zero;
+                ready.TrySetResult();
+                Mix(route, split, afc, drums, backing, input?.Source, output is null ? null : playback, twoTrack, player,
+                    () => Volatile.Read(ref playbackError), cancellationToken);
+            }
+            finally
+            {
+                if (output is not null) { output.PlaybackStopped -= OutputStopped; output.Stop(); }
+            }
         }
         catch (Exception error)
         {
@@ -209,7 +225,7 @@ internal sealed class AudioMixer : IDisposable
     }
 
     private void Mix(Route route, IntPtr split, IntPtr afc, IntPtr drums, ISampleProvider? backing, ISampleProvider? input,
-        BufferedWaveProvider? playback, bool twoTrack, CancellationToken token)
+        BufferedWaveProvider? playback, bool twoTrack, PlayerRouting.MonitorRoute? player, Func<Exception?> playbackError, CancellationToken token)
     {
         var dry = new float[Block * 2];
         var left = new float[Block];
@@ -219,6 +235,8 @@ internal sealed class AudioMixer : IDisposable
         var mix = new float[Block * 2];
         var bytes = new byte[Block * 2 * sizeof(float)];
         var gain = new float[5];
+        var masterEnvelope = new float[Block];
+        float master = Volatile.Read(ref masterVolume) / 100f;
         var target = new float[5];
         var peak = new float[5];
         var voice = new Piano();
@@ -234,6 +252,8 @@ internal sealed class AudioMixer : IDisposable
         var health = new SeparationHealth();
         while (!token.IsCancellationRequested)
         {
+            player?.Check();
+            if (playbackError() is { } error) throw error;
             bool bufferReady = playback is not null
                 ? playback.BufferedBytes < bytes.Length * 4
                 : elapsedFrames < clock.Elapsed.TotalSeconds * Rate;
@@ -244,6 +264,8 @@ internal sealed class AudioMixer : IDisposable
             for (var i = 0; i < target.Length; i++)
                 target[i] = Volatile.Read(ref muted[i]) == 1 ? 0 : Volatile.Read(ref volumes[i]) / 100f;
             if (backing is not null) backing.Read(dry, 0, dry.Length);
+            if (player is { CanPlay: false }) Array.Clear(dry);
+            float masterTarget = Volatile.Read(ref masterVolume) / 100f;
             if (split != IntPtr.Zero)
             {
                 float signal = 0;
@@ -276,6 +298,7 @@ internal sealed class AudioMixer : IDisposable
             for (var frame = 0; frame < Block; frame++)
             {
                 var index = frame * 2;
+                masterEnvelope[frame] = Ramp(ref master, masterTarget);
                 if (split != IntPtr.Zero)
                 {
                     for (var track = 0; track < 4; track++)
@@ -301,10 +324,10 @@ internal sealed class AudioMixer : IDisposable
                     jamRight = (jam[index + 1] + (bufferedInstrument ? instrumentRight[frame] : note)) * level;
                     peak[4] = Math.Max(peak[4], Math.Max(Math.Abs(jamLeft), Math.Abs(jamRight)));
                 }
-                MixOutputFrame(ref mix[index], ref mix[index + 1], jamLeft, jamRight, twoTrack, input is not null);
+                MixOutputFrame(ref mix[index], ref mix[index + 1], jamLeft, jamRight, twoTrack, input is not null, master);
             }
             if (afc != IntPtr.Zero)
-                peak[4] = NativeAudio.sep_afc_mix(afc, jam, micFrames, mix, Block, ref gain[4], target[4]);
+                peak[4] = NativeAudio.sep_afc_mix_master(afc, jam, micFrames, mix, Block, ref gain[4], target[4], masterEnvelope);
             for (var i = 0; i < peak.Length; i++)
                 Volatile.Write(ref peaks[i], Math.Max(peak[i], Volatile.Read(ref peaks[i]) * .90f));
 
@@ -316,18 +339,18 @@ internal sealed class AudioMixer : IDisposable
         }
     }
 
-    internal static void MixOutputFrame(ref float left, ref float right, float jamLeft, float jamRight, bool twoTrack, bool microphone)
+    internal static void MixOutputFrame(ref float left, ref float right, float jamLeft, float jamRight, bool twoTrack, bool microphone, float master = 1)
     {
         if (twoTrack)
         {
             float backing = (left + right) * .5f;
             float live = (jamLeft + jamRight) * .5f;
-            left = Math.Clamp(microphone ? backing : backing + live, -1, 1);
-            right = microphone ? Math.Clamp(live, -1, 1) : 0;
+            left = Math.Clamp((microphone ? backing : backing + live) * master, -1, 1);
+            right = microphone ? Math.Clamp(live * master, -1, 1) : 0;
             return;
         }
-        left = Math.Clamp(left + jamLeft, -1, 1);
-        right = Math.Clamp(right + jamRight, -1, 1);
+        left = Math.Clamp((left + jamLeft) * master, -1, 1);
+        right = Math.Clamp((right + jamRight) * master, -1, 1);
     }
 
     private static float Ramp(ref float current, float target) =>

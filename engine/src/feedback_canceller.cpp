@@ -517,7 +517,8 @@ struct sm_afc {
     std::atomic<int> status{SM_AFC_NO_INPUT};
 
     float mix(double input_time, double output_time, const float* input, int input_frames, int input_stride,
-              float* left, int left_stride, float* right, int right_stride, int frames, float& gain, float target) {
+              float* left, int left_stride, float* right, int right_stride, int frames, float& gain, float target,
+              const float* master = nullptr) {
         set_clock(input_time, output_time, frames);
         const int whole = static_cast<int>(reference_offset);
         const float capture_fraction = static_cast<float>(reference_offset - whole);
@@ -562,13 +563,14 @@ struct sm_afc {
                 const float monitored = residual * gain;
                 auto& l = left[(offset + i) * left_stride];
                 Playback playback;
-                playback.backing[0] = limit(l);
-                l = limit(l + monitored);
+                const float output_gain = master ? master[offset + i] : 1.f;
+                playback.backing[0] = limit(l * output_gain);
+                l = limit((l + monitored) * output_gain);
                 playback.mixed[0] = l;
                 if (right) {
                     auto& r = right[(offset + i) * right_stride];
-                    const float backing_right = limit(r);
-                    r = limit(r + monitored);
+                    const float backing_right = limit(r * output_gain);
+                    r = limit((r + monitored) * output_gain);
                     if (channels == 2) {
                         playback.mixed[1] = r;
                         playback.backing[1] = backing_right;
@@ -900,6 +902,13 @@ float sm_afc_mix(sm_afc* afc, const float* input, int input_frames, int input_st
 
 int sm_afc_status(const sm_afc* afc) {
     return afc->status.load(std::memory_order_relaxed);
+}
+
+float sm_afc_mix_master(sm_afc* afc, const float* input, int input_frames, int input_stride,
+                        float* left, int left_stride, float* right, int right_stride,
+                        int frames, float* gain, float target_gain, const float* master) {
+    return afc->mix(no_time, no_time, input, input ? input_frames : 0, input_stride, left, left_stride,
+                    right, right_stride, frames, *gain, target_gain, master);
 }
 
 float sm_afc_mix_timed(sm_afc* afc, double input_time, double output_time,

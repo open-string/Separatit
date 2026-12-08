@@ -13,6 +13,7 @@ public partial class MixerWindow
 {
     private Window? trayPanel;
     private MixerTrack[]? trayTracks;
+    private MixerTrack? trayMaster;
     private TextBlock? trayStatus;
     private ToggleButton? traySwitch;
     private Button? openMixer;
@@ -139,6 +140,8 @@ public partial class MixerWindow
         body.Children.Add(header);
         trayTracks = tracks.Select((_, index) => new MixerTrack(this, AudioMixer.Names[index], index, levels[index], compact: true)).ToArray();
         foreach (var track in trayTracks) body.Children.Add(track.Row);
+        trayMaster = new MixerTrack(this, Text("masterVolume"), null, masterLevel, compact: true);
+        body.Children.Add(trayMaster.Row);
         openMixer = new Button { Style = (Style)FindResource("QuietButton"), HorizontalAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(0, 4, 8, 4) };
         openMixer.Click += (_, _) => RestoreWindow();

@@ -19,6 +19,11 @@ float sm_afc_mix(sm_afc* afc, const float* input, int input_frames, int input_st
                  float* left, int left_stride, float* right, int right_stride,
                  int frames, float* gain, float target_gain);
 
+// Apply one master gain per output frame before clipping and saving the speaker reference.
+float sm_afc_mix_master(sm_afc* afc, const float* input, int input_frames, int input_stride,
+                        float* left, int left_stride, float* right, int right_stride,
+                        int frames, float* gain, float target_gain, const float* master);
+
 // First ADC and DAC frames in the same device sample clock. Pass NAN for an
 // unavailable timestamp. Callback arrival time is not a device timestamp.
 float sm_afc_mix_timed(sm_afc* afc, double input_time, double output_time,

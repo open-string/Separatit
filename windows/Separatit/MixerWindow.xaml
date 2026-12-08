@@ -156,7 +156,8 @@
   <TextBlock x:Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"
     Foreground="{DynamicResource Secondary}" />
   <StackPanel x:Name="Tracks" Margin="0,16,0,0" />
-  <Grid Margin="0,16,0,0">
+  <Border Margin="0,8,0,0" BorderBrush="{DynamicResource Rail}" BorderThickness="0,1,0,0" Padding="0,4,0,0" x:Name="MasterRow" />
+  <Grid Margin="0,4,0,0">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
    <Button x:Name="OutputButton" HorizontalAlignment="Left" FontSize="12" Content="System default output"
     Click="ShowOutput" Style="{StaticResource PickerButton}" AutomationProperties.Name="Output" />

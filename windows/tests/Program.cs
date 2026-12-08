@@ -26,6 +26,7 @@ internal static partial class Program
     {
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         if (args is ["--tone"]) return PlayTone();
+        if (args is ["--routed-tone"]) return RoutedTone();
         if (args is ["--ui", var evidence])
         {
             Directory.CreateDirectory(evidence);
@@ -55,6 +56,8 @@ internal static partial class Program
         Stage("gpu", () => new { status = "passed", discreteGpu = NativeAudio.DiscreteGpu() });
         Stage("gpuProfileSelection", VerifyGpuProfiles);
         Stage("vbCable", () => VerifyCable(args[2]));
+        Stage("playerRouting", () => VerifyPlayerRouting(args[1]));
+        Stage("masterPlayback", () => VerifyMasterPlayback(args[1]));
         Stage("scnetSelection", () =>
         {
             string? gpu = NativeAudio.DiscreteGpu();
@@ -342,11 +345,12 @@ internal static partial class Program
             var image = Picture(window, Path.Combine(output, "mixer-window.png"));
             var outputButton = (Button)window.FindName("OutputButton");
             outputButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            var entries = outputButton.ContextMenu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).ToArray();
+            var routing = outputButton.ContextMenu.Items.OfType<MenuItem>().Single(item => item.HasItems);
+            var entries = routing.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).ToArray();
             outputButton.ContextMenu.IsOpen = false;
             Check(entries.Contains(window.Text("installCable")) ^ entries.Contains(window.Text("cableOutput")),
                 "The Output menu must offer either cable installation or cable output.");
-            Check(entries.Contains(window.Text("cableSupport")), "The VB-Audio license entry is missing from the Output menu.");
+            Check(entries.Contains(window.Text("cableSupport")), "The VB-Audio license entry is missing from audio routing.");
             return new { status = "passed", size = new[] { image.PixelWidth, image.PixelHeight }, outputMenu = entries };
         }
         finally { window.RequestQuit(); }
