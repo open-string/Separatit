@@ -8,6 +8,7 @@ import SwiftUI
     func applicationWillFinishLaunching(_ notification: Notification) { AppAppearance.saved.apply() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        mixer.preloadModel()
         LegacySystemOutput.recoverAfterExit()
         menuBar.setVisible(MenuBar.isEnabled)
         // Asked now, so that the first start separates at once.
@@ -52,7 +53,7 @@ import SwiftUI
             MixerCommands(model: delegate.mixer)
         }
         Settings {
-            SettingsView(setMenuBarVisible: delegate.menuBar.setVisible, applyTier: delegate.mixer.refresh)
+            SettingsView(setMenuBarVisible: delegate.menuBar.setVisible, applyTier: delegate.mixer.performanceChanged)
         }
     }
 }

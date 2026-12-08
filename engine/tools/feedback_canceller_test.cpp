@@ -23,7 +23,7 @@ struct Noise {
     }
 };
 
-bool preserves_clean_microphone(int rate) {
+bool preserves_clean_microphone(int rate, bool timed) {
     Canceller afc(sm_afc_open(rate, 0), sm_afc_close);
     if (!afc) return false;
     std::array<float, block> mic{}, out{};
@@ -37,7 +37,9 @@ bool preserves_clean_microphone(int rate) {
                 : 0.12f * envelope * (std::sin(pitch) + 0.45 * std::sin(3 * pitch) + 0.15 * std::sin(5 * pitch));
         }
         out.fill(0);
-        sm_afc_mix(afc.get(), mic.data(), block, 1, out.data(), 1, nullptr, 0, block, &gain, 0.85f);
+        sm_afc_mix_timed(afc.get(), timed ? time - 863.25 : NAN, timed ? time : NAN,
+                         mic.data(), block, 1, out.data(), 1, nullptr, 0, block, &gain, 0.85f);
+        if (sm_afc_status(afc.get()) > 0) return false;
         for (int i = 0; i < block; ++i) {
             if (std::abs(out[i] - mic[i] * gain) > 1e-6f) return false;
         }
@@ -45,7 +47,7 @@ bool preserves_clean_microphone(int rate) {
     return true;
 }
 
-double feedback_tail(int rate, bool enabled) {
+double feedback_tail(int rate, bool enabled, bool quiet = false) {
     Canceller afc(enabled ? sm_afc_open(rate, 0) : nullptr, sm_afc_close);
     if (enabled && !afc) return INFINITY;
     std::array<float, block> mic{}, out{};
@@ -58,13 +60,18 @@ double feedback_tail(int rate, bool enabled) {
     for (int time = 0; time < 5 * rate; time += block) {
         for (int i = 0; i < block; ++i) {
             const int frame = time + i;
-            const float voice = frame < rate * 7 / 10 ? 0.04f * noise.sample() : 0;
+            const float voice = frame < rate * 7 / 10 ? (quiet ? 0.004f : 0.04f) * noise.sample() : 0;
             const float feedback = (frame >= direct ? 0.84f * speaker[frame - direct] : 0)
                                  + (frame >= reflected ? 0.16f * speaker[frame - reflected] : 0);
-            mic[i] = std::clamp(voice + feedback, -1.0f, 1.0f);
+            const float ceiling = quiet ? 0.065f : 1.0f;
+            mic[i] = std::clamp(voice + feedback, -ceiling, ceiling);
         }
         out.fill(0);
-        if (afc) sm_afc_mix(afc.get(), mic.data(), block, 1, out.data(), 1, nullptr, 0, block, &gain, 1.35f);
+        if (afc) {
+            const double adc = quiet ? time - rate * 0.009 : NAN;
+            sm_afc_mix_timed(afc.get(), adc, quiet ? time : NAN, mic.data(), block, 1, out.data(), 1,
+                             nullptr, 0, block, &gain, 1.35f);
+        }
         else for (int i = 0; i < block; ++i) out[i] = std::clamp(gain * mic[i], -1.0f, 1.0f);
         std::copy(out.begin(), out.end(), speaker.begin() + time);
         if (time >= 4 * rate) {
@@ -114,11 +121,111 @@ bool follows_stereo_route(int rate) {
     return dry_tail && echo_energy > 0 && error_energy < 0.15 * echo_energy;
 }
 
+struct Reduction {
+    double before = 0, after = 0;
+
+    void add(float mic, float residual) {
+        before += mic * mic;
+        after += residual * residual;
+    }
+    double db() const { return 10 * std::log10((before + 1e-15) / (after + 1e-15)); }
+};
+
+float interpolate(const std::vector<float>& signal, double time) {
+    if (time < 0) return 0;
+    const int frame = static_cast<int>(time);
+    const float fraction = static_cast<float>(time - frame);
+    return signal[frame] + fraction * (signal[frame + 1] - signal[frame]);
+}
+
+// Build the microphone from frames actually sent to the DAC, on its own ADC timeline.
+// Bursts of timing jitter, fractional clock drift and an acoustic-path step are independent.
+bool follows_device_clock(int rate) {
+    Canceller afc(sm_afc_open(rate, 0), sm_afc_close);
+    if (!afc) return false;
+    const int sizes[] = {127, 47, 256, 96, 319, 80, 63, 192};
+    const int packet_offsets[] = {0, 91, -64, 218, -113, 25, -39, 145};
+    std::array<float, 319> mic{}, backing{}, output{};
+    std::vector<float> speaker(12 * rate);
+    Reduction jitter, step, recovered, returned;
+    int epoch = 0, packet = 0, elapsed = 0;
+    bool heard_gap = false, false_reduction = false, saw_reduction = false;
+    float gain = 0.65f;
+    Noise noise;
+    for (int dac = 0; elapsed < 10 * rate; ++packet) {
+        const int count = sizes[packet % 8];
+        const double seconds = static_cast<double>(elapsed) / rate;
+        // About 160 ppm between timestamps, a fractional sample, and a different input age each packet.
+        const double lead = rate * 0.030 + packet_offsets[packet % 8] + 0.37 + std::fmod(elapsed * 0.00016, 64.0);
+        // A further 60 ppm of physical drift is invisible to both timestamp streams.
+        const double path = (seconds < 4 ? rate * 0.003 : rate * 0.009) + elapsed * 0.00006;
+        if (!epoch && seconds >= 7) {
+            dac += 1024; // Dropped DAC callback and a restarted hardware timestamp.
+            epoch = dac;
+        }
+        const bool gap = seconds >= 6 && seconds < 6.6;
+        for (int i = 0; i < count; ++i) {
+            const double past = dac + i - lead - path;
+            mic[i] = 0.62f * interpolate(speaker, past) + 0.16f * interpolate(speaker, past - 97);
+            backing[i] = output[i] = 0.2f * noise.sample();
+        }
+        // One missing timestamp must not discard a good path.
+        const double adc_stamp = packet % 97 == 96 ? NAN : dac - epoch - lead;
+        sm_afc_mix_timed(afc.get(), adc_stamp, dac - epoch, gap ? nullptr : mic.data(), gap ? 0 : count,
+                         1, output.data(), 1, nullptr, 0, count, &gain, gain);
+        const int state = sm_afc_status(afc.get());
+        if (seconds > 6.4 && seconds < 6.6) heard_gap |= state == SM_AFC_NO_INPUT;
+        if (seconds > 2 && seconds < 3.9) saw_reduction |= state >= 6;
+        for (int i = 0; i < count; ++i) {
+            speaker[dac + i] = output[i];
+            const float residual = output[i] - backing[i];
+            if (gap) false_reduction |= output[i] != backing[i];
+            if (seconds >= 2 && seconds < 3.9) jitter.add(mic[i] * gain, residual);
+            if (seconds >= 4.65 && seconds < 5.65) step.add(mic[i] * gain, residual);
+            if (seconds >= 6.65 && seconds < 6.95) recovered.add(mic[i] * gain, residual);
+            if (seconds >= 8.2 && seconds < 10) returned.add(mic[i] * gain, residual);
+        }
+        elapsed += count;
+        dac += count;
+    }
+    std::printf("%d Hz jitter %.1f dB; acoustic step %.1f dB; after input gap %.1f dB; new clock epoch %.1f dB\n",
+                rate, jitter.db(), step.db(), recovered.db(), returned.db());
+    return heard_gap && !false_reduction && saw_reduction && jitter.db() > 10 && step.db() > 8
+        && recovered.db() > 8 && returned.db() > 8;
+}
+
+bool survives_missing_timestamps() {
+    constexpr int rate = 48000, frames = 96;
+    Canceller afc(sm_afc_open(rate, 0), sm_afc_close);
+    if (!afc) return false;
+    Noise noise;
+    std::array<float, frames> mic{}, playback{};
+    float gain = 0.75f;
+    for (int packet = 0; packet < 1200; ++packet) {
+        const bool no_clock = packet >= 350 && packet < 700;
+        const bool no_mic = packet >= 400 && packet < 650;
+        const double dac = packet * frames + (packet >= 900 ? -1234567.0 : 0.0);
+        for (int i = 0; i < frames; ++i) mic[i] = noise.sample() * 0.012f;
+        playback.fill(0);
+        sm_afc_mix_timed(afc.get(), no_clock ? NAN : dac - 980.25, no_clock ? NAN : dac,
+                         no_mic ? nullptr : mic.data(), frames, 1, playback.data(), 1, nullptr, 0, frames, &gain, gain);
+        for (int i = 0; i < frames; ++i) {
+            if (playback[i] != (no_mic ? 0.0f : mic[i] * gain)) return false;
+        }
+        if (packet == 620 && sm_afc_status(afc.get()) != SM_AFC_NO_INPUT) return false;
+    }
+    return sm_afc_status(afc.get()) == SM_AFC_ALIGNING;
+}
+
 } // namespace
 
 int main() {
+    if (!survives_missing_timestamps()) {
+        std::fprintf(stderr, "Missing clocks or capture produced stale audio or status.\n");
+        return 1;
+    }
     for (int rate : {44100, 48000}) {
-        if (!preserves_clean_microphone(rate)) {
+        if (!preserves_clean_microphone(rate, false) || !preserves_clean_microphone(rate, true)) {
             std::fprintf(stderr, "%d Hz: AFC changed a microphone signal with no acoustic return.\n", rate);
             return 1;
         }
@@ -126,6 +233,15 @@ int main() {
         const double processed = feedback_tail(rate, true);
         if (bypass < 0.1 || !(processed < 0.01 * bypass)) {
             std::fprintf(stderr, "%d Hz: feedback tail energy was %.6f with AFC and %.6f without.\n", rate, processed, bypass);
+            return 1;
+        }
+        const double quiet_bypass = feedback_tail(rate, false, true);
+        const double quiet_afc = feedback_tail(rate, true, true);
+        std::printf("%d Hz quiet mic-only ring %.1f dB\n", rate,
+                    10 * std::log10((quiet_bypass + 1e-15) / (quiet_afc + 1e-15)));
+        if (quiet_bypass < 0.001 || quiet_afc > 0.1 * quiet_bypass) return 1;
+        if (!follows_device_clock(rate)) {
+            std::fprintf(stderr, "%d Hz: AFC lost the DAC reference under timing jitter or reported stale suppression.\n", rate);
             return 1;
         }
         if (!follows_stereo_route(rate)) {

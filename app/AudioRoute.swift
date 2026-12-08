@@ -14,6 +14,7 @@ enum RouteError: Error {
     case interrupted
     case noAudio(suggestsPermission: Bool)
     case noFeedbackGuard
+    case afcUnavailable
     case noChannels
     case unsupportedRate
     case unsupportedFormat
@@ -153,7 +154,8 @@ final class AudioRoute {
     private let meters: MixMeters
     private var jamGain: JamGain
 
-    init(request: RouteRequest, controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes = MIDINotes()) throws {
+    init(request: RouteRequest, controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes,
+         models: SeparationModelCache, stillCurrent: () -> Bool) throws {
         self.controls = controls
         self.meters = meters
         jamGain = JamGain(level: controls.jamTarget, rate: request.output.rate)
@@ -249,7 +251,10 @@ final class AudioRoute {
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
             jamGain = JamGain(level: controls.jamTarget, rate: rate)
             if case .audio(let input, _) = request.practice, !input.loopback, !output.loopback {
-                feedbackCanceller = sm_afc_open(Int32(rate.rounded()), rightChannel == nil ? 0 : 1)
+                guard let afc = sm_afc_open(Int32(rate.rounded()), rightChannel == nil ? 0 : 1) else {
+                    throw RouteError.afcUnavailable
+                }
+                feedbackCanceller = afc
             }
             if let instrument = request.practice?.midiInstrument {
                 let endpoint: MIDIEndpointRef?
@@ -269,12 +274,15 @@ final class AudioRoute {
                 }
             }
             if captureChannel != nil {
-                renderer = try StemRender(rate: Int(rate.rounded()), tier: request.tier, controls: controls, meters: meters)
+                renderer = try StemRender(rate: Int(rate.rounded()), model: models.acquire(request.tier),
+                                          controls: controls, meters: meters)
             }
 
-            let callback: AudioDeviceIOProc = { _, _, input, _, output, _, context in
+            guard stillCurrent() else { throw CancellationError() }
+            let callback: AudioDeviceIOProc = { _, _, input, inputTime, output, outputTime, context in
                 guard let context else { return noErr }
-                Unmanaged<AudioRoute>.fromOpaque(context).takeUnretainedValue().render(input, output)
+                Unmanaged<AudioRoute>.fromOpaque(context).takeUnretainedValue()
+                    .render(input, inputTime.pointee, output, outputTime.pointee)
                 return noErr
             }
             try check(AudioDeviceCreateIOProcID(aggregate, callback, Unmanaged.passUnretained(self).toOpaque(), &proc), .prepareProcessing)
@@ -294,6 +302,15 @@ final class AudioRoute {
     var hasSignal: Bool { renderer?.hasSignal.load() ?? false }
     var hasFailed: Bool { renderer?.workerFailed == true }
     var missedFrames: Int64 { renderer?.missedFrames ?? 0 }
+    var feedback: FeedbackStatus {
+        guard let feedbackCanceller else { return .inactive }
+        switch sm_afc_status(feedbackCanceller) {
+        case Int32(SM_AFC_NO_INPUT): return .noInput
+        case Int32(SM_AFC_ALIGNING): return .listening
+        case 0: return .tracking
+        case let dB: return .reducing(Int(dB))
+        }
+    }
 
     func stop() {
         legacyOutput?.stop()
@@ -329,7 +346,8 @@ final class AudioRoute {
         }
     }
 
-    private func render(_ input: UnsafePointer<AudioBufferList>, _ output: UnsafeMutablePointer<AudioBufferList>) {
+    private func render(_ input: UnsafePointer<AudioBufferList>, _ inputTime: AudioTimeStamp,
+                        _ output: UnsafeMutablePointer<AudioBufferList>, _ outputTime: AudioTimeStamp) {
         callbacks.wrappingIncrement()
         let inputs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         let outputs = UnsafeMutableAudioBufferListPointer(output)
@@ -351,7 +369,9 @@ final class AudioRoute {
         var jamPeak: Float = 0
         let live = instrumentChannel.flatMap { AudioChannel.find($0, in: inputs) }
         if let feedbackCanceller {
-            jamPeak = jamGain.mixMicrophone(live, into: outputL, right: outputR, afc: feedbackCanceller)
+            let adc = inputTime.mFlags.contains(.sampleTimeValid) ? inputTime.mSampleTime : .nan
+            let dac = outputTime.mFlags.contains(.sampleTimeValid) ? outputTime.mSampleTime : .nan
+            jamPeak = jamGain.mixMicrophone(live, at: adc, into: outputL, right: outputR, at: dac, afc: feedbackCanceller)
         } else if let live {
             let frames = min(live.frames, outputL.frames, outputR?.frames ?? outputL.frames)
             for frame in 0..<frames {

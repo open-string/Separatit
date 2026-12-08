@@ -19,6 +19,18 @@ float sm_afc_mix(sm_afc* afc, const float* input, int input_frames, int input_st
                  float* left, int left_stride, float* right, int right_stride,
                  int frames, float* gain, float target_gain);
 
+// First ADC and DAC frames in the same device sample clock. Pass NAN for an
+// unavailable timestamp. Callback arrival time is not a device timestamp.
+float sm_afc_mix_timed(sm_afc* afc, double input_time, double output_time,
+                       const float* input, int input_frames, int input_stride,
+                       float* left, int left_stride, float* right, int right_stride,
+                       int frames, float* gain, float target_gain);
+
+enum { SM_AFC_NO_INPUT = -2, SM_AFC_ALIGNING = -1 };
+// Lock-free snapshot. Nonnegative values are measured mic power reduction in dB
+// over a recent window, before monitor gain. Zero also covers a quiet input.
+int sm_afc_status(const sm_afc* afc);
+
 #ifdef __cplusplus
 }
 #endif

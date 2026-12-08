@@ -22,6 +22,12 @@ struct MenuBarPanel: View {
                 if model.practiceEnabled { TrackRow(jamOf: model, language: language) }
             }
             .padding(.top, 10)
+            if model.usesMicrophone {
+                Text(model.feedback.text(language))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(Color(Palette.secondary))
+                    .padding(.top, 4)
+            }
             footer
                 .padding(.top, 6)
         }

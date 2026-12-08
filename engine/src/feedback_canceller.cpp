@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -44,47 +46,82 @@ public:
     DelaySearch(int rate, int block, int channels)
         : channels_(channels), stride_(std::max(1, (rate + search_rate / 2) / search_rate)),
           min_lag_((block + stride_ - 1) / stride_), max_lag_(rate / (2 * stride_)),
-          history_(power_of_two(max_lag_ + delay_window)),
+          history_(power_of_two(rate / stride_ + max_lag_ + delay_window + 4)),
           prefix_(max_lag_ + delay_window + 1), scores_(max_lag_ + 1) {
         for (auto& snapshot : reference_) snapshot.resize(max_lag_ + delay_window);
     }
 
-    void observe(float mic, const Playback& playback) {
-        mic_sum_ += mic;
-        mic_power_ += mic * mic;
+    // Both rings use the DAC sample clock. A short or reordered capture packet
+    // can leave holes, but cannot move later mic samples onto the wrong reference.
+    void render(int64_t time, const Playback& playback) {
+        const int phase = static_cast<int>(time % stride_);
+        if (phase == 0) {
+            mixed_sum_ = backing_sum_ = {};
+            if (render_start_ < 0) render_start_ = time / stride_;
+        }
+        if (render_start_ < 0) return;
         for (int c = 0; c < channels_; ++c) {
             mixed_sum_[c] += playback.mixed[c];
             backing_sum_[c] += playback.backing[c];
         }
-        if (++samples_ != stride_) return;
-
-        const auto index = static_cast<size_t>(decimated_++);
-        const float mic_now = mic_sum_ / stride_;
-        mic_[index % delay_window] = mic_now - 0.95f * last_mic_;
-        level_[index % level_.size()] = mic_power_ / stride_;
-        last_mic_ = mic_now;
-        auto& frame = history_[index & (history_.size() - 1)];
+        if (phase + 1 != stride_) return;
+        render_end_ = time / stride_ + 1;
+        auto& frame = history_[(render_end_ - 1) & (history_.size() - 1)];
         for (int c = 0; c < channels_; ++c) {
-            const float mixed_now = mixed_sum_[c] / stride_;
-            const float backing_now = backing_sum_[c] / stride_;
-            frame.mixed[c] = mixed_now - 0.95f * last_mixed_[c];
-            frame.backing[c] = backing_now - 0.95f * last_backing_[c];
-            last_mixed_[c] = mixed_now;
-            last_backing_[c] = backing_now;
-            if (std::abs(frame.backing[c]) > 1e-5f) last_backing_time_ = decimated_;
+            const float mixed = mixed_sum_[c] / stride_;
+            const float backing = backing_sum_[c] / stride_;
+            frame.mixed[c] = mixed - 0.95f * last_mixed_[c];
+            frame.backing[c] = backing - 0.95f * last_backing_[c];
+            last_mixed_[c] = mixed;
+            last_backing_[c] = backing;
+            if (std::abs(frame.backing[c]) > 1e-5f) last_backing_time_ = render_end_;
         }
-        mic_sum_ = mic_power_ = 0;
-        mixed_sum_ = backing_sum_ = {};
-        samples_ = 0;
+    }
+
+    void capture(int64_t time, float mic) {
+        if (time % stride_ == 0) {
+            mic_sum_ = mic_power_ = 0;
+            mic_samples_ = 0;
+        } else if (time != next_mic_time_) {
+            mic_samples_ = 0;
+            mic_sum_ = mic_power_ = 0;
+        }
+        next_mic_time_ = time + 1;
+        mic_sum_ += mic;
+        mic_power_ += mic * mic;
+        ++mic_samples_;
+        if ((time + 1) % stride_ != 0 || mic_samples_ != stride_) return;
+        const int64_t index = time / stride_;
+        const float mean = mic_sum_ / stride_;
+        const auto& previous = microphone_[(index - 1) % microphone_.size()];
+        microphone_[index % microphone_.size()] = {
+            index, mean, previous.time == index - 1 ? mean - 0.95f * previous.mean : 0.0f,
+            mic_power_ / stride_
+        };
+        mic_end_ = index + 1;
+        last_capture_ = render_end_;
+    }
+
+    void reset() {
+        // The caller starts a disjoint sample-time epoch. Old ring slots are invalid by timestamp.
+        render_start_ = -1;
+        render_end_ = mic_end_ = next_mic_time_ = last_capture_ = last_snapshot_ = 0;
+        last_backing_time_ = last_sustained_ = last_growth_ = 0;
+        last_mixed_ = last_backing_ = {};
+        next_lag_ = mic_samples_ = 0;
     }
 
     bool allow_return_learning() const {
-        return last_sustained_ != 0 && decimated_ - last_sustained_ < search_rate / 5;
+        return last_sustained_ != 0 && render_end_ - last_sustained_ < search_rate / 5;
     }
 
+    bool has_independent_reference() const { return !searching_return_; }
+    bool quiet_return() const { return early_only_; }
+    int resolution() const { return stride_; }
+
     // Spread the search over several audio blocks to keep callback cost bounded.
-    int scan() {
-        if (next_lag_ == 0 && !snapshot()) return 0;
+    int scan(bool hardware_timed) {
+        if (next_lag_ == 0 && !snapshot(hardware_timed)) return 0;
         const int end = std::min(next_lag_ + lags_per_block, search_limit_ + 1);
         for (int lag = next_lag_; lag < end; ++lag) {
             const int start = max_lag_ - lag;
@@ -104,7 +141,7 @@ public:
         next_lag_ = end;
         if (end <= search_limit_) return 0;
         next_lag_ = 0;
-        if (best_score_ < 0.18f) return 0;
+        if (best_score_ < (early_only_ ? 0.68f : 0.18f)) return 0;
 
         if (searching_return_) {
             // Howling is periodic. Favor the earliest comparable peak instead of
@@ -121,67 +158,108 @@ public:
     }
 
 private:
-    bool snapshot() {
-        if (decimated_ < delay_window + 2 * delay_cluster + min_lag_) return false;
-        const bool sustained = has_sustained_level();
-        if (sustained) last_sustained_ = decimated_;
-        // A backing track gives an independent reference. A mic-only mix is
-        // the mic signal itself, so only use it to identify a sustained ring.
-        const bool has_backing = last_backing_time_ != 0 && decimated_ - last_backing_time_ < max_lag_ + delay_window;
-        if (!has_backing && !sustained) return false;
-        searching_return_ = sustained;
+    bool snapshot(bool hardware_timed) {
+        if (render_start_ < 0 || mic_end_ <= render_start_ + delay_window + min_lag_ ||
+            mic_end_ == last_snapshot_ || render_end_ - last_capture_ > delay_window) return false;
+        last_snapshot_ = mic_end_;
+        int valid = 0;
         mic_energy_ = 0;
         for (int i = 0; i < delay_window; ++i) {
-            const float sample = mic_[(decimated_ - delay_window + i) % delay_window];
-            snapshot_[i] = sample;
-            mic_energy_ += sample * sample;
+            const int64_t time = mic_end_ - delay_window + i;
+            const auto& bin = microphone_[time % microphone_.size()];
+            present_[i] = bin.time == time;
+            valid += present_[i];
+            snapshot_[i] = present_[i] ? bin.whitened : 0;
+            mic_energy_ += snapshot_[i] * snapshot_[i];
         }
-        const bool growing = sustained && has_growing_level();
-        if (mic_energy_ < delay_window * silence_power || (!has_innovation() && !growing)) return false;
+        if (valid < 2 * delay_window / 3 || mic_energy_ < delay_window * silence_power) return false;
+        const bool loud = has_sustained_level(0.16f);
+        const bool growing = hardware_timed && has_sustained_level(0.008f)
+            ? has_growing_level(0.004f) : loud && has_growing_level(0.10f);
+        if (loud || growing) last_sustained_ = render_end_;
+        // Prefer independent backing even when the singer is loud. With only the
+        // mic monitor, a quiet path needs sustained growth as well as a coherent return.
+        const bool has_backing = last_backing_time_ != 0 && mic_end_ - last_backing_time_ < max_lag_ + delay_window;
+        if (!has_backing && !loud && !growing) return false;
+        searching_return_ = !has_backing;
+        early_only_ = searching_return_ && !loud;
+        if (early_only_ && !has_broadband_excitation()) return false;
+        if (!growing && !has_innovation()) return false;
 
         for (int i = 0; i < max_lag_ + delay_window; ++i) {
-            const auto time = decimated_ - max_lag_ - delay_window + i;
-            const Playback frame = time >= 0 ? history_[static_cast<size_t>(time) & (history_.size() - 1)] : Playback{};
+            const auto time = mic_end_ - max_lag_ - delay_window + i;
+            const Playback frame = time >= render_start_ && time < render_end_ &&
+                render_end_ - time <= static_cast<int64_t>(history_.size()) ? history_[static_cast<size_t>(time) & (history_.size() - 1)] : Playback{};
             const auto& reference = searching_return_ ? frame.mixed : frame.backing;
             for (int c = 0; c < channels_; ++c) {
                 reference_[c][i] = reference[c];
                 prefix_[i + 1][c] = prefix_[i][c] + reference[c] * reference[c];
             }
         }
-        search_limit_ = static_cast<int>(std::min<int64_t>(max_lag_, decimated_ - delay_window));
+        search_limit_ = static_cast<int>(std::min<int64_t>(max_lag_, mic_end_ - render_start_ - delay_window));
         next_lag_ = min_lag_;
         best_score_ = 0;
         return true;
     }
 
-    bool has_sustained_level() const {
+    bool has_sustained_level(float rms) const {
         constexpr int segment = delay_window / 6;
         for (int offset = 0; offset < delay_window; offset += segment) {
             float power = 0;
             for (int i = 0; i < segment; ++i) {
-                power += level_[(decimated_ - delay_window + offset + i) % level_.size()];
+                const auto time = mic_end_ - delay_window + offset + i;
+                const auto& bin = microphone_[time % microphone_.size()];
+                if (bin.time != time) return false;
+                power += bin.power;
             }
-            if (power < segment * (0.16f * 0.16f)) return false;
+            if (power < segment * rms * rms) return false;
         }
         return true;
     }
 
-    bool has_growing_level() {
-        if (decimated_ < 3 * delay_window) return false;
+    bool has_growing_level(float rms) {
+        if (mic_end_ < render_start_ + 3 * delay_window) return false;
         // Compare successive windows, long enough to average over a low note.
         // This catches a ringing tone as it grows without training on a held note.
         std::array<float, 3> energy{};
         for (int i = 0; i < delay_window; ++i) {
             for (int window = 0; window < 3; ++window) {
-                energy[window] += level_[(decimated_ - (3 - window) * delay_window + i) % level_.size()];
+                const auto time = mic_end_ - (3 - window) * delay_window + i;
+                const auto& bin = microphone_[time % microphone_.size()];
+                if (bin.time != time) return false;
+                energy[window] += bin.power;
             }
         }
-        if (energy[0] > delay_window * (0.10f * 0.10f) &&
+        if (energy[0] > delay_window * rms * rms &&
             energy[1] > 1.02f * energy[0] && energy[2] > 1.02f * energy[1] &&
             energy[2] > 1.12f * energy[0]) {
-            last_growth_ = decimated_;
+            last_growth_ = render_end_;
         }
-        return last_growth_ != 0 && decimated_ - last_growth_ < search_rate / 4;
+        return last_growth_ != 0 && render_end_ - last_growth_ < search_rate / 4;
+    }
+
+    bool has_broadband_excitation() const {
+        // A few voiced harmonics can match their own monitor at many delays.
+        // Burg prediction measures the new energy left after fitting those harmonics.
+        auto forward = snapshot_, backward = snapshot_;
+        for (int order = 1; order <= 8; ++order) {
+            float cross = 0, power = 0;
+            for (int i = order; i < delay_window; ++i) {
+                const float f = forward[i], b = backward[i - 1];
+                cross += f * b;
+                power += f * f + b * b;
+            }
+            if (power <= 1e-12f) return false;
+            const float reflection = 2 * cross / power;
+            for (int i = delay_window - 1; i >= order; --i) {
+                const float f = forward[i], b = backward[i - 1];
+                forward[i] = f - reflection * b;
+                backward[i] = b - reflection * f;
+            }
+        }
+        float innovation = 0;
+        for (int i = 8; i < delay_window; ++i) innovation += forward[i] * forward[i];
+        return innovation > 0.015f * mic_energy_;
     }
 
     bool has_innovation() const {
@@ -189,6 +267,7 @@ private:
         // there's no return path. Require energy that a short predictor cannot explain.
         double signal = 0, previous = 0, older = 0, cross = 0, first = 0, second = 0;
         for (int i = 2; i < delay_window; ++i) {
+            if (!present_[i] || !present_[i - 1] || !present_[i - 2]) continue;
             const double x = snapshot_[i], x1 = snapshot_[i - 1], x2 = snapshot_[i - 2];
             signal += x * x;
             previous += x1 * x1;
@@ -217,13 +296,19 @@ private:
     std::vector<Speakers> prefix_;
     std::vector<float> scores_;
     std::array<std::vector<float>, 2> reference_;
-    std::array<float, delay_window> mic_{}, snapshot_{};
-    std::array<float, 3 * delay_window> level_{};
+    struct MicBin {
+        int64_t time = -1;
+        float mean = 0, whitened = 0, power = 0;
+    };
+    std::array<MicBin, 3 * delay_window> microphone_{};
+    std::array<float, delay_window> snapshot_{};
+    std::array<bool, delay_window> present_{};
     Speakers mixed_sum_{}, backing_sum_{}, last_mixed_{}, last_backing_{};
-    int64_t decimated_ = 0, last_backing_time_ = 0, last_sustained_ = 0, last_growth_ = 0;
-    int samples_ = 0, search_limit_ = 0, next_lag_ = 0, best_lag_ = 0;
-    float mic_sum_ = 0, mic_power_ = 0, last_mic_ = 0, mic_energy_ = 0, best_score_ = 0;
-    bool searching_return_ = false;
+    int64_t render_start_ = -1, render_end_ = 0, mic_end_ = 0, next_mic_time_ = 0;
+    int64_t last_capture_ = 0, last_snapshot_ = 0, last_backing_time_ = 0, last_sustained_ = 0, last_growth_ = 0;
+    int mic_samples_ = 0, search_limit_ = 0, next_lag_ = 0, best_lag_ = 0;
+    float mic_sum_ = 0, mic_power_ = 0, mic_energy_ = 0, best_score_ = 0;
+    bool searching_return_ = false, early_only_ = false;
 };
 
 struct Spectrum {
@@ -240,63 +325,205 @@ struct Spectrum {
     std::vector<float> real, imag;
 };
 
-struct SpeakerFilter {
-    explicit SpeakerFilter(int fft_size)
-        : reference(partitions, Spectrum(fft_size)), weights(partitions, Spectrum(fft_size)) {}
-
-    void reset() {
-        for (auto& weight : weights) {
-            std::fill(weight.real.begin(), weight.real.end(), 0);
-            std::fill(weight.imag.begin(), weight.imag.end(), 0);
-        }
+// Cache each completed DAC block once. Capture can revisit, skip, or start in
+// the middle of a block without advancing an unrelated FFT partition cursor.
+class RenderHistory {
+public:
+    RenderHistory(int rate, int block, int channels, const srf::FFT<float>& fft)
+        : block_(block), channels_(channels), fft_(fft),
+          slots_(power_of_two((rate + rate / 2) / block + partitions + 4)),
+          playback_(slots_ * block), independent_(slots_), scratch_(2 * block) {
+        for (int c = 0; c < channels_; ++c) spectra_[c].resize(slots_, Spectrum(block + 1));
+        reset();
     }
 
-    std::vector<Spectrum> reference, weights;
+    void reset() {
+        // Disjoint epochs make all old slots unreachable without clearing a large ring in the callback.
+        position_ = (position_ / block_ + slots_ + 2) * block_;
+        first_ = position_;
+        for (int i = 1; i <= block_; ++i) playback_[(first_ - i) & (playback_.size() - 1)] = {};
+    }
+
+    int64_t position() const { return position_; }
+
+    void write(const Playback& frame) {
+        playback_[position_ & (playback_.size() - 1)] = frame;
+        if (++position_ % block_ != 0) return;
+        const auto slot = (position_ / block_ - 1) & (slots_ - 1);
+        float mixed = 0, backing = 0;
+        for (int c = 0; c < channels_; ++c) {
+            for (int i = 0; i < 2 * block_; ++i) {
+                const auto& sample = playback_[(position_ - 2 * block_ + i) & (playback_.size() - 1)];
+                scratch_.real[i] = sample.mixed[c];
+                mixed += sample.mixed[c] * sample.mixed[c];
+                backing += sample.backing[c] * sample.backing[c];
+            }
+            std::fill(scratch_.imag.begin(), scratch_.imag.end(), 0);
+            fft_.run(scratch_.real.data(), scratch_.imag.data(), false);
+            auto& destination = spectra_[c][slot];
+            std::copy_n(scratch_.real.begin(), block_ + 1, destination.real.begin());
+            std::copy_n(scratch_.imag.begin(), block_ + 1, destination.imag.begin());
+        }
+        independent_[slot] = backing > 0.08f * mixed;
+    }
+
+    Speakers reference(int64_t time, bool monitor) const {
+        if (time < first_ || time >= position_ || position_ - time > static_cast<int64_t>(playback_.size())) return {};
+        const auto& frame = playback_[time & (playback_.size() - 1)];
+        return monitor ? frame.mixed : frame.backing;
+    }
+
+    bool available(int64_t index) const {
+        const auto end = position_ / block_;
+        return index >= first_ / block_ && index < end && end - index <= slots_;
+    }
+
+    const Spectrum& spectrum(int channel, int64_t index) const { return spectra_[channel][index & (slots_ - 1)]; }
+    bool has_backing(int64_t index) const { return available(index) && independent_[index & (slots_ - 1)]; }
+
+private:
+    const int block_, channels_;
+    const srf::FFT<float>& fft_;
+    const int slots_;
+    std::vector<Playback> playback_;
+    std::vector<uint8_t> independent_;
+    std::array<std::vector<Spectrum>, 2> spectra_;
+    Spectrum scratch_;
+    int64_t position_ = 0, first_ = 0;
 };
+
+// Refine the coarse (about 4 kHz) estimate against independent full-rate playback.
+// A bounded set of timestamped observations also works across noncontiguous mic packets.
+class FineDelay {
+public:
+    explicit FineDelay(int rate) : stride_(std::max(1, rate / 12000)) {}
+
+    void observe(int64_t time, float fraction, float mic) {
+        const float change = time == previous_time_ + 1 ? mic - previous_mic_ : 0;
+        previous_mic_ = mic;
+        previous_time_ = time;
+        if (++phase_ < stride_) return;
+        phase_ = 0;
+        samples_[next_] = {time, fraction, mic, change};
+        next_ = (next_ + 1) % samples_.size();
+        count_ = std::min(count_ + 1, static_cast<int>(samples_.size()));
+    }
+
+    void reset() { count_ = next_ = phase_ = 0; previous_time_ = -1; }
+
+    double measure(const RenderHistory& history, int coarse, int resolution, int channels, bool monitor) const {
+        if (count_ != static_cast<int>(samples_.size())) return 0;
+        float energy = 0;
+        for (const auto& sample : samples_) {
+            const auto y = monitor ? sample.change : sample.mic;
+            energy += y * y;
+        }
+        if (energy < samples_.size() * silence_power) return 0;
+        float best_score = 0;
+        double best_lag = 0;
+        auto check = [&](double lag) {
+            const int whole = static_cast<int>(std::floor(lag));
+            const float fraction = static_cast<float>(lag - whole);
+            Speakers cross{}, power{};
+            for (const auto& sample : samples_) {
+                float weight = sample.fraction + fraction;
+                const int carry = weight >= 1 ? 1 : 0;
+                weight -= carry;
+                const auto time = sample.time - whole - carry;
+                const auto a = history.reference(time, monitor), b = history.reference(time - 1, monitor);
+                const auto previous = monitor ? history.reference(time - 2, true) : Speakers{};
+                for (int c = 0; c < channels; ++c) {
+                    float x = a[c] + weight * (b[c] - a[c]);
+                    if (monitor) x -= b[c] + weight * (previous[c] - b[c]);
+                    cross[c] += x * (monitor ? sample.change : sample.mic);
+                    power[c] += x * x;
+                }
+            }
+            for (int c = 0; c < channels; ++c) {
+                const float score = cross[c] * cross[c] / (energy * power[c] + 1e-16f);
+                if (score > best_score) { best_score = score; best_lag = lag; }
+            }
+        };
+        for (int lag = coarse - resolution; lag <= coarse + resolution; ++lag) check(lag);
+        const double center = best_lag;
+        for (int eighth = -7; eighth <= 7; ++eighth) if (eighth) check(center + eighth * 0.125);
+        return best_score >= (monitor ? 0.60f : 0.35f) ? best_lag : 0;
+    }
+
+private:
+    struct Sample { int64_t time; float fraction, mic, change; };
+    std::array<Sample, 96> samples_{};
+    const int stride_;
+    int64_t previous_time_ = -1;
+    float previous_mic_ = 0;
+    int count_ = 0, next_ = 0, phase_ = 0;
+};
+
+constexpr double no_time = std::numeric_limits<double>::quiet_NaN();
+static_assert(std::atomic<int>::is_always_lock_free);
 
 } // namespace
 
 struct sm_afc {
     sm_afc(int rate, int channels)
-        : block(power_of_two(std::max(16, (rate + 749) / 750))), channels(channels),
-          gain_step(1.0f / (0.004f * rate)), fft(2 * block), search(rate, block, channels),
-          history(power_of_two(rate / 2 + 2 * block)),
-          prediction(2 * block), error(2 * block), reference_power(block + 1), mic(block) {
-        speakers.reserve(channels);
-        for (int c = 0; c < channels; ++c) speakers.emplace_back(2 * block);
+        : rate(rate), block(power_of_two(std::max(16, (rate + 749) / 750))), channels(channels),
+          gain_step(1.0f / (0.004f * rate)), fft(2 * block), search(rate, block, channels), fine(rate),
+          history(rate, block, channels, fft), prediction(2 * block), error(2 * block),
+          reference_power(block + 1), mic(block) {
+        for (int c = 0; c < channels; ++c) weights[c].resize(partitions, Spectrum(2 * block));
     }
 
-    float mix(const float* input, int input_frames, int input_stride, float* left, int left_stride,
-              float* right, int right_stride, int frames, float& gain, float target) {
+    std::atomic<int> status{SM_AFC_NO_INPUT};
+
+    float mix(double input_time, double output_time, const float* input, int input_frames, int input_stride,
+              float* left, int left_stride, float* right, int right_stride, int frames, float& gain, float target) {
+        set_clock(input_time, output_time, frames);
+        const int whole = static_cast<int>(reference_offset);
+        const float capture_fraction = static_cast<float>(reference_offset - whole);
         float peak = 0;
         for (int offset = 0; offset < frames;) {
-            if (phase == 0 && delay != 0) predict();
+            const int64_t read = history.position() - whole;
+            const double offset_from_read = capture_fraction + (delay ? delay - block : 0);
+            const int model_offset = static_cast<int>(offset_from_read);
+            const float fraction = static_cast<float>(offset_from_read - model_offset);
+            const int64_t model_time = read - model_offset;
+            const int phase = static_cast<int>(model_time % block);
+            if (phase == 0 || model_time != expected_model_time) {
+                start_block(model_time / block - 1);
+            }
             const int count = std::min(block - phase, frames - offset);
             const int live = std::clamp(input_frames - offset, 0, count);
+            if (live > 0) last_capture_frame = history.position() + live - 1;
             float cross = 0, estimate_energy = 0;
             for (int i = 0; i < live; ++i) {
                 const int index = phase + i;
                 mic[index] = limit(input[(offset + i) * input_stride]);
                 if (mic[index] == 0) continue;
-                const float estimate = prediction.real[block + index];
+                const float estimate = predicted(index, fraction);
                 cross += mic[index] * estimate;
                 estimate_energy += estimate * estimate;
             }
-            // Project only as much as the mic supports. A stale filter can never
-            // add energy to this segment, including during capture gaps.
             const float strength = std::clamp(cross / (estimate_energy + 1e-12f), 0.0f, 1.0f);
             for (int i = 0; i < count; ++i) {
                 const int index = phase + i;
-                const float raw = i < live ? mic[index] : 0.0f;
-                // Some capture APIs pad missing input with zeros.
-                const bool captured = raw != 0;
-                const float estimate = prediction.real[block + index];
-                const float residual = captured ? raw - strength * estimate : 0.0f;
-                error.real[block + index] = captured ? raw - estimate : 0.0f;
-                if (captured) {
+                const float raw = i < live ? mic[index] : 0;
+                const float estimate = predicted(index, fraction);
+                // Some capture APIs zero-pad missing audio. Never synthesize an anti-echo into a gap.
+                const float residual = raw != 0 ? raw - strength * estimate : 0;
+                if (i < live) {
+                    search.capture(read + i, raw);
+                    fine.observe(read + i, capture_fraction, raw);
+                    ++meter_valid;
+                }
+                if (raw != 0) {
+                    const float difference = raw - estimate;
+                    error.real[block + index] += (1 - fraction) * difference;
+                    error.real[block + index - 1] += fraction * difference;
                     mic_power += raw * raw;
                     residual_power += residual * residual;
                     prediction_power += estimate * estimate;
+                    meter_input += raw * raw;
+                    meter_output += residual * residual;
                     ++valid;
                 }
 
@@ -319,46 +546,92 @@ struct sm_afc {
                         playback.backing[0] = 0.5f * (playback.backing[0] + backing_right);
                     }
                 }
-                history[static_cast<size_t>(position++) & (history.size() - 1)] = playback;
-                search.observe(raw, playback);
+                search.render(history.position(), playback);
+                history.write(playback);
                 peak = std::max(peak, std::abs(monitored));
             }
+            expected_model_time = model_time + count;
             offset += count;
-            phase += count;
-            if (phase == block) finish_block();
+            if (phase + count == block && delay) {
+                adapt();
+                age = std::min(age + 1, 4 * partitions);
+            }
+            if (history.position() >= next_scan) {
+                next_scan = (history.position() / block + 1) * block;
+                track_delay();
+            }
+            meter_frames += count;
+            if (meter_frames >= rate / 4) publish_meter();
         }
         return peak;
     }
 
 private:
+    void reset_timeline() {
+        if (timed && tracked_lag > 0) prior_path = tracked_lag - anchor;
+        hint_match = 0;
+        history.reset();
+        search.reset();
+        fine.reset();
+        tracked_lag = 0;
+        delay = pending_lag = 0;
+        age = 0;
+        quiet_learning_end = 0;
+        expected_model_time = -1;
+        expected_output = no_time;
+        reference_offset = anchor = 0;
+        timed = false;
+        missing_time = 0;
+        meter_frames = meter_valid = 0;
+        meter_input = meter_output = 0;
+        status.store(SM_AFC_NO_INPUT, std::memory_order_relaxed);
+    }
+
+    void set_clock(double input, double output, int frames) {
+        const bool jumped = std::isfinite(output) && std::isfinite(expected_output) && std::abs(output - expected_output) > 0.5;
+        const double lead = output - input;
+        const bool valid_times = std::isfinite(lead) && lead >= -0.5 && lead <= rate;
+        if (jumped || (valid_times && !timed)) reset_timeline();
+        if (valid_times) {
+            if (!timed) {
+                hint_until = history.position() + rate / 3;
+                // Leave a causal block or two for a very short acoustic path, without delaying the mic.
+                anchor = std::clamp(lead, 0.0, 2.0 * block);
+                timed = true;
+            }
+            reference_offset = std::max(0.0, lead - anchor);
+            missing_time = 0;
+        } else if (timed) {
+            // A missing stamp can be extrapolated briefly. A longer outage starts acoustic-only acquisition.
+            missing_time += frames;
+            if (missing_time >= rate / 10) reset_timeline();
+        }
+        expected_output = (std::isfinite(output) ? output : expected_output) + frames;
+    }
+
+    float predicted(int index, float fraction) const {
+        const auto* signal = prediction.real.data() + block + index;
+        return signal[0] + fraction * (signal[-1] - signal[0]);
+    }
+
     void transform(Spectrum& spectrum, bool inverse) const {
         fft.run(spectrum.real.data(), spectrum.imag.data(), inverse);
     }
 
-    void predict() {
-        // Overlap-save with a reference at least one block old. Every predicted
-        // sample is ready before mixing the corresponding live mic sample.
-        head = (head + 1) % partitions;
-        const int64_t start = position - delay - block;
+    void start_block(int64_t reference_block) {
+        head = reference_block;
+        valid = 0;
+        mic_power = residual_power = prediction_power = 0;
+        std::fill(error.real.begin(), error.real.end(), 0);
         std::fill(prediction.real.begin(), prediction.real.end(), 0);
+        if (!delay) return;
         std::fill(prediction.imag.begin(), prediction.imag.end(), 0);
         std::fill(reference_power.begin(), reference_power.end(), 0);
-        float backing_energy = 0, speaker_energy = 0;
+        backed = history.has_backing(head);
         for (int c = 0; c < channels; ++c) {
-            auto& filter = speakers[c];
-            auto& current = filter.reference[head];
-            for (int i = 0; i < 2 * block; ++i) {
-                const auto time = start + i;
-                const Playback frame = time >= 0 ? history[static_cast<size_t>(time) & (history.size() - 1)] : Playback{};
-                current.real[i] = frame.mixed[c];
-                speaker_energy += frame.mixed[c] * frame.mixed[c];
-                backing_energy += frame.backing[c] * frame.backing[c];
-            }
-            std::fill(current.imag.begin(), current.imag.end(), 0);
-            transform(current, false);
-            for (int p = 0; p < active_partitions(); ++p) {
-                const auto& ref = filter.reference[(head - p + partitions) % partitions];
-                const auto& weight = filter.weights[p];
+            for (int p = 0; p < active_partitions() && history.available(head - p); ++p) {
+                const auto& ref = history.spectrum(c, head - p);
+                const auto& weight = weights[c][p];
                 for (int k = 0; k <= block; ++k) {
                     const float xr = ref.real[k], xi = ref.imag[k];
                     const float wr = weight.real[k], wi = weight.imag[k];
@@ -370,19 +643,17 @@ private:
         }
         prediction.complete_real_spectrum(block);
         transform(prediction, true);
-        backed = backing_energy > 0.08f * speaker_energy;
     }
 
     int active_partitions() const { return std::min(age + 1, partitions); }
 
     void adapt() {
         if (valid < block / 2 || mic_power < block * silence_power) return;
-        if (!backed && !search.allow_return_learning()) return;
+        if (!backed && !search.allow_return_learning() && history.position() > quiet_learning_end) return;
         // Slow learning during double talk, where the part not explained by
         // the speaker model has more energy than the estimated return.
         const float learning = age < 4 * partitions ? 0.55f :
             0.40f * std::clamp(prediction_power / (residual_power + 1e-10f), 0.08f, 1.0f);
-        std::fill_n(error.real.begin(), block, 0);
         std::fill(error.imag.begin(), error.imag.end(), 0);
         transform(error, false);
         for (int k = 0; k <= block; ++k) {
@@ -390,10 +661,10 @@ private:
             error.real[k] *= scale;
             error.imag[k] *= scale;
         }
-        for (auto& filter : speakers) {
-            for (int p = 0; p < active_partitions(); ++p) {
-                const auto& ref = filter.reference[(head - p + partitions) % partitions];
-                auto& weight = filter.weights[p];
+        for (int c = 0; c < channels; ++c) {
+            for (int p = 0; p < active_partitions() && history.available(head - p); ++p) {
+                const auto& ref = history.spectrum(c, head - p);
+                auto& weight = weights[c][p];
                 for (int k = 0; k <= block; ++k) {
                     const float xr = ref.real[k], xi = ref.imag[k];
                     const float er = error.real[k], ei = error.imag[k];
@@ -401,8 +672,8 @@ private:
                     weight.imag[k] += xr * ei - xi * er;
                 }
             }
-            constrain(filter.weights[0]);
-            constrain(filter.weights[1 + constraint]);
+            constrain(weights[c][0]);
+            constrain(weights[c][1 + constraint]);
         }
         constraint = (constraint + 1) % (partitions - 1);
     }
@@ -416,40 +687,124 @@ private:
         transform(weights, false);
     }
 
-    void finish_block() {
-        if (delay != 0) {
-            adapt();
-            age = std::min(age + 1, 4 * partitions);
-        }
-        const int lag = search.scan();
-        if (lag != 0) {
-            const bool outside_filter = delay == 0 || lag < delay || lag >= delay + (partitions - 2) * block;
-            if (outside_filter && pending_lag != 0 && std::abs(lag - pending_lag) <= 2 * block) {
-                // Leave space ahead of the largest peak for an earlier direct path.
-                delay = std::max(block, lag - 2 * block);
-                for (auto& filter : speakers) filter.reset();
-                age = 0;
-                pending_lag = 0;
-            } else {
-                pending_lag = outside_filter ? lag : 0;
+    void track_delay() {
+        // A single captured window cannot serve as two confirmations while input is missing.
+        if (history.position() - last_capture_frame > block) return;
+        // After a DAC epoch change only the old physical lag is a useful hint.
+        // Two fresh, independent matches are required before restarting the filter.
+        if (!delay && timed && prior_path >= 0 && history.position() < hint_until && history.position() >= next_fine) {
+            next_fine = history.position() + rate / 60;
+            const int hint = static_cast<int>(std::round(prior_path + anchor));
+            const double found = fine.measure(history, hint, search.resolution(), channels, false);
+            if (found && hint_match && std::abs(found - hint_match) <= 2) {
+                acquire(found, found);
+                return;
             }
+            hint_match = found;
         }
-        phase = valid = 0;
-        mic_power = residual_power = prediction_power = 0;
+        if (tracked_lag && backed && history.position() >= next_fine) {
+            next_fine = history.position() + rate / 100;
+            const double local = fine.measure(history, static_cast<int>(std::round(tracked_lag)), 3, channels, false);
+            if (local && std::abs(local - tracked_lag) <= 3) follow(local);
+        }
+        const int coarse = search.scan(timed && reference_offset >= block);
+        if (coarse == 0) return;
+        const double measured = search.has_independent_reference()
+            ? fine.measure(history, coarse, search.resolution(), channels, false) : 0;
+        double lag = measured > 0 ? measured : coarse;
+        if (search.quiet_return()) {
+            // Speech harmonics can match the decimated monitor at a pitch period.
+            // Require the full-rate waveform innovations at a causal return to match as well.
+            lag = fine.measure(history, coarse, search.resolution(), channels, true);
+            if (!lag || lag + search.resolution() < anchor) return;
+        }
+        const bool outside = !delay || lag < delay || lag >= delay + (partitions - 2) * block;
+        if (delay && measured && tracked_lag && std::abs(measured - tracked_lag) <= 1.5) {
+            // Follow slow clock drift even if the driver has already resampled it onto a nominal clock.
+            follow(measured);
+            pending_lag = 0;
+            return;
+        }
+        if (delay && measured && !tracked_lag && !outside) {
+            tracked_lag = measured;
+            pending_lag = 0;
+            return;
+        }
+        if (!outside && !(measured && tracked_lag)) { pending_lag = 0; return; }
+        const double tolerance = search.quiet_return() ? 1.5 :
+                                 measured && tracked_lag ? 2.0 : 2.0 * block;
+        if (!pending_lag || history.position() - pending_time > rate / 4 || std::abs(lag - pending_lag) > tolerance) {
+            pending_lag = lag;
+            pending_time = history.position();
+            return;
+        }
+        // Overlapping analysis windows can mistake adjacent pitches in a syllable for a quiet return.
+        if (search.quiet_return() && history.position() - pending_time < 3 * rate / 100) return;
+        pending_lag = 0;
+        if (measured && tracked_lag && delay + measured - tracked_lag >= block) {
+            // A transport step moves all taps together. Keep the learned room response.
+            delay += measured - tracked_lag;
+            tracked_lag = measured;
+            expected_model_time = -1;
+            return;
+        }
+        if (search.quiet_return()) quiet_learning_end = history.position() + rate / 2;
+        acquire(lag, measured);
     }
 
-    const int block, channels;
+    void acquire(double lag, double measured) {
+        prior_path = -1;
+        tracked_lag = measured;
+        delay = std::max(static_cast<double>(block), std::floor(lag) - 2 * block) + (lag - std::floor(lag));
+        for (int c = 0; c < channels; ++c) {
+            for (auto& weight : weights[c]) {
+                std::fill(weight.real.begin(), weight.real.end(), 0);
+                std::fill(weight.imag.begin(), weight.imag.end(), 0);
+            }
+        }
+        age = 0;
+        expected_model_time = -1;
+    }
+
+    void follow(double measured) {
+        const double step = 0.65 * (measured - tracked_lag);
+        delay = std::max(static_cast<double>(block), delay + step);
+        tracked_lag += step;
+    }
+
+    void publish_meter() {
+        int value = SM_AFC_NO_INPUT;
+        if (meter_valid >= meter_frames / 2) {
+            value = delay ? 0 : SM_AFC_ALIGNING;
+            if (delay && meter_input > meter_frames * silence_power) {
+                const double dB = 10 * std::log10(meter_input / std::max(meter_output, 1e-15));
+                if (dB >= 1.5) value = static_cast<int>(std::min(60.0, std::round(dB)));
+            }
+        }
+        status.store(value, std::memory_order_relaxed);
+        meter_frames = meter_valid = 0;
+        meter_input = meter_output = 0;
+    }
+
+    const int rate, block, channels;
     const float gain_step;
     const srf::FFT<float> fft;
     DelaySearch search;
-    std::vector<Playback> history;
-    std::vector<SpeakerFilter> speakers;
+    FineDelay fine;
+    RenderHistory history;
+    std::array<std::vector<Spectrum>, 2> weights;
     Spectrum prediction, error;
     std::vector<float> reference_power, mic;
-    int64_t position = 0;
-    int phase = 0, delay = 0, pending_lag = 0, age = 0, head = 0, valid = 0, constraint = 0;
+    int64_t expected_model_time = -1, head = 0, next_scan = 0, next_fine = 0, pending_time = 0, quiet_learning_end = 0;
+    double delay = 0, pending_lag = 0, tracked_lag = 0;
+    double prior_path = -1, hint_match = 0;
+    int64_t hint_until = 0, last_capture_frame = -1;
+    int age = 0, valid = 0, constraint = 0, missing_time = 0;
+    double reference_offset = 0, expected_output = no_time, anchor = 0;
     float mic_power = 0, residual_power = 0, prediction_power = 0;
-    bool backed = false;
+    int meter_frames = 0, meter_valid = 0;
+    double meter_input = 0, meter_output = 0;
+    bool backed = false, timed = false;
 };
 
 sm_afc* sm_afc_open(int sample_rate, int stereo_speakers) {
@@ -468,6 +823,17 @@ void sm_afc_close(sm_afc* afc) {
 float sm_afc_mix(sm_afc* afc, const float* input, int input_frames, int input_stride,
                  float* left, int left_stride, float* right, int right_stride,
                  int frames, float* gain, float target_gain) {
-    return afc->mix(input, input ? input_frames : 0, input_stride, left, left_stride,
+    return sm_afc_mix_timed(afc, no_time, no_time, input, input_frames, input_stride, left, left_stride,
+                            right, right_stride, frames, gain, target_gain);
+}
+
+int sm_afc_status(const sm_afc* afc) {
+    return afc->status.load(std::memory_order_relaxed);
+}
+
+float sm_afc_mix_timed(sm_afc* afc, double input_time, double output_time,
+                       const float* input, int input_frames, int input_stride, float* left, int left_stride,
+                       float* right, int right_stride, int frames, float* gain, float target_gain) {
+    return afc->mix(input_time, output_time, input, input ? input_frames : 0, input_stride, left, left_stride,
                     right, right_stride, frames, *gain, target_gain);
 }

@@ -248,7 +248,8 @@ struct MixerView: View {
                         .padding(.leading, 12)
                 }
             }
-            if usesMicrophone {
+            if model.usesMicrophone {
+                Text(model.feedback.text(language)).monospacedDigit()
                 Label(language.practiceText("useHeadphones"), systemImage: "headphones")
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -421,13 +422,6 @@ struct MixerView: View {
             break
         }
         return PickerLabel(symbol: "music.mic", name: practiceInputName)
-    }
-
-    /// An audio input that is not virtual can hear the speakers.
-    private var usesMicrophone: Bool {
-        guard case .audio(let uid, _) = model.practiceSelection,
-              let device = model.practiceAudioInputs.first(where: { $0.uid == uid }) else { return false }
-        return !device.loopback
     }
 
     private var practiceInputName: String {

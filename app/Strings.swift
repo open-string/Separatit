@@ -160,6 +160,7 @@ struct Strings {
         case .interrupted: interrupted
         case .noAudio: noAudio
         case .noFeedbackGuard: noFeedbackGuard
+        case .afcUnavailable: AppLanguage.saved.practiceText("afc.failed")
         case .noChannels: noChannels
         case .unsupportedRate: unsupportedRate
         case .unsupportedFormat: unsupportedFormat

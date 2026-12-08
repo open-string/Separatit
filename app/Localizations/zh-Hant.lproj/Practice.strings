@@ -11,6 +11,12 @@
 "inputLost" = "樂器輸入已中斷連線。";
 "inputPermission" = "在系統設定中允許麥克風存取";
 "loopback" = "請選擇不同的輸入和輸出，以避免迴路。";
+"afc.off" = "AFC 已關閉";
+"afc.noInput" = "AFC · 等待麥克風輸入";
+"afc.listening" = "AFC · 正在偵測回授";
+"afc.tracking" = "AFC · 尚未測到明顯衰減";
+"afc.reducing" = "AFC · 正在抑制回授 %d dB";
+"afc.failed" = "無法啟動麥克風回授消除。";
 "useHeadphones" = "使用麥克風時請戴耳機，否則喇叭的聲音會被收進去，產生嘯叫。";
 "midiFailed" = "無法啟動 MIDI 音源。";
 "virtualFailed" = "無法建立虛擬輸出。";

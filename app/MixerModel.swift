@@ -96,15 +96,31 @@ enum MixerPhase {
     case failed(RouteError)
 }
 
+enum FeedbackStatus: Equatable {
+    case inactive, noInput, listening, tracking, reducing(Int)
+
+    func text(_ language: AppLanguage) -> String {
+        switch self {
+        case .inactive: language.practiceText("afc.off")
+        case .noInput: language.practiceText("afc.noInput")
+        case .listening: language.practiceText("afc.listening")
+        case .tracking: language.practiceText("afc.tracking")
+        case .reducing(let dB): String(format: language.practiceText("afc.reducing"), dB)
+        }
+    }
+}
+
 private struct RouteProgress {
     let callbacks: UInt64
     let hasSignal: Bool
     let failed: Bool
+    let feedback: FeedbackStatus
 }
 
 private struct RouteStart {
     let latency: Int
     let instrumentLoadFailed: Bool
+    let feedback: FeedbackStatus
 }
 
 private final class RouteWorker: @unchecked Sendable {
@@ -113,6 +129,7 @@ private final class RouteWorker: @unchecked Sendable {
     private let controls: MixControls
     private let meters: MixMeters
     private let keyboardNotes: MIDINotes
+    let models = SeparationModelCache()
     private var route: AudioRoute?
     private var reportedMissedFrames: Int64 = 0
     private var lastDropoutReport = ContinuousClock.now
@@ -132,9 +149,11 @@ private final class RouteWorker: @unchecked Sendable {
             self.lastDropoutReport = .now
             let result = request.map { request in
                 Result {
-                    let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters, keyboardNotes: self.keyboardNotes)
+                    let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters,
+                                               keyboardNotes: self.keyboardNotes, models: self.models,
+                                               stillCurrent: { self.generation.load() == revision })
                     if self.generation.load() == revision { self.route = route }
-                    return RouteStart(latency: route.latency, instrumentLoadFailed: route.instrumentLoadFailed)
+                    return RouteStart(latency: route.latency, instrumentLoadFailed: route.instrumentLoadFailed, feedback: route.feedback)
                 }
             }
             guard self.generation.load() == revision else { return }
@@ -168,7 +187,8 @@ private final class RouteWorker: @unchecked Sendable {
                 self.reportedMissedFrames = missed
                 self.lastDropoutReport = .now
             }
-            let progress = RouteProgress(callbacks: route.callbackCount, hasSignal: route.hasSignal, failed: route.hasFailed)
+            let progress = RouteProgress(callbacks: route.callbackCount, hasSignal: route.hasSignal,
+                                         failed: route.hasFailed, feedback: route.feedback)
             DispatchQueue.main.async {
                 guard self.generation.load() == revision else { return }
                 completion(progress)
@@ -180,6 +200,7 @@ private final class RouteWorker: @unchecked Sendable {
         generation.wrappingIncrement()
         queue.async {
             self.route = nil
+            self.models.close()
             DispatchQueue.main.async { completion() }
         }
     }
@@ -198,6 +219,7 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var practiceEnabled = false
     @Published private(set) var practiceSelection: PracticeSelection?
     @Published private(set) var practiceIssue: PracticeIssue?
+    @Published private(set) var feedback: FeedbackStatus = .inactive
     @Published private(set) var midiInstruments: [MIDIInstrument] = []
     @Published private(set) var midiInstrumentID = UserDefaults.standard.string(forKey: "jamMIDIInstrument") ?? MIDIInstrument.piano.id
     @Published private(set) var instrumentScanRunning = false
@@ -221,6 +243,7 @@ private final class RouteWorker: @unchecked Sendable {
     private var lastHeartbeat = ContinuousClock.now
     private var audioProcesses: [AudioProcess] = []
     private var deviceScans = 0
+    private var hasDeviceInventory = false
     private var requestingInputPermission = false
     private var didScanInstruments = false
 
@@ -245,6 +268,10 @@ private final class RouteWorker: @unchecked Sendable {
     var outputs: [AudioEndpoint] { endpoints.filter { $0.outputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
     var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
     var monitoringInstrument: Bool { activeRequest?.practice != nil }
+    var usesMicrophone: Bool {
+        guard practiceEnabled, case .audio(let uid, _) = practiceSelection else { return false }
+        return practiceAudioInputs.contains { $0.uid == uid && !$0.loopback }
+    }
     var midiInstrument: MIDIInstrument { midiInstruments.first(where: { $0.id == midiInstrumentID }) ?? .piano }
 
     func selectOutput(_ uid: String?) {
@@ -256,7 +283,8 @@ private final class RouteWorker: @unchecked Sendable {
 
     func setPractice(_ on: Bool) {
         guard practiceEnabled != on else { return }
-        if on && (practiceSelection == .keyboard || (practiceSelection == nil && MIDIEndpoint.available().isEmpty)) {
+        if on && (practiceSelection == .keyboard || (practiceSelection == nil &&
+            (hasDeviceInventory ? midiSources.isEmpty : MIDIEndpoint.available().isEmpty))) {
             openMusicalTyping()
             return
         }
@@ -363,11 +391,28 @@ private final class RouteWorker: @unchecked Sendable {
 
     func toggle() { enabled ? stop() : start() }
 
-    /// Brings the mixer up to date at once, after a change the person made. Devices are scanned again;
-    /// apps keep the audio processes from the last poll.
+    func preloadModel() { worker.models.preload(.saved) }
+
+    func performanceChanged() {
+        preloadModel()
+        refresh()
+    }
+
+    /// Use the inventory already scanned at launch. A newly created output needs a fresh scan.
     func refresh() {
+        if hasDeviceInventory, outputUID == nil || endpoints.contains(where: { $0.uid == outputUID }) {
+            update(devices: endpoints, midi: midiSources)
+            return
+        }
         deviceScans += 1
-        update(devices: AudioEndpoint.available(), midi: MIDIEndpoint.available())
+        let scan = deviceScans
+        Task {
+            let (devices, midi) = await Task.detached(priority: .userInitiated) {
+                (AudioEndpoint.available(), MIDIEndpoint.available())
+            }.value
+            guard scan == deviceScans else { return }
+            update(devices: devices, midi: midi)
+        }
     }
 
     /// The regular check for devices, apps and what they play. The scan runs off the main thread: Core Audio's
@@ -379,11 +424,12 @@ private final class RouteWorker: @unchecked Sendable {
         }.value
         audioProcesses = processes
         // A refresh during the scan has newer devices.
-        if deviceScans == scan { update(devices: devices, midi: midi) } else { update(devices: endpoints, midi: midiSources) }
+        if deviceScans == scan { update(devices: devices, midi: midi) }
     }
 
     private func update(devices: [AudioEndpoint], midi detectedMIDI: [MIDIEndpoint]) {
         guard !shuttingDown else { return }
+        hasDeviceInventory = true
         if endpoints != devices { endpoints = devices }
         let systemOutput = AudioEndpoint.defaultOutputID
         let defaultOutput = LegacySystemOutput.monitorOutputID(systemOutput, devices: devices)
@@ -496,6 +542,7 @@ private final class RouteWorker: @unchecked Sendable {
 
     private func closeRoute() {
         resetInstrumentEditor()
+        feedback = .inactive
         activeRequest = nil
         worker.change(to: nil) { _ in }
     }
@@ -576,9 +623,7 @@ private final class RouteWorker: @unchecked Sendable {
                 return
             } else {
                 if activeRequest != nil {
-                    resetInstrumentEditor()
-                    activeRequest = nil
-                    worker.change(to: nil) { _ in }
+                    closeRoute()
                 }
                 if case .waitingForApplication = phase { return }
                 phase = .waitingForApplication
@@ -591,6 +636,7 @@ private final class RouteWorker: @unchecked Sendable {
         let request = RouteRequest(source: source, output: output, practice: practice, tier: .saved)
         guard request != activeRequest, request != failedRequest else { return }
         resetInstrumentEditor()
+        feedback = .inactive
         activeRequest = request
         phase = .starting
         worker.change(to: request) { [weak self] result in
@@ -600,6 +646,7 @@ private final class RouteWorker: @unchecked Sendable {
                 self.lastCallbacks = 0
                 self.lastHeartbeat = .now
                 self.phase = .waiting(state.latency)
+                self.feedback = state.feedback
                 if state.instrumentLoadFailed {
                     self.instrumentIssue = .pluginLoadFailed
                 } else if let instrument = request.practice?.midiInstrument {
@@ -620,9 +667,12 @@ private final class RouteWorker: @unchecked Sendable {
         if progress.callbacks != lastCallbacks {
             lastCallbacks = progress.callbacks
             lastHeartbeat = .now
+            if feedback != progress.feedback { feedback = progress.feedback }
         } else if lastHeartbeat.duration(to: .now) > .seconds(lastCallbacks == 0 ? 12 : 4) {
             fail(.noAudio(suggestsPermission: CaptureSource.supportsProcessTaps && lastCallbacks == 0))
             return
+        } else if usesMicrophone && feedback != .inactive && lastHeartbeat.duration(to: .now) > .seconds(1) {
+            feedback = .noInput
         }
         if case .waiting = phase, progress.hasSignal { phase = .mixing(latency) }
     }

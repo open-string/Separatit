@@ -80,12 +80,12 @@ struct JamGain {
         return current
     }
 
-    mutating func mixMicrophone(_ input: AudioChannel?, into left: AudioChannel,
-                               right: AudioChannel?, afc: OpaquePointer) -> Float {
+    mutating func mixMicrophone(_ input: AudioChannel?, at inputTime: Double, into left: AudioChannel,
+                               right: AudioChannel?, at outputTime: Double, afc: OpaquePointer) -> Float {
         let frames = min(left.frames, right?.frames ?? left.frames)
-        return sm_afc_mix(afc, input?.samples, Int32(input?.frames ?? 0), Int32(input?.stride ?? 0),
-                          left.samples, Int32(left.stride), right?.samples, Int32(right?.stride ?? 0),
-                          Int32(frames), &current, target)
+        return sm_afc_mix_timed(afc, inputTime, outputTime, input?.samples, Int32(input?.frames ?? 0),
+                                Int32(input?.stride ?? 0), left.samples, Int32(left.stride),
+                                right?.samples, Int32(right?.stride ?? 0), Int32(frames), &current, target)
     }
 }
 
@@ -145,38 +145,14 @@ private struct StereoLowPass {
     }
 }
 
-/// How much latency separation trades for less work. The raw values are the engine's SRF_TIER_* values.
-enum SeparationTier: Int, CaseIterable, Identifiable {
-    case lowLatency = 2
-    case standard = 1
-    case powerSaving = 0
-
-    static let key = "separationTier"
-
-    /// Power Saving by default: the lightest load, which suits any Mac. Low Latency needs nearly three times the work.
-    static var saved: SeparationTier {
-        (UserDefaults.standard.object(forKey: key) as? Int).flatMap(SeparationTier.init) ?? .powerSaving
-    }
-
-    var id: Self { self }
-
-    /// The engine's latency at this tier (srf_stream.h), for Settings. The window reports the running engine's own.
-    var milliseconds: Int {
-        switch self {
-        case .lowLatency: 337
-        case .standard: 417
-        case .powerSaving: 577
-        }
-    }
-}
-
-/// All scratch storage is allocated before HAL starts. The model runs on its own streaming worker.
+/// Only the converters, scratch buffers and mix state depend on the live route.
 final class StemRender {
     private static let modelRate = 48_000
     private static let chunk = 256
     private static let fifoSize = 512
 
-    private let engine: OpaquePointer
+    private let model: SeparationEngine
+    private var engine: OpaquePointer { model.handle }
     private let controls: MixControls
     private let meters: MixMeters
     private let left: UnsafeMutablePointer<Float>
@@ -194,22 +170,13 @@ final class StemRender {
     let hasSignal = AtomicFlag()
     let latencyMilliseconds: Int
 
-    init(rate: Int, tier: SeparationTier, controls: MixControls, meters: MixMeters) throws {
-        guard let weights = Bundle.main.url(forResource: "sprime_k13000ema_f16", withExtension: "gguf", subdirectory: "models") else {
-            throw RouteError.missingModel
-        }
-        var error = [CChar](repeating: 0, count: 256)
-        guard let engine = srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count) else {
-            NSLog("Separatit model: %@", String(cString: error))
-            throw RouteError.modelFailed
-        }
-
-        self.engine = engine
+    init(rate: Int, model: SeparationEngine, controls: MixControls, meters: MixMeters) {
+        self.model = model
         self.controls = controls
         self.meters = meters
         currentGain = controls.target
         ramp = 1 / (0.004 * Float(Self.modelRate))
-        latencyMilliseconds = Int(srf_stream_delay_samples(engine)) * 1000 / Self.modelRate
+        latencyMilliseconds = Int(srf_stream_delay_samples(model.handle)) * 1000 / Self.modelRate
         toModel = StereoRateConverter(from: rate, to: Self.modelRate)
         fromModel = StereoRateConverter(from: Self.modelRate, to: rate)
         let capacity = (Self.chunk * Self.modelRate + rate - 1) / rate + 1
@@ -223,7 +190,8 @@ final class StemRender {
     }
 
     deinit {
-        srf_stream_close(engine)
+        // HAL has stopped. Discard this source's audio and network state before the next route.
+        srf_stream_reset(model.handle)
         left.deallocate()
         right.deallocate()
         stems.deallocate()

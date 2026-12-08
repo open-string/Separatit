@@ -11,6 +11,12 @@
 "inputLost" = "Se desconectó la entrada de instrumento.";
 "inputPermission" = "Permitir acceso al micrófono en Ajustes del Sistema";
 "loopback" = "Elige una entrada y una salida distintas para evitar un bucle.";
+"afc.off" = "AFC desactivado";
+"afc.noInput" = "AFC · Esperando la señal del micrófono";
+"afc.listening" = "AFC · Detectando acoples";
+"afc.tracking" = "AFC · Sin atenuación medible";
+"afc.reducing" = "AFC · Reducción del acople de %d dB";
+"afc.failed" = "No se pudo iniciar la cancelación de acoples del micrófono.";
 "useHeadphones" = "¿Usas un micrófono? Ponte auriculares, o los altavoces se acoplarán con él.";
 "midiFailed" = "No se pudo abrir el instrumento MIDI.";
 "virtualFailed" = "No se pudo crear la salida virtual.";
