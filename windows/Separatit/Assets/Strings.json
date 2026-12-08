@@ -1,5 +1,11 @@
 {
   "en": {
+    "masterVolume": "Master volume",
+    "playerNeedsCable": "Install the VB-CABLE audio driver to connect the player automatically. After installation, restart Windows if requested and turn separation on again.",
+    "playerCableLost": "The virtual cable disconnected. Reconnect it and turn separation on again.",
+    "playerFixedOutput": "The player is still playing on another device. Select Default in the player’s own audio settings and try again.",
+    "playerRouteFailed": "Windows could not switch this player’s output.",
+    "playerRestoreFailed": "Could not restore the player’s output. Separatit will retry while the player is open.",
     "separationEngine": "Separation engine",
     "automaticEngine": "Automatic",
     "systemAudio": "System Audio",
@@ -116,6 +122,12 @@
     "separationOverload": "{0} fell behind. {1:F0} ms of audio missed in 2 s. Step P95 {2:F0} ms, budget {3:F0} ms."
   },
   "zh-Hans": {
+    "masterVolume": "总音量",
+    "playerNeedsCable": "安装 VB-CABLE 音频驱动后，Separatit 就能自动连接播放器。安装后请按提示重启 Windows，再打开分离。",
+    "playerCableLost": "虚拟音频设备已断开。请重新连接后再次打开分离。",
+    "playerFixedOutput": "播放器仍在其他设备上播放。请在播放器自己的音频选项中选择「默认设备」，再打开分离。",
+    "playerRouteFailed": "Windows 未能切换这个播放器的输出设备。",
+    "playerRestoreFailed": "暂时无法恢复播放器的输出。播放器打开时，Separatit 会自动重试。",
     "separationEngine": "分离引擎",
     "automaticEngine": "自动",
     "systemAudio": "系统音频",
@@ -232,6 +244,12 @@
     "separationOverload": "{0} 分离速度不足。过去 2 秒缺少 {1:F0} 毫秒音频。单步 P95 为 {2:F0} 毫秒，每步可用 {3:F0} 毫秒。"
   },
   "zh-Hant": {
+    "masterVolume": "總音量",
+    "playerNeedsCable": "安裝 VB-CABLE 音訊驅動程式後，Separatit 即可自動連接播放器。安裝後請依提示重新啟動 Windows，再開啟分離。",
+    "playerCableLost": "虛擬音訊裝置已中斷連線。請重新連接後再開啟分離。",
+    "playerFixedOutput": "播放器仍透過其他裝置播放。請在播放器的音訊選項選擇「預設裝置」，再開啟分離。",
+    "playerRouteFailed": "Windows 無法切換此播放器的輸出裝置。",
+    "playerRestoreFailed": "暫時無法還原播放器的輸出。播放器開啟時，Separatit 會自動重試。",
     "separationEngine": "分離引擎",
     "automaticEngine": "自動",
     "systemAudio": "系統音訊",
@@ -348,6 +366,12 @@
     "separationOverload": "{0} 分離速度不足。過去 2 秒缺少 {1:F0} 毫秒音訊。單步 P95 為 {2:F0} 毫秒，每步可用 {3:F0} 毫秒。"
   },
   "ja": {
+    "masterVolume": "マスター音量",
+    "playerNeedsCable": "プレーヤーを自動接続するには VB-CABLE ドライバーをインストールしてください。必要に応じて Windows を再起動し、もう一度分離をオンにしてください。",
+    "playerCableLost": "仮想ケーブルが切断されました。再接続して分離をオンにしてください。",
+    "playerFixedOutput": "プレーヤーが別のデバイスで再生中です。プレーヤー側の出力を「既定」にして、もう一度お試しください。",
+    "playerRouteFailed": "Windows でプレーヤーの出力を切り替えられませんでした。",
+    "playerRestoreFailed": "出力を復元できませんでした。プレーヤーが開いている間に再試行します。",
     "separationEngine": "分離エンジン",
     "automaticEngine": "自動",
     "systemAudio": "システムオーディオ",
@@ -464,6 +488,12 @@
     "separationOverload": "{0} の分離が遅れました。2 秒間に {1:F0} ms の音声が欠落。処理時間 P95 は {2:F0} ms、各ステップの上限は {3:F0} ms です。"
   },
   "ko": {
+    "masterVolume": "전체 음량",
+    "playerNeedsCable": "플레이어를 자동 연결하려면 VB-CABLE 드라이버를 설치하세요. 안내에 따라 Windows를 다시 시작하고 분리를 켜세요.",
+    "playerCableLost": "가상 케이블 연결이 끊겼습니다. 다시 연결하고 분리를 켜세요.",
+    "playerFixedOutput": "플레이어가 다른 장치로 재생 중입니다. 플레이어의 오디오 출력에서 기본 장치를 선택하고 다시 시도하세요.",
+    "playerRouteFailed": "Windows에서 플레이어의 출력을 전환할 수 없습니다.",
+    "playerRestoreFailed": "플레이어 출력을 복원할 수 없습니다. 플레이어가 열려 있는 동안 다시 시도합니다.",
     "separationEngine": "분리 엔진",
     "automaticEngine": "자동",
     "systemAudio": "시스템 오디오",
@@ -580,6 +610,12 @@
     "separationOverload": "{0} 분리가 지연되었습니다. 2초 동안 {1:F0} ms의 오디오가 누락되었습니다. 단계별 P95는 {2:F0} ms, 허용 시간은 {3:F0} ms입니다."
   },
   "es": {
+    "masterVolume": "Volumen general",
+    "playerNeedsCable": "Instala el controlador VB-CABLE para conectar el reproductor automáticamente. Si se solicita, reinicia Windows y vuelve a activar la separación.",
+    "playerCableLost": "El cable virtual se desconectó. Vuelve a conectarlo y activa la separación.",
+    "playerFixedOutput": "El reproductor sigue usando otro dispositivo. Selecciona la salida predeterminada en el reproductor y vuelve a intentarlo.",
+    "playerRouteFailed": "Windows no pudo cambiar la salida del reproductor.",
+    "playerRestoreFailed": "No se pudo restaurar la salida. Separatit volverá a intentarlo mientras el reproductor esté abierto.",
     "separationEngine": "Motor de separación",
     "automaticEngine": "Automático",
     "systemAudio": "Audio del sistema",
@@ -696,6 +732,12 @@
     "separationOverload": "{0} se retrasó. Se perdieron {1:F0} ms de audio en 2 s. P95 por paso: {2:F0} ms, plazo: {3:F0} ms."
   },
   "fr": {
+    "masterVolume": "Volume général",
+    "playerNeedsCable": "Installez le pilote VB-CABLE pour connecter le lecteur automatiquement. Si nécessaire, redémarrez Windows et réactivez la séparation.",
+    "playerCableLost": "Le câble virtuel a été déconnecté. Reconnectez-le et réactivez la séparation.",
+    "playerFixedOutput": "Le lecteur utilise encore un autre périphérique. Choisissez la sortie par défaut dans le lecteur et réessayez.",
+    "playerRouteFailed": "Windows n’a pas pu changer la sortie du lecteur.",
+    "playerRestoreFailed": "Impossible de restaurer la sortie. Separatit réessaiera tant que le lecteur est ouvert.",
     "separationEngine": "Moteur de séparation",
     "automaticEngine": "Automatique",
     "systemAudio": "Audio du système",
@@ -812,6 +854,12 @@
     "separationOverload": "{0} a pris du retard. Sur 2 s, {1:F0} ms d’audio ont été perdues. P95 par étape : {2:F0} ms, délai : {3:F0} ms."
   },
   "de": {
+    "masterVolume": "Gesamtlautstärke",
+    "playerNeedsCable": "Installiere den VB-CABLE-Treiber, um den Player automatisch zu verbinden. Starte Windows bei Aufforderung neu und schalte die Trennung wieder ein.",
+    "playerCableLost": "Das virtuelle Kabel wurde getrennt. Verbinde es erneut und schalte die Trennung ein.",
+    "playerFixedOutput": "Der Player nutzt noch ein anderes Gerät. Wähle in den Audioeinstellungen des Players die Standardausgabe und versuche es erneut.",
+    "playerRouteFailed": "Windows konnte die Ausgabe des Players nicht umschalten.",
+    "playerRestoreFailed": "Die Ausgabe konnte nicht wiederhergestellt werden. Separatit versucht es erneut, solange der Player geöffnet ist.",
     "separationEngine": "Trennmodell",
     "automaticEngine": "Automatisch",
     "systemAudio": "Systemaudio",

@@ -15,7 +15,8 @@ The audio host uses WASAPI and WinMM MIDI.
 Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build includes the Windows desktop runtime and the model weights. Current private test ZIPs are unsigned. Windows 11 Smart App Control can block them. A signed release needs an identity issued by a publicly trusted Windows code-signing provider. Load Windows x64 VST2 or VST3 instruments.
 
 - **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
-- **Output** selects an active WASAPI render endpoint and offers VB-CABLE setup when needed.
+- **Output** selects the speakers or headphones you hear. Its Audio routing submenu contains the virtual outputs and driver setup.
+- **Master volume** in the mixer and tray changes the final Separatit mix, including Sing/Jam. Both controls share the same level and mute. The mixer remembers them when you quit.
 - **Sing/Jam** accepts an audio-interface input, a MIDI controller or the computer keyboard. The default synth drum kit has ten clickable pads. The instrument menu also offers the built-in piano and installed Windows VST2 or VST3 instruments. The Sing/Jam fader controls live monitoring, and the sliders button opens the selected plug-in editor.
 - **Settings** provides engine selection, appearance, language, audio routing and a system tray option. The five-step first-run guide highlights the live mixer controls. Press F1, or open Quick Tour in Settings, to replay it.
 
@@ -23,19 +24,25 @@ The selected separation model preloads in the background. Closing or minimizing 
 
 Choosing a microphone asks you to confirm your headphones before monitoring starts. While using the mic, Windows headphones can become the temporary playback device. Selecting a different output overrides that choice. The mixer keeps your usual output preference for the next session.
 
+## Listening to a player
+
+Choose a running player under **Source**, then turn **Separatit** on. With VB-CABLE installed, the mixer temporarily sends that player's Windows playback to the cable and plays the separated mix on the selected speakers or headphones. The first time a driver is needed, the switch offers the VB-Audio installer. Windows may require a restart.
+
+Turning the switch off, choosing another player, or quitting from the tray restores the player's previous Windows output, including a preference to follow the system default. Keyboard volume keys control the speakers when they are the Windows default. If an older setup already sent the player to the cable, the mixer monitors its original audio while open. A player configured to use a fixed device may need **Default** in its own playback settings.
+
 ## Sending to another app
 
-Open **Output → Install VB-CABLE** once, approve the VB-Audio installer, choose **Install Driver**, then restart Windows. Separatit fetches and verifies the original installer from VB-Audio when you request it in the website build. Locally built packages include the original archive. A VB-CABLE that is already installed and active appears in the menu automatically.
+Open **Output → Audio routing → Install VB-CABLE** once, approve the VB-Audio installer, choose **Install Driver**, then restart Windows. Separatit fetches and verifies the original installer from VB-Audio when you request it in the website build. Locally built packages include the original archive.
 
-In Separatit, choose **Output → VB-CABLE → Other apps**. Then select **CABLE Output** as the audio input in OBS or your receiving app.
+In Separatit, choose **Output → Audio routing → VB-CABLE → Other apps**. Then select **CABLE Output** as the audio input in OBS or your receiving app.
 
 - With a stereo VB-CABLE, channel 1 carries the backing mix and any MIDI or computer-keyboard instrument. Channel 2 carries only the Sing/Jam microphone and is silent otherwise. A mono-only cable carries the combined mix.
 - Keep your speakers or headphones as the Windows default.
 - When Separate is off, Separatit sends the original source.
 
-To hear only the processed signal through local speakers:
+For the **System Audio** source, configure the whole-system route separately:
 
-1. Send the original audio to **CABLE Input** in Windows Sound settings. Use the app-specific Volume mixer to route one application, or set the Windows system output to the cable for system audio.
+1. Select **CABLE Input** as the Windows system output.
 2. In Separatit, choose your speakers under **Output**.
 3. Use **Audio routing** to select the cable, then start separation.
 4. When you finish, restore your Windows Sound settings.

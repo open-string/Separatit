@@ -24,7 +24,7 @@ internal sealed class MixerTrack
 {
     private readonly MixerWindow window;
     private readonly TrackLevel level;
-    private readonly int index;
+    private readonly int? index;
     private readonly Slider fader;
     private readonly TextBlock label;
     private readonly TextBlock percentage;
@@ -39,20 +39,26 @@ internal sealed class MixerTrack
     internal Grid Row { get; }
     internal TrackMeter Meter { get; }
 
-    internal MixerTrack(MixerWindow window, string name, int index, TrackLevel level, bool compact = false)
+    internal MixerTrack(MixerWindow window, string name, int? index, TrackLevel level, bool compact = false)
     {
         this.window = window;
         this.level = level;
         this.index = index;
-        Row = new Grid { Height = compact ? 42 : 50 };
+        Row = new Grid { Height = index is null ? 36 : compact ? 42 : 50 };
         foreach (var width in new[] { new GridLength(compact ? 75 : 86), new GridLength(1, GridUnitType.Star), new GridLength(56), new GridLength(40) })
             Row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
 
-        label = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center };
+        label = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        if (index is null) label.FontWeight = FontWeights.SemiBold;
         At(label, 0);
         var assembly = new Grid { Height = 37 };
         fader = new Slider { Value = 100, Style = (Style)window.FindResource("GainSlider"), Height = 25, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(fader, name + " volume");
+        if (index is null)
+        {
+            fader.Maximum = 100;
+            AutomationProperties.SetAutomationId(fader, "masterVolume");
+        }
         fader.SmallChange = 1;
         fader.LargeChange = 10;
         bool dragging = false;
@@ -68,13 +74,14 @@ internal sealed class MixerTrack
         fader.MouseDoubleClick += (_, e) => { fader.Value = 100; e.Handled = true; };
         assembly.Children.Add(fader);
         Meter = new TrackMeter { Height = 4, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
-        assembly.Children.Add(Meter);
+        if (index is not null) assembly.Children.Add(Meter);
         At(assembly, 1);
         percentage = new TextBlock { FontSize = 12, Width = 34, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         At(percentage, 2);
         speaker = new Button { Width = 28, Height = 28, Style = (Style)window.FindResource("QuietButton") };
         speaker.Content = new Image { Source = null, Width = 15, Height = 13 };
         speaker.Click += (_, _) => ToggleMute();
+        if (index is null) AutomationProperties.SetAutomationId(speaker, "masterMute");
         At(speaker, 3);
         level.Changed += Render;
         ApplyTheme();
@@ -91,8 +98,9 @@ internal sealed class MixerTrack
     internal void Translate(string title)
     {
         label.Text = title;
+        label.ToolTip = title;
         fader.ToolTip = window.Text("sliderHelp");
-        AutomationProperties.SetName(fader, window.Text("volume", title));
+        AutomationProperties.SetName(fader, index is null ? title : window.Text("volume", title));
         Render();
     }
 
@@ -119,7 +127,7 @@ internal sealed class MixerTrack
         ((Image)speaker.Content).Source = new DrawingImage(glyph);
         speaker.Background = muted ? window.BrushFor("Circle") : Brushes.Transparent;
         AutomationProperties.SetName(speaker, window.Text(muted ? "unmute" : "mute", label.Text));
-        speaker.ToolTip = $"{AutomationProperties.GetName(speaker)} (Ctrl+{index + 1})";
+        speaker.ToolTip = AutomationProperties.GetName(speaker) + (index is null ? "" : $" (Ctrl+{index + 1})");
     }
 
     private void At(UIElement element, int column) { Grid.SetColumn(element, column); Row.Children.Add(element); }

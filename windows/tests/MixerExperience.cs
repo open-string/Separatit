@@ -46,6 +46,12 @@ internal static partial class Program
         Check(Mix(.5f, .25f, .125f, .375f, true, true) == (.375f, .25f), "Microphone and backing must remain independent.");
         Check(Mix(.5f, .25f, .125f, .375f, false, true) == (.625f, .625f), "Physical stereo monitoring changed.");
         Check(Mix(.75f, .25f, .75f, -.125f, false, false) == (1f, .125f), "Stereo output must limit each channel.");
+        float left = .9f, right = -.8f;
+        AudioMixer.MixOutputFrame(ref left, ref right, .5f, .3f, false, false, .5f);
+        Check(Math.Abs(left - .7f) < .00001f && Math.Abs(right + .25f) < .00001f, "Master gain must precede clipping.");
+        AudioMixer.MixOutputFrame(ref left, ref right, 1, 1, true, true, 0);
+        Check(left == 0 && right == 0, "Master mute must silence both cable channels.");
+        VerifyMicMaster();
         return new { status = "passed", noMic = "silent channel 2", instrument = 1, microphone = 2, stereoMonitor = true };
     }
 
@@ -106,6 +112,11 @@ internal static partial class Program
         separation.IsChecked = true;
         Check(separation.IsChecked == false, "Cancelling routing must leave the separation switch off.");
         var mainSlider = Children<Slider>(tracks).First();
+        Slider Master(Window w) => Children<Slider>(w).Single(s => AutomationProperties.GetAutomationId(s) == "masterVolume");
+        Button MuteMaster(Window w) => Children<Button>(w).Single(b => AutomationProperties.GetAutomationId(b) == "masterMute");
+        var mainMaster = Master(window);
+        Check(mainMaster.Value == 100 && mainMaster.Maximum == 100, "Unexpected master range or initial level.");
+        mainMaster.Value = 38;
         mainSlider.Value = 72;
         window.SetAppearance("Dark");
         window.SetLanguage("zh-Hans");
@@ -119,6 +130,12 @@ internal static partial class Program
         Check(smallSlider.Value == 72, "Tray fader did not inherit the mix.");
         smallSlider.Value = 83;
         Check(mainSlider.Value == 83, "Tray fader did not update the main mixer.");
+        Check(Master(tray).Value == 38, "The tray did not inherit the master volume.");
+        Master(tray).Value = 24;
+        Click(MuteMaster(tray));
+        Check(mainMaster.Value == 24 && mainMaster.Tag is true && mainSlider.Value == 83, "Tray master or mute changed the stem balance.");
+        Click(MuteMaster(window));
+        Check(Master(tray).Tag is false && Master(tray).Value == 24, "Main master unmute lost the previous tray gain.");
         Picture(tray, Path.Combine(output, "tray-panel.png"));
         Click(Children<Button>(tray).Single(b => Equals(b.Content, window.Text("openMixer"))));
         Check(window.IsVisible && !tray.IsVisible, "Opening the mixer did not dismiss the tray panel.");
@@ -161,6 +178,7 @@ internal static partial class Program
             restored.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             Check(!restored.TourLayer.IsVisible && restored.Text("tour.show") == window.Text("tour.show"), "First-run and language preferences were lost.");
             Check(restored.Engine == EngineMode.Cpu, "A saved CPU preference was lost during migration.");
+            Check(Master(restored).Value == 24, "Master volume did not survive reopening.");
             var dialog = new SettingsDialog(restored, "System", "en", false);
             dialog.Show();
             var engine = Children<ComboBox>(dialog).Single(c => AutomationProperties.GetAutomationId(c) == "engineMode");

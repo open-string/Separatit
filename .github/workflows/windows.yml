@@ -11,6 +11,10 @@ on:
         description: Verify the packaged application without uploading artifacts
         type: boolean
         default: false
+      verify_cable_playback:
+        description: Install the signed cable on the hosted VM and verify a playing application moves to it and back
+        type: boolean
+        default: false
       release_tag:
         description: Existing draft release tag to rebuild (optional)
         type: string
@@ -79,6 +83,10 @@ jobs:
             }
           }
           Get-Service -Name AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType
+      - name: Provision virtual endpoints for live player routing
+        if: inputs.verify_cable_playback
+        shell: pwsh
+        run: ./windows/tests/Enable-TestCable.ps1 -Archive ./dist/Separatit-Windows-x64/drivers/VB-CABLE.zip
       # Exercise the same model selection used by the mixer on a GPU-less Windows host.
       - name: Build and run the smoke harness
         shell: pwsh

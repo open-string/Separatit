@@ -33,6 +33,11 @@ API float sep_afc_mix(sm_afc* afc, const float* mic, int mic_frames, float* mix,
     return sm_afc_mix(afc, mic, mic_frames, 2, mix, 2, mix + 1, 2, frames, gain, target);
 }
 
+API float sep_afc_mix_master(sm_afc* afc, const float* mic, int mic_frames, float* mix,
+                             int frames, float* gain, float target, const float* master) {
+    return sm_afc_mix_master(afc, mic, mic_frames, 2, mix, 2, mix + 1, 2, frames, gain, target, master);
+}
+
 namespace {
 
 template<class T> struct ComRelease {

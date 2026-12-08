@@ -26,8 +26,8 @@ internal static class NativeAudio
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void sep_afc_close(IntPtr afc);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern float sep_afc_mix(IntPtr afc, [In] float[] mic, int micFrames,
-        [In, Out] float[] mix, int frames, ref float gain, float target);
+    internal static extern float sep_afc_mix_master(IntPtr afc, [In] float[] mic, int micFrames,
+        [In, Out] float[] mix, int frames, ref float gain, float target, [In] float[] master);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr sep_split_open_on([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
