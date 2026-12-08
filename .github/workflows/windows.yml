@@ -119,21 +119,30 @@ jobs:
               var active = new Route(pid, target.Id, system.ID, true, false, null, 0, -1, false, null, false, Engine: EngineMode.Cpu, RedirectPlayer:true);
               Task.Run(() => mixer.Configure(active)).GetAwaiter().GetResult();
               Check(mixer.SeparationRunning && ExclusivelyOn(target.Id), "The selected player did not reach the active SCNet route.");
-              using (var monitor = new CapturedInput(devices.GetDevice(system.ID), true, -1)) {
-                  var samples = new float[2048];
+              using (var monitor = new WasapiLoopbackCapture(system)) {
+                  object gate=new(); float latest=0; long packets=0;
+                  monitor.DataAvailable+=(_,e)=> {
+                      using var wave=new RawSourceWaveStream(new MemoryStream(e.Buffer,0,e.BytesRecorded),monitor.WaveFormat);
+                      var provider=wave.ToSampleProvider(); var samples=new float[2048];
+                      float peak=0; int count;
+                      while((count=provider.Read(samples,0,samples.Length))>0)
+                          for(int i=0;i<count;i++)peak=Math.Max(peak,Math.Abs(samples[i]));
+                      lock(gate){latest=Math.Max(latest,peak);packets++;}
+                  };
+                  monitor.StartRecording();
                   float Peak(int milliseconds) {
-                      var timer=Stopwatch.StartNew(); float peak=0;
-                      do { Thread.Sleep(18); monitor.Source.Read(samples,0,samples.Length);peak=Math.Max(peak,samples.Max(s=>Math.Abs(s))); } while(timer.ElapsedMilliseconds<milliseconds);
-                      return peak;
+                      lock(gate)latest=0;
+                      Thread.Sleep(milliseconds);
+                      lock(gate)return latest;
                   }
                   float full=0,quarter=0;
                   Check(SpinWait.SpinUntil(()=> {full=Peak(140);return Enumerable.Range(0,4).Any(i=>mixer.Peak(i)>.005) && full>.03;},12000),"Missing separated audio on monitor.");
                   full=Math.Max(full,Peak(300));
-                  mixer.SetMaster(25,true); Peak(350); float muted=Peak(220);
+                  mixer.SetMaster(25,true); Peak(500); float muted=Peak(220);
                   mixer.SetMaster(25,false);
                   Check(SpinWait.SpinUntil(()=> {quarter=Peak(160);return quarter>.006;},2600),"The separated mix stayed muted.");
                   quarter=Math.Max(quarter,Peak(250));
-                  Console.WriteLine($"SCNet real monitor full={full:F5}, mute={muted:F5}, quarter={quarter:F5}, route={mixer.ActiveDevice}");
+                  Console.WriteLine($"SCNet real monitor full={full:F5}, mute={muted:F5}, quarter={quarter:F5}, route={mixer.ActiveDevice}, callbackPackets={packets}");
                   Check(muted<.002 && quarter/full>.12 && quarter/full<.45, "The separated output did not track master gain.");
               }
               Task.Run(()=>mixer.Configure(active with {Separate=false,IsolationEndpoint=null,RedirectPlayer=false})).GetAwaiter().GetResult();
