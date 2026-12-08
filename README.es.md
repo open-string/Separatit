@@ -57,7 +57,7 @@ Al detener la separación o salir de la app, la fuente vuelve a sonar con normal
 
 **Barra de menús.** El icono de la barra de menús está activado por defecto. Al minimizar, la ventana y el icono del Dock se ocultan y la separación sigue en marcha. Haz clic en el icono para abrir un panel con el interruptor Separatit y el volumen de cada pista, desde el que también puedes volver a abrir la ventana; haz clic derecho para iniciar o detener la separación, o para salir. Cerrar la ventana cierra la app. Si desactivas el icono en **Ajustes** (⌘,), la ventana se minimizará al Dock.
 
-**Salida.** Elige el dispositivo de salida en la parte inferior de la ventana. **Añadir salida virtual de dos pistas…** crea `Separatit 2-Track`, que otras apps pueden usar como entrada. La instalación del controlador pide la aprobación de un administrador y reinicia el servicio de audio de macOS.
+**Salida.** Elige el dispositivo de salida en la parte inferior de la ventana. En **Ajustes**, **Añadir salida virtual de dos pistas…** crea `Separatit 2-Track`, que otras apps pueden usar como entrada. La instalación del controlador pide la aprobación de un administrador y reinicia el servicio de audio de macOS.
 
 **Sing/Jam.** Haz clic en **Sing/Jam**, abajo a la derecha, y elige la entrada de una interfaz de audio o un dispositivo MIDI. Con un instrumento de módulo seleccionado, el botón de reguladores que hay a su lado (⌥⌘E) abre su editor. Después de instalar instrumentos nuevos, elige **Volver a buscar módulos** en el menú.
 

@@ -11,6 +11,7 @@ struct AudioEndpoint: Equatable, Identifiable {
     let inputs: Int
     let outputs: Int
     let loopback: Bool
+    let headphones: Bool
 
     static func available() -> [AudioEndpoint] {
         HAL.objectIDs(HAL.system, kAudioHardwarePropertyDevices).compactMap { id in
@@ -23,9 +24,30 @@ struct AudioEndpoint: Equatable, Identifiable {
             let outputs = HAL.channelCount(id, scope: kAudioObjectPropertyScopeOutput)
             guard inputs > 0 || outputs > 0 else { return nil }
             let transport = HAL.read(id, kAudioDevicePropertyTransportType, initial: UInt32(0))
+            let headphones = outputs > 0 && usesHeadphoneOutput(id, builtIn: transport == kAudioDeviceTransportTypeBuiltIn)
             return AudioEndpoint(id: id, uid: uid, name: name, rate: rate, inputs: inputs, outputs: outputs,
-                                 loopback: transport == kAudioDeviceTransportTypeVirtual)
+                                 loopback: transport == kAudioDeviceTransportTypeVirtual, headphones: headphones)
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static func usesHeadphoneOutput(_ id: AudioDeviceID, builtIn: Bool) -> Bool {
+        let scope = kAudioObjectPropertyScopeOutput
+        let streams = HAL.objectIDs(id, kAudioDevicePropertyStreams, scope: scope)
+        let headphoneStream = streams.contains {
+            HAL.read($0, kAudioStreamPropertyTerminalType, initial: UInt32(0)) == kAudioStreamTerminalTypeHeadphones
+        }
+        // Some Macs expose the jack through the same device as the speakers.
+        guard builtIn else { return headphoneStream }
+        for element in [kAudioObjectPropertyElementMain, 1] {
+            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyJackIsConnected,
+                                                     mScope: scope, mElement: element)
+            var connected: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            if AudioObjectGetPropertyData(id, &address, 0, nil, &size, &connected) == noErr {
+                return connected != 0
+            }
+        }
+        return headphoneStream
     }
 
     static var defaultOutputID: AudioDeviceID? {

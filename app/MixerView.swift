@@ -54,12 +54,6 @@ struct MixerView: View {
                 practiceControls
                     .padding(.top, 4)
             }
-            if model.virtualStatus != .idle {
-                Text(language.practiceText("virtual." + model.virtualStatus.rawValue))
-                    .font(.footnote)
-                    .foregroundStyle(Color(Palette.secondary))
-                    .padding(.top, 5)
-            }
         }
         .padding(EdgeInsets(top: 12, leading: 36, bottom: 18, trailing: 24))
         .frame(width: 488)
@@ -198,21 +192,14 @@ struct MixerView: View {
     private var outputMenu: some View {
         let output = model.output?.name ?? strings.defaultOutput
         return Menu {
-            deviceChoice(strings.defaultOutput, symbol: "speaker.wave.2", selected: model.outputUID == nil) {
+            deviceChoice(strings.defaultOutput, symbol: "speaker.wave.2", selected: model.selectedOutputUID == nil) {
                 model.selectOutput(nil)
             }
             Divider()
-            ForEach(model.outputs) { endpoint in
-                deviceChoice(endpoint.name, symbol: outputSymbol(endpoint), selected: model.outputUID == endpoint.uid) {
+            ForEach(model.outputs.filter { $0.uid != VirtualAudioDevice.twoTrackOutput.uid }) { endpoint in
+                deviceChoice(endpoint.name, symbol: outputSymbol(endpoint), selected: model.selectedOutputUID == endpoint.uid) {
                     model.selectOutput(endpoint.uid)
                 }
-            }
-            if !model.outputs.contains(where: { $0.uid == VirtualAudioDevice.twoTrackOutput.uid }) {
-                Divider()
-                Button(action: model.addVirtualOutput) {
-                    Label(language.practiceText("addVirtual"), systemImage: "plus")
-                }
-                .disabled(model.virtualStatus == .creating)
             }
         } label: {
             RouteLabel(name: output, direction: .output)
@@ -242,9 +229,13 @@ struct MixerView: View {
                 }
             }
             if model.usesMicrophone {
-                Text(model.feedback.text(language)).monospacedDigit()
-                Label(language.practiceText("useHeadphones"), systemImage: "headphones")
-                    .fixedSize(horizontal: false, vertical: true)
+                if model.feedback != .inactive {
+                    Text(model.feedback.text(language)).monospacedDigit()
+                }
+                if model.output?.headphones != true {
+                    Label(language.practiceText("useHeadphones"), systemImage: "headphones")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if let issue = model.practiceIssue {
                 if issue == .inputPermission {

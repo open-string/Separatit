@@ -237,6 +237,8 @@ private final class RouteWorker: @unchecked Sendable {
     private let musicalTyping = MusicalTyping()
     private lazy var worker = RouteWorker(controls: controls, meters: meters, keyboardNotes: musicalTyping.notes)
     private var shuttingDown = false
+    private var detectedHeadphonesUID: String?
+    private var automaticOutputUID: String?
     private var activeRequest: RouteRequest?
     private var failedRequest: RouteRequest?
     private var lastCallbacks: UInt64 = 0
@@ -266,6 +268,7 @@ private final class RouteWorker: @unchecked Sendable {
     var canReset: Bool { jamLevel != StemLevel() || levels.contains { $0 != StemLevel() } }
     var needsSystemAudioDriver: Bool { !CaptureSource.supportsProcessTaps && VirtualAudioDevice.driverID == nil }
     var outputs: [AudioEndpoint] { endpoints.filter { $0.outputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
+    var selectedOutputUID: String? { automaticOutputUID ?? outputUID }
     var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 && $0.uid != VirtualAudioDevice.systemInput.uid } }
     var monitoringInstrument: Bool { activeRequest?.practice != nil }
     var usesMicrophone: Bool {
@@ -275,7 +278,8 @@ private final class RouteWorker: @unchecked Sendable {
     var midiInstrument: MIDIInstrument { midiInstruments.first(where: { $0.id == midiInstrumentID }) ?? .piano }
 
     func selectOutput(_ uid: String?) {
-        guard outputUID != uid else { return }
+        guard outputUID != uid || automaticOutputUID != nil else { return }
+        automaticOutputUID = nil
         outputUID = uid
         UserDefaults.standard.set(uid, forKey: "outputDeviceUID")
         refresh()
@@ -433,8 +437,18 @@ private final class RouteWorker: @unchecked Sendable {
         if endpoints != devices { endpoints = devices }
         let systemOutput = AudioEndpoint.defaultOutputID
         let defaultOutput = LegacySystemOutput.monitorOutputID(systemOutput, devices: devices)
+        let headphones = usesMicrophone ? outputs.filter(\.headphones) : []
+        let detected = headphones.first { $0.id == defaultOutput }
+            ?? headphones.first { $0.uid == detectedHeadphonesUID }
+            ?? headphones.first
+        // Keep the user's regular output preference and honor manual switches
+        // until a different pair of headphones is detected.
+        if detected?.uid != detectedHeadphonesUID {
+            detectedHeadphonesUID = detected?.uid
+            automaticOutputUID = detected?.uid
+        }
         let currentOutput = outputs.first {
-            if let outputUID { return $0.uid == outputUID }
+            if let selectedOutputUID { return $0.uid == selectedOutputUID }
             return $0.id == defaultOutput
         }
         if output != currentOutput { output = currentOutput }

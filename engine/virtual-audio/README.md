@@ -1,6 +1,6 @@
 # Virtual audio driver (macOS)
 
-This Core Audio HAL plug-in backs the **Add Two-Track Virtual Output** option. Separatit uses the driver's device creation API to add one two-channel loopback device, `Separatit 2-Track`. On machines without the plug-in, the app opens the bundled macOS Installer package when the user selects the option.
+This Core Audio HAL plug-in backs the **Add Two-Track Virtual Output** option in Settings. Separatit uses the driver's device creation API to add one two-channel loopback device, `Separatit 2-Track`. On machines without the plug-in, the app opens the bundled macOS Installer package when the user selects the option.
 
 Track 1 carries the mono mix, including MIDI and keyboard instruments. Track 2 carries the selected microphone/audio input after its Sing/Jam level and mute controls. With Sing/Jam off or a MIDI instrument selected, track 2 is silent. Select channels 1 and 2 as separate mono inputs in the receiving app.
 
