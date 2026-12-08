@@ -125,7 +125,8 @@ jobs:
   check-signing:
     if: ${{ inputs.check_signing }}
     permissions:
-      contents: read
+      # GitHub only exposes draft releases to identities with push access.
+      contents: write
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
@@ -157,17 +158,11 @@ jobs:
           $app = Get-AuthenticodeSignature (Join-Path $extracted 'Separatit.exe')
           $vendor = Get-AuthenticodeSignature (Join-Path $extracted 'System.Private.CoreLib.dll')
           if ($app.Status -ne 'NotSigned' -or $vendor.Status -ne 'Valid') { throw "Unexpected signatures ($($app.Status), $($vendor.Status))." }
-          $sample = Join-Path $env:RUNNER_TEMP 'signature-fixture'
-          New-Item -Type Directory "$sample/drivers" -Force | Out-Null
-          Copy-Item "$extracted/Separatit.exe","$extracted/Separatit.dll","$extracted/separatit_native.dll" $sample
-          Copy-Item "$extracted/drivers/VB-CABLE.zip" "$sample/drivers/"
-          $fixture = "$sample.zip"
-          Compress-Archive "$sample/*" $fixture
-          try { ./windows/Sign-Package.ps1 -Package $fixture -CertificateThumbprint ('0' * 40); throw 'Incorrectly produced a signed file.' }
+          try { ./windows/Sign-Package.ps1 -Package $zip -CertificateThumbprint ('0' * 40); throw 'Incorrectly produced a signed file.' }
           catch {
             if ($_.Exception.Message -notmatch 'SignTool failed') { throw }
             Write-Host "Missing identity rejected: $($_.Exception.Message)"
           }
-          if ((Test-Path "$sample-signed.zip") -or (Get-FileHash $zip).Hash -ne $hash) { throw 'Failed signing modified a distribution.' }
+          if ((Test-Path (Join-Path $env:RUNNER_TEMP ((Get-Item $zip).BaseName + "-signed.zip"))) -or (Get-FileHash $zip).Hash -ne $hash) { throw 'Failed signing modified a distribution.' }
           Write-Host "The Microsoft dependency is valid and the original input is intact. No signed package was emitted."
           exit 0
