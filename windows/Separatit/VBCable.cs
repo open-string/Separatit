@@ -89,6 +89,10 @@ internal static class VBCable
         return false;
     }
 
+    // Both render pins can advertise a stereo mix format. The vendor gives the
+    // additional pin this name, even on localized Windows installations.
+    internal static bool IsExtendedInput(string name) => name.Contains("CABLE In 16", StringComparison.OrdinalIgnoreCase);
+
     internal static bool MatchesBasicAdapter(string service, string hardwareIds) =>
         service.TrimEnd('\0').Equals("VBAudioVACMME", StringComparison.OrdinalIgnoreCase) &&
         hardwareIds.Split('\0', StringSplitOptions.RemoveEmptyEntries).Any(id =>

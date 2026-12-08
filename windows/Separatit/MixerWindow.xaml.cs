@@ -853,7 +853,8 @@ public partial class MixerWindow : Window
     private record Endpoint(string Id, string Name, int Channels, bool IsCable, bool Headphones);
 
     private static Endpoint? PrimaryCable(IEnumerable<Endpoint> endpoints) =>
-        endpoints.Where(item => item.IsCable).OrderBy(item => item.Channels < 2).ThenBy(item => item.Channels).FirstOrDefault();
+        endpoints.Where(item => item.IsCable).OrderBy(item => VBCable.IsExtendedInput(item.Name))
+            .ThenBy(item => item.Channels < 2).ThenBy(item => item.Channels).FirstOrDefault();
 
     private static Endpoint[] Endpoints(DataFlow direction)
     {

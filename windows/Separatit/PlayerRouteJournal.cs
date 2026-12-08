@@ -21,8 +21,9 @@ internal sealed class PlayerRouteJournal(string path)
             entries.Add(new(player, pid, cable, console, multimedia));
             Save();
         }
-        if (reapply || !Same(console, cable)) Write(policy, pid, Role.Console, cable);
+        // Update the media role before notifying clients that follow the console default.
         if (reapply || !Same(multimedia, cable)) Write(policy, pid, Role.Multimedia, cable);
+        if (reapply || !Same(console, cable)) Write(policy, pid, Role.Console, cable);
     }
 
     internal void Restore(IPlayerAudioPolicy policy, Func<Entry, uint?> find)
@@ -36,8 +37,8 @@ internal sealed class PlayerRouteJournal(string path)
                 // Take both readings before writing. Respect a device the user selected meanwhile.
                 bool console = Same(policy.Get(pid, Role.Console), entry.Cable);
                 bool multimedia = Same(policy.Get(pid, Role.Multimedia), entry.Cable);
-                if (console && !Same(entry.Console, entry.Cable)) Write(policy, pid, Role.Console, entry.Console);
                 if (multimedia && !Same(entry.Multimedia, entry.Cable)) Write(policy, pid, Role.Multimedia, entry.Multimedia);
+                if (console && !Same(entry.Console, entry.Cable)) Write(policy, pid, Role.Console, entry.Console);
                 entries.Remove(entry);
                 Save();
             }

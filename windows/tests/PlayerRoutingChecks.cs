@@ -11,11 +11,11 @@ internal static partial class Program
     private sealed class TestPolicy : IPlayerAudioPolicy
     {
         internal readonly Dictionary<Role, string?> Values = new();
-        internal bool FailNextMultimedia;
+        internal bool FailNextConsole;
         public string? Get(uint pid, Role role) => Values.GetValueOrDefault(role);
         public void Set(uint pid, Role role, string? endpoint)
         {
-            if (role == Role.Multimedia && FailNextMultimedia) { FailNextMultimedia = false; throw new IOException("Fixture"); }
+            if (role == Role.Console && FailNextConsole) { FailNextConsole = false; throw new IOException("Fixture"); }
             Values[role] = endpoint;
         }
     }
@@ -74,7 +74,7 @@ internal static partial class Program
         policy.Set(10, Role.Multimedia, "headset");
         policy.Set(10, Role.Communications, "calls");
         var transaction = new PlayerRouteJournal(path);
-        policy.FailNextMultimedia = true;
+        policy.FailNextConsole = true;
         try { transaction.Redirect(policy, 10, app, "cable", false); throw new InvalidOperationException("Expected partial failure."); }
         catch (IOException) { }
         new PlayerRouteJournal(path).Restore(policy, _ => 10);
@@ -99,7 +99,7 @@ internal static partial class Program
             using (device) endpoints.Add((device.ID, device.FriendlyName, VBCable.IsBasicAdapter(device), device.AudioClient.MixFormat.Channels));
         using var system = devices.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
             ? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : null;
-        var target = endpoints.Where(e => e.Cable && e.Id != system?.ID).OrderBy(e => e.Channels).FirstOrDefault();
+        var target = endpoints.Where(e => e.Cable && e.Id != system?.ID).OrderBy(e => VBCable.IsExtendedInput(e.Name)).ThenBy(e => e.Channels).FirstOrDefault();
         if (system is null || target.Id is null)
         {
             Check(Environment.GetEnvironmentVariable("SEPARATIT_REQUIRE_ROUTE_TEST") != "1", "The routing test needs VB-CABLE and a second render endpoint: " + string.Join(", ", endpoints));
