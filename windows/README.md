@@ -12,7 +12,7 @@ The audio host uses WASAPI and WinMM MIDI.
 
 ## Running the app
 
-Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build includes the Windows desktop runtime and the model weights. The Windows executables are not signed yet, so Windows SmartScreen may ask you to confirm the first launch. Load Windows x64 VST2 or VST3 instruments.
+Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build includes the Windows desktop runtime and the model weights. Current private test ZIPs are unsigned. Windows 11 Smart App Control can block them. A signed release needs an identity issued by a publicly trusted Windows code-signing provider. Load Windows x64 VST2 or VST3 instruments.
 
 - **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
 - **Output** selects an active WASAPI render endpoint and offers VB-CABLE setup when needed.
@@ -61,6 +61,27 @@ Open a new terminal after installing the Vulkan SDK, so that `VULKAN_SDK` is set
 ```
 
 The script builds the native library (engine, Vulkan backend and audio bridge) and the WPF application. It then writes the self-contained package to `dist/Separatit-Windows-x64.zip`. The first build compiles the Vulkan shaders and takes several minutes.
+
+### Windows publisher signing
+
+Use an approved public code-signing identity on a Windows signing machine. A hardware-backed CA certificate can be selected from the current user's `My` certificate store. For Azure Artifact Signing use an approved **Public Trust** profile, the x64 signing Dlib, its metadata JSON, and the publisher name on the certificate. [Microsoft signing guidance](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control) · [Azure signing setup](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)
+
+```powershell
+# Build and sign using a provisioned certificate.
+.\windows\publish.ps1 -CodeSigning @{ CertificateThumbprint = $thumbprint }
+
+# Or sign an existing tested ZIP with the Azure Dlib.
+.\windows\Sign-Package.ps1 -Package $zip -Dlib $dlib -Metadata $metadata -ExpectedPublisher $publisher
+
+# Verify the signed ZIP on a clean Windows machine.
+.\windows\Sign-Package.ps1 -Package $signedZip -VerifyOnly -ExpectedPublisher $publisher
+```
+
+A successful signing run writes a separate `-signed.zip`. The script signs the application and the approved unsigned dependencies, preserves existing vendor signatures, checks the VB-CABLE archive, and verifies the publisher and timestamp. In a signed build, run the GPU test directly from the extracted folder with the mixer closed.
+
+```powershell
+.\Separatit.exe --test-gpu "$env:TEMP\Separatit-GPU-report.json"
+```
 
 The bundled VST interface headers are licensed under the MIT license in `engine/plugins/vendor/vst3/LICENSE.txt`.
 

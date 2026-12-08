@@ -2,7 +2,8 @@ param(
     [ValidateSet("x64")][string]$Architecture = "x64",
     [string]$Configuration = "Release",
     [switch]$TestNative,
-    [switch]$IncludeTestKit
+    [switch]$IncludeTestKit,
+    [hashtable]$CodeSigning
 )
 
 $ErrorActionPreference = "Stop"
@@ -64,3 +65,6 @@ if ($IncludeTestKit) {
 }
 Compress-Archive -Path "$stage/*" -DestinationPath $package -Force
 Write-Host "Built $package"
+if ($null -ne $CodeSigning) {
+    & (Join-Path $PSScriptRoot 'Sign-Package.ps1') -Package $package @CodeSigning
+}
