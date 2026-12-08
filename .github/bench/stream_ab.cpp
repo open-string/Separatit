@@ -108,12 +108,13 @@ static void live(const char* model,Audio& a,int requested_delay_ms,double clock_
         if(prev<3*rate && pos>=3*rate){start=Clock::now();c0=cpu_seconds();steps0=srf_stream_steps(s.get());}
         if(pos==a.frames){cpu=cpu_seconds()-c0;wall=std::chrono::duration<double>(Clock::now()-start).count();steps1=srf_stream_steps(s.get());}
     }
-    if(srf_stream_in_samples(s.get())!=total || srf_stream_out_samples(s.get())!=total) throw std::runtime_error("callback frame counts");
-    printf("RESULT {\"mode\":\"live\",\"cores\":%u,\"cpu_s\":%.7f,\"wall_s\":%.7f,\"delay_frames\":%d,\"starved_frames\":%lld,\"step_ms\":%.5f,\"p95_ms\":%.3f,\"measured_steps\":%lld}\n",
-        std::thread::hardware_concurrency(),cpu,wall,delay,srf_stream_starved(s.get()),srf_stream_step_audio_ms(s.get()),srf_stream_step_ms_p95(s.get()),steps1-steps0);
+    const long long accepted=srf_stream_in_samples(s.get()), rendered=srf_stream_out_samples(s.get());
+    if(accepted<0 || accepted>total || rendered!=total) throw std::runtime_error("invalid callback frame counters");
+    printf("RESULT {\"mode\":\"live\",\"cores\":%u,\"cpu_s\":%.7f,\"wall_s\":%.7f,\"delay_frames\":%d,\"input_dropped_frames\":%lld,\"starved_frames\":%lld,\"step_ms\":%.5f,\"p95_ms\":%.3f,\"measured_steps\":%lld}\n",
+        std::thread::hardware_concurrency(),cpu,wall,delay,total-accepted,srf_stream_starved(s.get()),srf_stream_step_audio_ms(s.get()),srf_stream_step_ms_p95(s.get()),steps1-steps0);
 }
 #endif
-int main(int argc,char**argv){
+int main(int argc,char**argv) try {
     if(argc<5)return 2;
     Audio a(argv[2]);
     if(std::string(argv[3])=="offline")offline(argv[1],a);
@@ -123,4 +124,7 @@ int main(int argc,char**argv){
     else return 2;
 #endif
     a.write(argv[4]);
+} catch(const std::exception& error) {
+    fprintf(stderr,"%s\n",error.what());
+    return 1;
 }

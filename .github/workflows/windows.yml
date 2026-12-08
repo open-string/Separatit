@@ -31,16 +31,16 @@ jobs:
           $candidate = [IO.File]::ReadAllText((Join-Path $PWD $src))
           $original = (git show "385cf1f:${src}") -join "`n"
           if ($LASTEXITCODE -or $original.Length -lt 100000) { throw 'Missing baseline' }
-          $reuse = $candidate.Replace('lstm_recurrent_gemm(previous, *D.whh, zrec.data(), Mb, H);','gemm_nt_packed_t(previous, 2 * H, D.whh->t.data(), zrec.data(), H4, Mb, H4, H, true);')
-          if ($candidate -eq $reuse) { throw 'Missing benchmark variant' }
+          $row = (git show "2eb91e0:${src}") -join "`n"
+          if ($LASTEXITCODE -or $row.Length -lt 100000) { throw 'Missing row-first six-row kernel' }
           Add-Content engine/CMakeLists.txt '
           add_executable(scnet_stream_ab ../.github/bench/stream_ab.cpp)
           target_link_libraries(scnet_stream_ab PRIVATE srf_stream)'
           New-Item -ItemType Directory -Path bins | Out-Null
           cmake -S engine -B b -A x64 -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DSRF_BUILD_TOOLS=ON
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($variant in 'base','reuse','new') {
-            $code = @{'base'=$original;'reuse'=$reuse;'new'=$candidate}[$variant]
+          foreach ($variant in 'base','new','tile') {
+            $code = @{'base'=$original;'new'=$row;'tile'=$candidate}[$variant]
             [IO.File]::WriteAllText((Join-Path $PWD $src),$code)
             cmake --build b --config Release --target scnet_stream_ab --parallel 2
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -51,5 +51,5 @@ jobs:
         if: ${{ ! inputs.controlled_clock }}
         run: python .github/bench/compare.py
       - name: Compare callback output at identical delay with enough CPU time
-        if: ${{ inputs.controlled_clock }}
+        if: ${{ inputs.controlled_clock || inputs.platform == 'windows-2025' }}
         run: python .github/bench/compare.py --controlled-clock

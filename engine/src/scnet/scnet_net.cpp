@@ -473,11 +473,15 @@ static void lstm_recurrent_gemm(const float* previous, const PackedB& weights, f
                                 int rows, int hidden) {
     const int width = weights.N;
     const int stride = 2 * hidden;  // forward/backward hidden states are interleaved
-    int row = 0;
-    for (; row + 6 <= rows; row += 6) {
-        const float* src = previous + row * stride;
-        for (int col = 0; col < width; col += 16) {
-            const float* tile = weights.t.data() + size_t(col) * hidden;
+    if (width % 16 != 0) {
+        gemm_nt_packed_t(previous, stride, weights.t.data(), gates, width, rows, width, hidden, true);
+        return;
+    }
+    const int full_rows = rows - rows % 6;
+    for (int col = 0; col < width; col += 16) {
+        const float* tile = weights.t.data() + size_t(col) * hidden;
+        for (int row = 0; row < full_rows; row += 6) {
+            const float* src = previous + row * stride;
             __m256 low[6]{}, high[6]{};
             for (int k = 0; k < hidden; ++k) {
                 const __m256 w0 = _mm256_loadu_ps(tile + k * 16);
@@ -495,9 +499,9 @@ static void lstm_recurrent_gemm(const float* previous, const PackedB& weights, f
             }
         }
     }
-    if (row < rows)
-        gemm_nt_packed_t(previous + row * stride, stride, weights.t.data(), gates + row * width,
-                         width, rows - row, width, hidden, true);
+    if (full_rows < rows)
+        gemm_nt_packed_t(previous + full_rows * stride, stride, weights.t.data(), gates + full_rows * width,
+                         width, rows - full_rows, width, hidden, true);
 }
 #endif
 

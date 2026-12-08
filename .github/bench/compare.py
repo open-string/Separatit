@@ -32,7 +32,7 @@ def run():
     ap.add_argument('--bins',default='bins');ap.add_argument('--model',default='models/scnet_plain_t80_f32.gguf')
     ap.add_argument('--out',default='ab-results');ap.add_argument('--no-live',action='store_true')
     ap.add_argument('--controlled-clock',action='store_true')
-    ap.add_argument('--kinds',nargs='+',default=['base','reuse','new','new','reuse','base'])
+    ap.add_argument('--kinds',nargs='+',default=['base','new','tile','tile','new','base'])
     args=ap.parse_args()
     out=Path(args.out);out.mkdir(exist_ok=True)
     src=Path(__file__).with_name('seed-48k.z');seed=zlib.decompress(src.read_bytes());half=len(seed)//2
@@ -46,17 +46,18 @@ def run():
         cmd=[str(exe),args.model,str(input_file),mode,str(filename)]
         if delay is not None:cmd.append(str(delay))
         if clock_scale is not None:cmd.append(str(clock_scale))
-        result=subprocess.run(cmd,check=True,text=True,capture_output=True)
+        result=subprocess.run(cmd,text=True,capture_output=True)
+        if result.returncode:print(result.stderr,flush=True);result.check_returncode()
         d=json.loads(next(l[7:] for l in result.stdout.splitlines() if l.startswith('RESULT ')))
         d['kind']=kind;times.append(d)
         print('AB_RUN '+json.dumps(d),flush=True)
         return d
     if args.controlled_clock:
         # Give the two-vCPU VM time to finish every callback at a common playback delay.
-        for kind in ('base','new','reuse'):
+        for kind in ('base','new','tile'):
             wav=out/(kind+'.f32')
             row=trial(kind,'live',wav,delay=2000,clock_scale=3.5)
-            assert row['delay_frames']==96000 and row['starved_frames']==0
+            assert row['delay_frames']==96000 and row['starved_frames']==row['input_dropped_frames']==0
             if kind!='base':
                 q=compare(out/'base.f32',wav)
                 gold=golden(wav,Path('engine/tools/fixtures/scnet-48000.f32'))
@@ -91,6 +92,7 @@ def run():
             filename=out/('live-'+str(i)+'.f32')
             row=trial(kind,'live',filename)
             if row['starved_frames']==0:
+                assert row['input_dropped_frames']==0
                 cmp=compare(waves[kind],filename)
                 assert max(x['rel_rms'] for x in cmp)<1e-4
                 print('AB_LIVE_QUALITY '+kind+' '+json.dumps(cmp),flush=True)
