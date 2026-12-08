@@ -39,15 +39,22 @@ srf_stream* srf_stream_open_sprime_balanced_on(const char* gguf_path, const char
 // backend: as for srf_stream_open_sprime_balanced_on, or NULL for the platform's default.
 enum { SRF_TIER_POWER_SAVING = 0, SRF_TIER_STANDARD = 1, SRF_TIER_LOW_LATENCY = 2 };
 srf_stream* srf_stream_open_sprime_tier(const char* gguf_path, int tier, const char* backend, char* err, size_t err_len);
+// With measured_p95, warm and measure a full-context Vulkan stream before handing it to the host.
+srf_stream* srf_stream_open_sprime_profiled(const char* gguf_path, int tier, const char* backend, double* measured_p95, char* err, size_t err_len);
 // The plain-SCNet Sechet CPU engine (Apple Silicon and Windows x64): 906 ms of algorithmic latency at
 // 80/32/4 plus the scheduling margin.  gguf_path: scnet_plain_t80_f32.gguf.  delay_ms: as for
 // srf_stream_open. Returns NULL and supplies an error message if opening fails.
 srf_stream* srf_stream_open_scnet(const char* gguf_path, int delay_ms, char* err, size_t err_len);
 // 1 when this build can run on a discrete GPU, with its description written to name; 0 otherwise.
 int srf_stream_discrete_gpu(char* name, size_t name_len);
+// Enumerate discrete Vulkan adapters, returning a ggml device name and a hardware/driver cache key.
+int srf_stream_vulkan_adapter(int ordinal, char* id, char* name, char* key, size_t size,
+                              unsigned long long* free_bytes, unsigned long long* total_bytes);
 // Device of this opened model. The returned UTF-8 string is valid until close.
 const char* srf_stream_device(const srf_stream*);
 int srf_stream_vulkan_info(const srf_stream*, char* info, size_t size);
+// High-water mark of S' GPU weights, state and graph buffers. Excludes driver allocations.
+unsigned long long srf_stream_peak_model_bytes(const srf_stream*);
 void srf_stream_close(srf_stream*);
 
 // After a fatal worker error the object keeps producing silence; this returns the message

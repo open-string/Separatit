@@ -14,11 +14,12 @@ internal static class GpuDiagnostics
             ["requested"] = "GPU (Vulkan)", ["modelFile"] = NativeAudio.BalancedModel, ["sampleRate"] = rate
         };
         IntPtr stream = IntPtr.Zero;
+        GpuTuning? tuning = null;
         int exitCode = 1;
         try
         {
             var clock = Stopwatch.StartNew();
-            stream = NativeAudio.OpenSelectedSeparator(EngineMode.Gpu);
+            stream = NativeAudio.OpenSelectedSeparator(EngineMode.Gpu, out tuning, exhaustive: true);
             result["device"] = NativeAudio.DeviceLabel(stream);
             if (NativeAudio.VulkanInfo(stream) is { } info) result["vulkanCapabilities"] = info;
             result["prepareMs"] = clock.ElapsedMilliseconds;
@@ -46,6 +47,7 @@ internal static class GpuDiagnostics
             var budget = NativeAudio.sep_split_step_audio_ms(stream);
             var starved = NativeAudio.sep_split_starved(stream);
             bool producedAudio = energy.All(e => double.IsFinite(e) && e > 0);
+            result["modelPeakMiB"] = Math.Round(NativeAudio.sep_split_peak_model_bytes(stream) / 1048576d, 2);
             result["audioSeconds"] = seconds;
             result["steps"] = steps;
             result["stepBudgetMs"] = Math.Round(budget, 2);
@@ -81,8 +83,17 @@ internal static class GpuDiagnostics
             result["error"] = error.Message;
             exitCode = unavailable ? 2 : 1;
         }
-        finally { if (stream != IntPtr.Zero) NativeAudio.sep_split_close(stream); }
-        try { File.WriteAllText(reportPath, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true })); }
+        finally
+        {
+            if (stream != IntPtr.Zero) NativeAudio.sep_split_close(stream);
+            if (tuning != null)
+            {
+                result["adapters"] = tuning.Adapters;
+                result["profileTrials"] = tuning.Attempts;
+                if (tuning.Selected != null) result["selectedProfile"] = tuning.Selected;
+            }
+        }
+        try { File.WriteAllText(reportPath, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase })); }
         catch (IOException) { return 1; }
         catch (UnauthorizedAccessException) { return 1; }
         return exitCode;

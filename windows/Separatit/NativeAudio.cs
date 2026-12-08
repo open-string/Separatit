@@ -33,7 +33,13 @@ internal static class NativeAudio
     private static extern IntPtr sep_split_open_on([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string backend, byte[] error, int length);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int sep_gpu_name(byte[] name, int length);
+    private static extern int sep_gpu_adapter(int ordinal, [Out] byte[] id, [Out] byte[] name, [Out] byte[] key, int size,
+        out ulong availableBytes, out ulong totalBytes);
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr sep_gpu_probe([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string device, int tier, out double p95, [Out] byte[] error, int length);
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern ulong sep_split_peak_model_bytes(IntPtr stream);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void sep_split_close(IntPtr stream);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
@@ -82,24 +88,41 @@ internal static class NativeAudio
     internal const string BalancedModel = "sprime_k13000ema_f16.gguf";
     internal const string ScnetModel = "scnet_plain_t80_f32.gguf";
 
-    internal static EngineMode ResolveEngine(EngineMode requested)
+    internal static EngineMode RoutingMode(EngineMode mode) =>
+        mode == EngineMode.Automatic && GpuAdapters().Count == 0 ? EngineMode.Cpu : mode;
+
+    internal static IntPtr OpenSelectedSeparator(EngineMode requested) => OpenSelectedSeparator(requested, out _);
+
+    internal static IntPtr OpenSelectedSeparator(EngineMode requested, out GpuTuning? tuning, bool exhaustive = false)
     {
         CheckCpu();
-        if (requested == EngineMode.Cpu) return EngineMode.Cpu;
-        if (DiscreteGpu() is not null) return EngineMode.Gpu;
-        if (requested == EngineMode.Gpu) throw new GpuUnavailableException();
-        return EngineMode.Cpu;
-    }
-
-    internal static IntPtr OpenSelectedSeparator(EngineMode mode) => OpenDevice(ResolveEngine(mode));
-
-    internal static IntPtr OpenDevice(EngineMode resolved)
-    {
         string models = Path.Combine(AppContext.BaseDirectory, "models");
-        if (resolved == EngineMode.Cpu) return OpenSeparator(Path.Combine(models, ScnetModel), "scnet");
-        if (resolved != EngineMode.Gpu) throw new ArgumentOutOfRangeException(nameof(resolved));
-        try { return OpenSeparator(Path.Combine(models, BalancedModel), "gpu-standard"); }
-        catch (InvalidOperationException error) { throw new InvalidOperationException($"Vulkan · {DiscreteGpu()} — {error.Message}", error); }
+        tuning = null;
+        if (requested != EngineMode.Cpu)
+        {
+            var adapters = GpuAdapters();
+            tuning = new GpuTuning(adapters);
+            string path = Path.Combine(models, BalancedModel);
+            if (adapters.Count > 0 && (requested == EngineMode.Gpu || File.Exists(path)))
+            {
+                string signature = tuning.Signature(path);
+                (IntPtr, double) Probe(GpuAdapter adapter, int tier)
+                {
+                    double ms = 0;
+                    var stream = Open(error => sep_gpu_probe(path, "dev:" + adapter.Id, tier, out ms, error, error.Length));
+                    return (stream, ms);
+                }
+                var handle = tuning.Select(requested == EngineMode.Gpu, exhaustive ? null : GpuTuning.Read(signature),
+                                           exhaustive, Probe, sep_split_close);
+                if (handle != IntPtr.Zero)
+                {
+                    tuning.Save(signature);
+                    return handle;
+                }
+            }
+            else if (requested == EngineMode.Gpu) throw new GpuUnavailableException();
+        }
+        return OpenSeparator(Path.Combine(models, ScnetModel), "scnet");
     }
 
     internal static string DeviceLabel(IntPtr stream) =>
@@ -125,17 +148,22 @@ internal static class NativeAudio
         return Open(error => sep_split_open_on(path, backend, error, error.Length));
     }
 
-    // The name of the discrete GPU the separator will use, or null when this PC has none.
-    private static readonly Lazy<string?> Adapter = new(() =>
+    internal static List<GpuAdapter> GpuAdapters()
     {
         CheckCpu();
-        var name = new byte[256];
-        if (sep_gpu_name(name, name.Length) != 1) return null;
-        var terminator = Array.IndexOf(name, (byte)0);
-        return Encoding.UTF8.GetString(name, 0, terminator < 0 ? name.Length : terminator);
-    });
+        var adapters = new List<GpuAdapter>();
+        var id = new byte[512]; var name = new byte[512]; var key = new byte[512];
+        static string Decode(byte[] bytes) => Encoding.UTF8.GetString(bytes.AsSpan(0, Array.IndexOf(bytes, (byte)0)));
+        while (sep_gpu_adapter(adapters.Count, id, name, key, id.Length, out var available, out var total) == 1)
+            adapters.Add(new(Decode(id), Decode(name), Decode(key), available, total));
+        return adapters;
+    }
 
-    internal static string? DiscreteGpu() => Adapter.Value;
+    internal static string? DiscreteGpu()
+    {
+        var adapters = GpuAdapters();
+        return adapters.Count == 0 ? null : string.Join(" / ", adapters.Select(a => a.Name));
+    }
 
     internal static IntPtr OpenCapture(uint pid) =>
         Open(error => sep_capture_open(pid == 0 ? (uint)Environment.ProcessId : pid, pid == 0 ? 0 : 1, error, error.Length));

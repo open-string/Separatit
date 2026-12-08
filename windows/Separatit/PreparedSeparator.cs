@@ -49,11 +49,11 @@ internal sealed class PreparedSeparator : IDisposable
 
     private void Prepare(EngineMode mode)
     {
-        EngineMode device = NativeAudio.ResolveEngine(mode);
-        if (stream != IntPtr.Zero && preparedMode == device) return;
+        mode = NativeAudio.RoutingMode(mode);
+        if (stream != IntPtr.Zero && preparedMode == mode) return;
         Clear();
-        stream = NativeAudio.OpenDevice(device);
-        preparedMode = device;
+        stream = NativeAudio.OpenSelectedSeparator(mode);
+        preparedMode = mode;
     }
 
     private void Clear()
