@@ -385,7 +385,10 @@ struct MixerView: View {
         }
         .padding(12)
         .frame(width: 360, height: 310)
-        .onAppear { focusesInstrumentSearch = true }
+        .onAppear {
+            focusesInstrumentSearch = true
+            model.loadInstrumentListIfNeeded()
+        }
         .onExitCommand { showsInstrumentPicker = false }
     }
 

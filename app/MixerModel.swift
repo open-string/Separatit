@@ -292,7 +292,7 @@ private final class RouteWorker: @unchecked Sendable {
         }
         practiceEnabled = on
         if !on { musicalTyping.disable() }
-        scanForMIDIInput()
+        restoreMIDIInstrumentIfNeeded()
         if on { failedRequest = nil }
         refresh()
     }
@@ -302,7 +302,7 @@ private final class RouteWorker: @unchecked Sendable {
         guard practiceSelection != selection else { return }
         musicalTyping.disable()
         practiceSelection = selection
-        scanForMIDIInput()
+        restoreMIDIInstrumentIfNeeded()
         failedRequest = nil
         refresh()
     }
@@ -312,7 +312,7 @@ private final class RouteWorker: @unchecked Sendable {
         if !practiceEnabled || practiceSelection != .keyboard || !monitoringInstrument {
             if !practiceEnabled { practiceEnabled = true }
             if practiceSelection != .keyboard { practiceSelection = .keyboard }
-            scanForMIDIInput()
+            restoreMIDIInstrumentIfNeeded()
             failedRequest = nil
             refresh()
         }
@@ -327,6 +327,10 @@ private final class RouteWorker: @unchecked Sendable {
         musicalTyping.setDrumKit(instrument == .synthDrums)
         UserDefaults.standard.set(instrument.id, forKey: "jamMIDIInstrument")
         if practiceEnabled { refresh() }
+    }
+
+    func loadInstrumentListIfNeeded() {
+        if !didScanInstruments { scanInstruments(manual: false) }
     }
 
     func rescanInstruments() { scanInstruments(manual: true) }
@@ -350,8 +354,10 @@ private final class RouteWorker: @unchecked Sendable {
         }
     }
 
-    private func scanForMIDIInput() {
-        if practiceEnabled, practiceSelection?.usesMIDI == true, !didScanInstruments { scanInstruments(manual: false) }
+    private func restoreMIDIInstrumentIfNeeded() {
+        guard practiceEnabled, practiceSelection?.usesMIDI == true,
+              !MIDIInstrument.builtIns.contains(where: { $0.id == midiInstrumentID }) else { return }
+        loadInstrumentListIfNeeded()
     }
 
     func editMIDIInstrument() {
