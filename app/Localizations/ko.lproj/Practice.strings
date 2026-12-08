@@ -1,4 +1,4 @@
-"practice" = "Jam";
+"practice" = "Sing/Jam";
 "chooseOutput" = "출력 기기 선택";
 "addVirtual" = "모노 가상 출력 추가…";
 "virtual.installing" = "설치 프로그램에서 가상 오디오 드라이버 설치를 완료하세요.";
@@ -44,4 +44,4 @@
 "typingVelocity" = "벨로시티 %d";
 "typingSustain" = "서스테인";
 "typingControls" = "Z/X 옥타브 · C/V 벨로시티 · 1/2 벤드 · 3–8 모듈레이션";
-"jamTrack" = "Jam 트랙";
+"jamTrack" = "Sing/Jam 트랙";

@@ -20,7 +20,7 @@ internal sealed class AudioMixer : IDisposable
 {
     internal const int Rate = 48000;
     internal static readonly WaveFormat MixFormat = WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2);
-    internal static readonly string[] Names = ["Vocals", "Bass", "Drums", "Other", "Jam Track"];
+    internal static readonly string[] Names = ["Vocals", "Bass", "Drums", "Other", "Sing/Jam Track"];
     private const int Block = 256;
     private readonly int[] volumes = [100, 100, 100, 100, 100];
     private readonly int[] muted = new int[5];

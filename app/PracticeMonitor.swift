@@ -100,8 +100,8 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
 
         guard let endpoint else { return }
         do {
-            try Self.check(MIDIClientCreate("Separatit Jam" as CFString, nil, nil, &client))
-            try Self.check(MIDIInputPortCreateWithProtocol(client, "Jam Input" as CFString, ._1_0, &port) { [notes] events, _ in
+            try Self.check(MIDIClientCreate("Separatit Sing/Jam" as CFString, nil, nil, &client))
+            try Self.check(MIDIInputPortCreateWithProtocol(client, "Sing/Jam Input" as CFString, ._1_0, &port) { [notes] events, _ in
                 notes.receive(events)
             })
             try Self.check(MIDIPortConnectSource(port, endpoint, nil))
@@ -333,7 +333,7 @@ final class MIDIPracticeMonitor: @unchecked Sendable {
 
     private static func check(_ status: OSStatus) throws {
         guard status == noErr else {
-            NSLog("Separatit Jam MIDI: %d", status)
+            NSLog("Separatit Sing/Jam MIDI: %d", status)
             throw RouteError.midiInput
         }
     }

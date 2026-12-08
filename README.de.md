@@ -34,7 +34,7 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Seperat
 - **Jede Quelle.** Trenne die gesamte Systemausgabe oder wähle eine laufende App aus.
 - **Vier Spuren.** Gesang, Bass, Schlagzeug und Andere, jeweils mit eigener Lautstärke, Stummschaltung und Pegelanzeige (−48 bis 0 dBFS). Ein Doppelklick auf einen Regler setzt ihn auf 100 % zurück.
 - **Wählbare Latenz.** Wähle in den **Einstellungen** **Niedrige Latenz** (etwa 337 ms; für Macs mit M4 oder neuer empfohlen), **Standard** (etwa 417 ms, mit etwa halb so viel GPU-Last) oder **Energie sparen** (etwa 497 ms, voreingestellt, mit etwa einem Drittel). Dein Ausgabegerät kann noch etwas dazu addieren.
-- **Jam.** Spiel mit über einen Eingang deines Audio-Interfaces, ein MIDI-Keyboard oder die Computertastatur. MIDI nutzt ein eingebautes Klavier oder ein AU-, VST3- oder VST2-Instrument, das auf deinem Computer installiert ist.
+- **Sing/Jam.** Spiel mit über einen Eingang deines Audio-Interfaces, ein MIDI-Keyboard oder die Computertastatur. MIDI nutzt ein eingebautes Klavier oder ein AU-, VST3- oder VST2-Instrument, das auf deinem Computer installiert ist.
 - **An andere Apps senden.** Leite den Mix an einen virtuellen Monoausgang (macOS) oder an VB-CABLE (Windows) weiter, zum Beispiel in OBS.
 - **Acht Sprachen.** Englisch, vereinfachtes Chinesisch, traditionelles Chinesisch, Japanisch, Koreanisch, Spanisch, Französisch und Deutsch, mit hellem und dunklem Erscheinungsbild.
 
@@ -43,7 +43,7 @@ Lade die neueste Version unter [Releases](https://github.com/open-string/Seperat
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="Das Separatit-Fenster: vier Spuren, die Jam-Spur und das Ausgabemenü">
+    <img src="docs/media/mixer-light.png" width="420" alt="Das Separatit-Fenster: vier Spuren, die Sing/Jam-Spur und das Ausgabemenü">
   </picture>
 </p>
 
@@ -59,9 +59,9 @@ Wenn du die Trennung stoppst oder die App beendest, wird die Quelle wieder norma
 
 **Ausgabe.** Wähle das Ausgabegerät unten im Fenster. **Virtuellen Monoausgang hinzufügen…** erstellt `Separatit Mono`, das andere Apps als Eingang verwenden können. Für die Installation des Treibers ist die Freigabe durch einen Administrator nötig; danach wird der Audiodienst von macOS neu gestartet.
 
-**Jam.** Klicke unten rechts auf **Jam** und wähle einen Eingang deines Audio-Interfaces oder ein MIDI-Gerät. Ist ein Plug-in-Instrument ausgewählt, öffnet die Reglertaste daneben (⌥⌘E) seinen Editor. Wähle nach der Installation neuer Instrumente im Menü **Plug-ins erneut suchen**.
+**Sing/Jam.** Klicke unten rechts auf **Sing/Jam** und wähle einen Eingang deines Audio-Interfaces oder ein MIDI-Gerät. Ist ein Plug-in-Instrument ausgewählt, öffnet die Reglertaste daneben (⌥⌘E) seinen Editor. Wähle nach der Installation neuer Instrumente im Menü **Plug-ins erneut suchen**.
 
-Ohne MIDI-Gerät öffnet Jam die Bildschirmtastatur. Wähle im MIDI-Eingangsmenü **Computertastatur** oder drück ⌘K, um zu spielen, solange Separatit im Vordergrund ist:
+Ohne MIDI-Gerät öffnet Sing/Jam die Bildschirmtastatur. Wähle im MIDI-Eingangsmenü **Computertastatur** oder drück ⌘K, um zu spielen, solange Separatit im Vordergrund ist:
 
 | Tasten | Funktion |
 | --- | --- |
@@ -75,7 +75,7 @@ Ohne MIDI-Gerät öffnet Jam die Bildschirmtastatur. Wähle im MIDI-Eingangsmen�
 
 Die Tabelle zeigt die Tasten einer deutschen Tastatur. Separatit richtet sich nach der Position der Tasten, nicht nach den Zeichen.
 
-Fader und Stummschaltung der **Jam-Spur** steuern das Mithören. Dein Spiel geht direkt an die Ausgabe; die getrennte Begleitung behält die Verzögerung des Modells.
+Fader und Stummschaltung der **Sing/Jam-Spur** steuern das Mithören. Dein Spiel geht direkt an die Ausgabe; die getrennte Begleitung behält die Verzögerung des Modells.
 
 ## Windows (Beta)
 

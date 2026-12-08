@@ -34,7 +34,7 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
 - **Any source.** Separate the whole system output, or pick one running app.
 - **Four stems.** Vocals, bass, drums and other, each with its own volume, mute and level meter (−48 to 0 dBFS). Double-click a slider to return it to 100%.
 - **Choose your latency.** In Settings, pick **Low Latency** (about 337 ms; best on a Mac with M4 or later), **Standard** (about 417 ms, with about half the GPU work) or **Power Saving** (about 497 ms, the default, with about a third). Your output device may add more.
-- **Jam.** Play along with an audio interface input, a MIDI keyboard or your computer keyboard. MIDI uses a built-in piano, or an AU, VST3 or VST2 instrument installed on your computer.
+- **Sing/Jam.** Play along with an audio interface input, a MIDI keyboard or your computer keyboard. MIDI uses a built-in piano, or an AU, VST3 or VST2 instrument installed on your computer.
 - **Send to other apps.** Route the mix to a virtual mono output (macOS) or VB-CABLE (Windows), for example into OBS.
 - **Eight languages.** English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French and German, with light and dark appearance.
 
@@ -43,7 +43,7 @@ Download the latest build from [Releases](https://github.com/open-string/Seperat
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="The Separatit window: four stems, a Jam Track and the output menu">
+    <img src="docs/media/mixer-light.png" width="420" alt="The Separatit window: four stems, a Sing/Jam Track and the output menu">
   </picture>
 </p>
 
@@ -59,7 +59,7 @@ Stopping separation or quitting restores normal playback of the source.
 
 **Output.** Choose the output device at the bottom of the window. **Add Mono Virtual Output** creates `Separatit Mono`, which other apps can use as an input. Installing the driver asks for administrator approval and restarts the macOS audio service.
 
-**Jam.** Click **Jam** at the bottom right and choose an audio interface input or a MIDI device. With an instrument plug-in selected, the sliders button next to it (⌥⌘E) opens its editor. Rescan from the menu after installing new instruments. Without a MIDI device, Jam opens the on-screen keyboard; choose **Computer Keyboard** in the MIDI input menu or press ⌘K to play while Separatit is in front:
+**Sing/Jam.** Click **Sing/Jam** at the bottom right and choose an audio interface input or a MIDI device. With an instrument plug-in selected, the sliders button next to it (⌥⌘E) opens its editor. Rescan from the menu after installing new instruments. Without a MIDI device, Sing/Jam opens the on-screen keyboard; choose **Computer Keyboard** in the MIDI input menu or press ⌘K to play while Separatit is in front:
 
 | Keys | Action |
 | --- | --- |
@@ -73,7 +73,7 @@ Stopping separation or quitting restores normal playback of the source.
 
 The keys are shown for a US layout. Separatit goes by key position, so on other layouts use the keys in the same places.
 
-The Jam Track fader and mute control live monitoring. Your playing goes straight to the output; the separated backing keeps the model delay.
+The Sing/Jam Track fader and mute control live monitoring. Your playing goes straight to the output; the separated backing keeps the model delay.
 
 ## Windows (beta)
 

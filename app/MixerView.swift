@@ -690,7 +690,7 @@ struct IconButtonStyle: ButtonStyle {
     }
 }
 
-/// The Jam button. Like the start button, it turns to ink with a green label while it is on.
+/// The Sing/Jam button. Like the start button, it turns to ink with a green label while it is on.
 private struct PillButtonStyle: ButtonStyle {
     let active: Bool
 
@@ -708,7 +708,8 @@ private struct PillButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color(active ? Palette.active : Palette.ink))
-                .frame(width: 46, height: 24)
+                .padding(.horizontal, 14)
+                .frame(height: 24)
                 .background(Color(Palette.ink).opacity(active ? 1 : hovering ? 0.12 : 0.07), in: .capsule)
                 .contentShape([.interaction, .focusEffect], .capsule)
                 .opacity(configuration.isPressed ? 0.75 : 1)

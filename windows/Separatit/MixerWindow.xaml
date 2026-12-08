@@ -114,10 +114,10 @@
     Foreground="{DynamicResource Secondary}" />
   <StackPanel x:Name="Tracks" Margin="0,16,0,0" />
   <Grid Margin="0,16,0,0">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="56" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
    <Button x:Name="OutputButton" HorizontalAlignment="Left" FontSize="12" Content="System default output  ˅"
     Click="ShowOutput" Style="{StaticResource QuietButton}" AutomationProperties.Name="Output" />
-   <Button Grid.Column="1" x:Name="JamButton" Width="46" Height="24" Content="Jam" FontSize="12"
+   <Button Grid.Column="1" x:Name="JamButton" MinWidth="76" Height="24" Content="Sing/Jam" FontSize="12"
     Click="ToggleJam" Style="{StaticResource QuietButton}" Background="{DynamicResource Circle}" />
    <Button Grid.Column="2" x:Name="SettingsButton" FontSize="18" Content="⚙" Click="ShowSettings" Style="{StaticResource QuietButton}"
     AutomationProperties.Name="Settings" ToolTip="Settings (Ctrl+,)" />

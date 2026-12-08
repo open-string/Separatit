@@ -34,7 +34,7 @@
     "volume": "{0} volume",
     "mute": "Mute {0}",
     "unmute": "Unmute {0}",
-    "practice": "Jam",
+    "practice": "Sing/Jam",
     "chooseOutput": "Choose output device",
     "addVirtual": "Add Mono Virtual Output…",
     "virtual.installing": "Finish installing the virtual audio driver in Installer.",
@@ -64,7 +64,7 @@
     "typingVelocity": "Velocity {0}",
     "typingSustain": "Sustain",
     "typingControls": "Z/X Octave · C/V Velocity · 1/2 Bend · 3–8 Mod",
-    "jamTrack": "Jam Track",
+    "jamTrack": "Sing/Jam Track",
     "tray": "Show in system tray",
     "trayNote": "Minimize to keep the mixer in the Windows notification area.",
     "audioRouting": "Audio routing…",
@@ -117,7 +117,7 @@
     "volume": "{0}音量",
     "mute": "静音{0}",
     "unmute": "取消静音{0}",
-    "practice": "Jam",
+    "practice": "Sing/Jam",
     "chooseOutput": "选择输出设备",
     "addVirtual": "添加单声道虚拟输出…",
     "virtual.installing": "请在安装器中完成虚拟声卡驱动安装。",
@@ -147,7 +147,7 @@
     "typingVelocity": "力度 {0}",
     "typingSustain": "延音",
     "typingControls": "Z/X 八度 · C/V 力度 · 1/2 弯音 · 3–8 调制",
-    "jamTrack": "Jam 轨道",
+    "jamTrack": "Sing/Jam 轨道",
     "tray": "显示在系统托盘",
     "trayNote": "最小化后，混音器会保留在 Windows 通知区域。",
     "audioRouting": "音频路由…",
@@ -200,7 +200,7 @@
     "volume": "{0}音量",
     "mute": "將{0}靜音",
     "unmute": "取消{0}靜音",
-    "practice": "Jam",
+    "practice": "Sing/Jam",
     "chooseOutput": "選擇輸出裝置",
     "addVirtual": "新增單聲道虛擬輸出…",
     "virtual.installing": "請在安裝程式中完成虛擬音訊驅動程式安裝。",
@@ -230,7 +230,7 @@
     "typingVelocity": "力度 {0}",
     "typingSustain": "延音",
     "typingControls": "Z/X 八度 · C/V 力度 · 1/2 彎音 · 3–8 調變",
-    "jamTrack": "Jam 軌道",
+    "jamTrack": "Sing/Jam 軌道",
     "tray": "顯示於系統匣",
     "trayNote": "最小化後，混音器會保留在 Windows 通知區域。",
     "audioRouting": "音訊路由…",
@@ -283,7 +283,7 @@
     "volume": "{0}の音量",
     "mute": "{0}をミュート",
     "unmute": "{0}のミュートを解除",
-    "practice": "Jam",
+    "practice": "Sing/Jam",
     "chooseOutput": "出力デバイスを選択",
     "addVirtual": "モノラル仮想出力を追加…",
     "virtual.installing": "インストーラで仮想オーディオドライバのインストールを完了してください。",
@@ -313,7 +313,7 @@
     "typingVelocity": "ベロシティ {0}",
     "typingSustain": "サスティン",
     "typingControls": "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション",
-    "jamTrack": "Jam トラック"
+    "jamTrack": "Sing/Jam トラック"
   },
   "ko": {
     "gpuRequired": "Separatit를 사용하려면 외장 그래픽 카드(NVIDIA, AMD Radeon 또는 Intel Arc)와 최신 그래픽 드라이버가 필요합니다. 이 PC에서 외장 GPU를 찾지 못해 Separatit를 종료합니다.",
@@ -350,7 +350,7 @@
     "volume": "{0} 음량",
     "mute": "{0} 음소거",
     "unmute": "{0} 음소거 해제",
-    "practice": "Jam",
+    "practice": "Sing/Jam",
     "chooseOutput": "출력 기기 선택",
     "addVirtual": "모노 가상 출력 추가…",
     "virtual.installing": "설치 프로그램에서 가상 오디오 드라이버 설치를 완료하세요.",
@@ -380,7 +380,7 @@
     "typingVelocity": "벨로시티 {0}",
     "typingSustain": "서스테인",
     "typingControls": "Z/X 옥타브 · C/V 벨로시티 · 1/2 벤드 · 3–8 모듈레이션",
-    "jamTrack": "Jam 트랙"
+    "jamTrack": "Sing/Jam 트랙"
   },
   "es": {
     "gpuRequired": "Separatit necesita una tarjeta gráfica dedicada (NVIDIA, AMD Radeon o Intel Arc) con el controlador actualizado. No se encontró ninguna GPU dedicada en este equipo, así que Separatit se cerrará.",
@@ -417,7 +417,7 @@
     "volume": "Volumen: {0}",
     "mute": "Silenciar: {0}",
     "unmute": "Activar sonido: {0}",
-    "practice": "Jam",
+    "practice": "Sing/Jam",
     "chooseOutput": "Elegir dispositivo de salida",
     "addVirtual": "Añadir salida virtual mono…",
     "virtual.installing": "Completa la instalación del controlador de audio virtual en el instalador.",
@@ -447,7 +447,7 @@
     "typingVelocity": "Velocidad {0}",
     "typingSustain": "Sostenido",
     "typingControls": "Z/X Octava · C/V Vel. · 1/2 Bend · 3–8 Mod.",
-    "jamTrack": "Pista Jam"
+    "jamTrack": "Pista Sing/Jam"
   },
   "fr": {
     "gpuRequired": "Separatit nécessite une carte graphique dédiée (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour. Aucun GPU dédié n’a été trouvé sur ce PC, Separatit va donc se fermer.",
@@ -484,7 +484,7 @@
     "volume": "Volume : {0}",
     "mute": "Couper le son : {0}",
     "unmute": "Réactiver le son : {0}",
-    "practice": "Jam",
+    "practice": "Sing/Jam",
     "chooseOutput": "Choisir le périphérique de sortie",
     "addVirtual": "Ajouter une sortie virtuelle mono…",
     "virtual.installing": "Terminez l’installation du pilote audio virtuel dans le programme d’installation.",
@@ -514,7 +514,7 @@
     "typingVelocity": "Vélocité {0}",
     "typingSustain": "Sustain",
     "typingControls": "Z/X Octave · C/V Vél. · 1/2 Bend · 3–8 Mod.",
-    "jamTrack": "Piste Jam"
+    "jamTrack": "Piste Sing/Jam"
   },
   "de": {
     "gpuRequired": "Separatit benötigt eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber. Auf diesem PC wurde keine dedizierte GPU gefunden, daher wird Separatit beendet.",
@@ -551,7 +551,7 @@
     "volume": "Lautstärke: {0}",
     "mute": "Stummschalten: {0}",
     "unmute": "Stummschaltung aufheben: {0}",
-    "practice": "Jam",
+    "practice": "Sing/Jam",
     "chooseOutput": "Ausgabegerät wählen",
     "addVirtual": "Virtuellen Monoausgang hinzufügen…",
     "virtual.installing": "Schließe die Installation des virtuellen Audiotreibers im Installationsprogramm ab.",
@@ -581,6 +581,6 @@
     "typingVelocity": "Anschlag {0}",
     "typingSustain": "Haltepedal",
     "typingControls": "Z/X Oktave · C/V Anschlag · 1/2 Bend · 3–8 Mod.",
-    "jamTrack": "Jam-Spur"
+    "jamTrack": "Sing/Jam-Spur"
   }
 }

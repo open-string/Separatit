@@ -1,4 +1,4 @@
-"practice" = "Jam";
+"practice" = "Sing/Jam";
 "chooseOutput" = "Choose output device";
 "addVirtual" = "Add Mono Virtual Output…";
 "virtual.installing" = "Finish installing the virtual audio driver in Installer.";
@@ -44,4 +44,4 @@
 "typingVelocity" = "Velocity %d";
 "typingSustain" = "Sustain";
 "typingControls" = "Z/X Octave · C/V Velocity · 1/2 Bend · 3–8 Mod";
-"jamTrack" = "Jam Track";
+"jamTrack" = "Sing/Jam Track";

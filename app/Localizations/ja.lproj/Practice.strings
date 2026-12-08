@@ -1,4 +1,4 @@
-"practice" = "Jam";
+"practice" = "Sing/Jam";
 "chooseOutput" = "出力デバイスを選択";
 "addVirtual" = "モノラル仮想出力を追加…";
 "virtual.installing" = "インストーラで仮想オーディオドライバのインストールを完了してください。";
@@ -44,4 +44,4 @@
 "typingVelocity" = "ベロシティ %d";
 "typingSustain" = "サスティン";
 "typingControls" = "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション";
-"jamTrack" = "Jam トラック";
+"jamTrack" = "Sing/Jam トラック";

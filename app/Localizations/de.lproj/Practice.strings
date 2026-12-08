@@ -1,4 +1,4 @@
-"practice" = "Jam";
+"practice" = "Sing/Jam";
 "chooseOutput" = "Ausgabegerät wählen";
 "addVirtual" = "Virtuellen Monoausgang hinzufügen…";
 "virtual.installing" = "Schließe die Installation des virtuellen Audiotreibers im Installationsprogramm ab.";
@@ -44,4 +44,4 @@
 "typingVelocity" = "Anschlag %d";
 "typingSustain" = "Haltepedal";
 "typingControls" = "Z/X Oktave · C/V Anschlag · 1/2 Bend · 3–8 Mod.";
-"jamTrack" = "Jam-Spur";
+"jamTrack" = "Sing/Jam-Spur";

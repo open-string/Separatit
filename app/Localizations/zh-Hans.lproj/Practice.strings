@@ -1,4 +1,4 @@
-"practice" = "Jam";
+"practice" = "Sing/Jam";
 "chooseOutput" = "选择输出设备";
 "addVirtual" = "添加单声道虚拟输出…";
 "virtual.installing" = "请在安装器中完成虚拟声卡驱动安装。";
@@ -44,4 +44,4 @@
 "typingVelocity" = "力度 %d";
 "typingSustain" = "延音";
 "typingControls" = "Z/X 八度 · C/V 力度 · 1/2 弯音 · 3–8 调制";
-"jamTrack" = "Jam 轨道";
+"jamTrack" = "Sing/Jam 轨道";

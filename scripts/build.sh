@@ -101,9 +101,14 @@ swiftc -swift-version 5 -target "$swift_target" -O -I engine \
     -framework Metal -framework CoreGraphics -framework Accelerate -framework CoreAudioKit -lc++ -o "$bundle/MacOS/Separatit"
 
 iconset="$staging/Separatit.iconset"
-swiftc -swift-version 5 -target "$swift_target" \
-    "$sources/MakeIcon.swift" "$sources/SplitMark.swift" "$sources/Theme.swift" -o "$staging/make-icon"
-"$staging/make-icon" "$iconset"
+mkdir -p "$iconset"
+for size in 32 128 256 512; do
+    if [[ "$size" != 32 ]]; then
+        sips -z "$size" "$size" docs/media/icon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    fi
+    pixels=$((size * 2))
+    sips -z "$pixels" "$pixels" docs/media/icon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
 iconutil -c icns "$iconset" -o "$bundle/Resources/Separatit.icns"
 
 app="$staging/Separatit.app"
