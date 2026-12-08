@@ -82,15 +82,8 @@ struct MixerView: View {
                 sourceDetails
             }
             Spacer(minLength: 16)
-            Button(action: model.resetMix) { Image(systemName: "arrow.counterclockwise") }
-                .buttonStyle(IconButtonStyle())
-                .disabled(!model.canReset)
-                .help("\(strings.resetHelp) (⌘0)")
-                .accessibilityLabel(strings.reset)
-                .frame(height: 40)
             SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
                 .frame(height: 40)
-                .padding(.leading, 12)
         }
     }
 
