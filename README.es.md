@@ -35,7 +35,7 @@ Descarga la última versión desde [Releases](https://github.com/open-string/Sep
 - **Cuatro pistas.** Voces, bajo, batería y otros, cada una con su volumen, su silencio y su medidor de nivel (−48 a 0 dBFS). Haz doble clic en un regulador para volver al 100 %.
 - **Elige la latencia.** En **Ajustes**, elige **Baja latencia** (unos 337 ms; recomendado en un Mac con M4 o posterior), **Estándar** (unos 417 ms, con la mitad de carga de GPU aproximadamente) o **Ahorro de energía** (unos 497 ms, la opción predeterminada, con un tercio aproximadamente). Tu dispositivo de salida puede añadir algo más.
 - **Sing/Jam.** Toca encima con la entrada de una interfaz de audio, un teclado MIDI o el teclado del ordenador. El MIDI usa un piano integrado o un instrumento AU, VST3 o VST2 instalado en tu ordenador.
-- **Envío a otras apps.** Envía la mezcla a una salida virtual mono (macOS) o a VB-CABLE (Windows), por ejemplo para usarla en OBS.
+- **Envío a otras apps.** Envía la mezcla a una salida virtual de dos pistas (macOS) o a VB-CABLE (Windows), por ejemplo para usarla en OBS.
 - **Ocho idiomas.** Inglés, chino simplificado, chino tradicional, japonés, coreano, español, francés y alemán, con apariencia clara y oscura.
 
 ## Uso en macOS
@@ -57,7 +57,7 @@ Al detener la separación o salir de la app, la fuente vuelve a sonar con normal
 
 **Barra de menús.** El icono de la barra de menús está activado por defecto. Al minimizar, la ventana y el icono del Dock se ocultan y la separación sigue en marcha. Haz clic en el icono para abrir un panel con el interruptor Separatit y el volumen de cada pista, desde el que también puedes volver a abrir la ventana; haz clic derecho para iniciar o detener la separación, o para salir. Cerrar la ventana cierra la app. Si desactivas el icono en **Ajustes** (⌘,), la ventana se minimizará al Dock.
 
-**Salida.** Elige el dispositivo de salida en la parte inferior de la ventana. **Añadir salida virtual mono…** crea `Separatit Mono`, que otras apps pueden usar como entrada. La instalación del controlador pide la aprobación de un administrador y reinicia el servicio de audio de macOS.
+**Salida.** Elige el dispositivo de salida en la parte inferior de la ventana. **Añadir salida virtual de dos pistas…** crea `Separatit 2-Track`, que otras apps pueden usar como entrada. La instalación del controlador pide la aprobación de un administrador y reinicia el servicio de audio de macOS.
 
 **Sing/Jam.** Haz clic en **Sing/Jam**, abajo a la derecha, y elige la entrada de una interfaz de audio o un dispositivo MIDI. Con un instrumento de módulo seleccionado, el botón de reguladores que hay a su lado (⌥⌘E) abre su editor. Después de instalar instrumentos nuevos, elige **Volver a buscar módulos** en el menú.
 

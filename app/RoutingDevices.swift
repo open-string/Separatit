@@ -81,7 +81,7 @@ enum PracticeInput: Equatable {
 }
 
 struct VirtualAudioDevice {
-    static let monoOutput = Self(uid: "SonicanvasVA_StemMixerMono_UID", name: "Separatit Mono", channels: 1)
+    static let twoTrackOutput = Self(uid: "SonicanvasVA_StemMixerTwoTrack_UID", name: "Separatit 2-Track", channels: 2)
     static let systemInput = Self(uid: "SonicanvasVA_StemMixerSystem_UID", name: "Separatit System Audio", channels: 2)
     let uid: String
     let name: String

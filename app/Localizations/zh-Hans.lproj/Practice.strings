@@ -1,9 +1,9 @@
 "practice" = "Sing/Jam";
 "chooseOutput" = "选择输出设备";
-"addVirtual" = "添加单声道虚拟输出…";
+"addVirtual" = "添加双轨虚拟输出…";
 "virtual.installing" = "请在安装器中完成虚拟声卡驱动安装。";
 "virtual.creating" = "正在创建虚拟输出…";
-"virtual.failed" = "无法创建单声道虚拟输出。";
+"virtual.failed" = "无法创建双轨虚拟输出。";
 "chooseInput" = "选择乐器输入";
 "noInput" = "无乐器输入";
 "audioInputs" = "音频输入";

@@ -207,7 +207,7 @@ struct MixerView: View {
                     model.selectOutput(endpoint.uid)
                 }
             }
-            if !model.outputs.contains(where: { $0.uid == VirtualAudioDevice.monoOutput.uid }) {
+            if !model.outputs.contains(where: { $0.uid == VirtualAudioDevice.twoTrackOutput.uid }) {
                 Divider()
                 Button(action: model.addVirtualOutput) {
                     Label(language.practiceText("addVirtual"), systemImage: "plus")

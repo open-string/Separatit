@@ -1,9 +1,9 @@
 "practice" = "Sing/Jam";
 "chooseOutput" = "출력 기기 선택";
-"addVirtual" = "모노 가상 출력 추가…";
+"addVirtual" = "2트랙 가상 출력 추가…";
 "virtual.installing" = "설치 프로그램에서 가상 오디오 드라이버 설치를 완료하세요.";
 "virtual.creating" = "가상 출력 생성 중…";
-"virtual.failed" = "모노 가상 출력을 만들 수 없습니다.";
+"virtual.failed" = "2트랙 가상 출력을 만들 수 없습니다.";
 "chooseInput" = "악기 입력 선택";
 "noInput" = "악기 입력 없음";
 "audioInputs" = "오디오 입력";

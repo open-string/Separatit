@@ -1,9 +1,9 @@
 "practice" = "Sing/Jam";
 "chooseOutput" = "Elegir dispositivo de salida";
-"addVirtual" = "Añadir salida virtual mono…";
+"addVirtual" = "Añadir salida virtual de dos pistas…";
 "virtual.installing" = "Completa la instalación del controlador de audio virtual en el instalador.";
 "virtual.creating" = "Creando salida virtual…";
-"virtual.failed" = "No se pudo crear la salida virtual mono.";
+"virtual.failed" = "No se pudo crear la salida virtual de dos pistas.";
 "chooseInput" = "Elegir entrada de instrumento";
 "noInput" = "Sin entrada de instrumento";
 "audioInputs" = "Entradas de audio";

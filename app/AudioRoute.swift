@@ -148,6 +148,7 @@ final class AudioRoute {
     private var feedbackCanceller: OpaquePointer?
     private(set) var midiMonitor: MIDIPracticeMonitor?
     private(set) var instrumentLoadFailed = false
+    private let splitVirtualTracks: Bool
     private var leftChannel = 0
     private var rightChannel: Int?
     private let controls: MixControls
@@ -160,6 +161,7 @@ final class AudioRoute {
         self.meters = meters
         jamGain = JamGain(level: controls.jamTarget, rate: request.output.rate)
         let output = request.output
+        splitVirtualTracks = output.loopback && output.outputs == 2 && output.uid != VirtualAudioDevice.systemInput.uid
         let tapProcesses: [AudioObjectID]?
         let loopback: AudioEndpoint?
         switch request.source {
@@ -241,7 +243,7 @@ final class AudioRoute {
             }
             guard ready else { throw RouteError.noChannels }
 
-            let stereo = HAL.stereoChannels(output.id)
+            let stereo = splitVirtualTracks ? (0, 1) : HAL.stereoChannels(output.id)
             leftChannel = stereo.0 < output.outputs ? stereo.0 : 0
             rightChannel = output.outputs < 2 ? nil : (stereo.1 < output.outputs ? stereo.1 : 1)
             if rightChannel == leftChannel { rightChannel = leftChannel == 0 ? 1 : 0 }
@@ -358,10 +360,13 @@ final class AudioRoute {
         let outputR = rightChannel.flatMap { AudioChannel.find($0, in: outputs) }
         if rightChannel != nil && outputR == nil { return }
 
+        // A two-channel virtual output exposes independent mono tracks. The buffers
+        // were cleared above, so track 2 stays silent unless the mic writes to it.
+        let mixRight = splitVirtualTracks ? nil : outputR
         if let renderer, let captureChannel {
             let inputL = AudioChannel.find(captureChannel, in: inputs)
             let inputR = AudioChannel.find(captureChannel + 1, in: inputs)
-            renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: outputR)
+            renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: mixRight)
         }
 
         // Practice audio is mixed at the device rate after the model's delay line.
@@ -373,15 +378,16 @@ final class AudioRoute {
             let dac = outputTime.mFlags.contains(.sampleTimeValid) ? outputTime.mSampleTime : .nan
             jamPeak = jamGain.mixMicrophone(live, at: adc, into: outputL, right: outputR, at: dac, afc: feedbackCanceller)
         } else if let live {
-            let frames = min(live.frames, outputL.frames, outputR?.frames ?? outputL.frames)
+            guard let destination = splitVirtualTracks ? outputR : outputL else { return }
+            let frames = min(live.frames, destination.frames, mixRight?.frames ?? destination.frames)
             for frame in 0..<frames {
                 let sample = live[frame] * jamGain.next()
-                outputL[frame] = monitorSum(outputL[frame], sample)
-                if let outputR { outputR[frame] = monitorSum(outputR[frame], sample) }
+                destination[frame] = monitorSum(destination[frame], sample)
+                if let mixRight { mixRight[frame] = monitorSum(mixRight[frame], sample) }
                 jamPeak = max(jamPeak, abs(sample))
             }
         } else if let midiMonitor {
-            jamPeak = midiMonitor.mix(into: outputL, right: outputR, gain: &jamGain)
+            jamPeak = midiMonitor.mix(into: outputL, right: mixRight, gain: &jamGain)
         }
         meters.recordJam(jamPeak)
     }

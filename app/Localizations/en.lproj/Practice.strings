@@ -1,9 +1,9 @@
 "practice" = "Sing/Jam";
 "chooseOutput" = "Choose output device";
-"addVirtual" = "Add Mono Virtual Output…";
+"addVirtual" = "Add Two-Track Virtual Output…";
 "virtual.installing" = "Finish installing the virtual audio driver in Installer.";
 "virtual.creating" = "Creating virtual output…";
-"virtual.failed" = "Couldn’t create a mono virtual output.";
+"virtual.failed" = "Couldn’t create a two-track virtual output.";
 "chooseInput" = "Choose instrument input";
 "noInput" = "No Instrument Input";
 "audioInputs" = "Audio Inputs";

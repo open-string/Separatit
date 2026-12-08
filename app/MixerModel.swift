@@ -373,11 +373,11 @@ private final class RouteWorker: @unchecked Sendable {
 
         virtualStatus = .creating
         DispatchQueue.global(qos: .userInitiated).async {
-            let success = (try? VirtualAudioDevice.monoOutput.create()) != nil
+            let success = (try? VirtualAudioDevice.twoTrackOutput.create()) != nil
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.virtualStatus = success ? .idle : .failed
-                if success { self.selectOutput(VirtualAudioDevice.monoOutput.uid) }
+                if success { self.selectOutput(VirtualAudioDevice.twoTrackOutput.uid) }
             }
         }
     }
