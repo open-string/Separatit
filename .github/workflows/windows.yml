@@ -14,6 +14,10 @@ on:
       probe_devices:
         type: boolean
         default: false
+      probe_player:
+        type: choice
+        default: edge
+        options: [edge, netease]
       probe_runner:
         type: choice
         options: [windows-2025, windows-11-arm]
@@ -51,6 +55,22 @@ jobs:
             Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Parent,DEVPKEY_Device_Service,DEVPKEY_Device_HardwareIds,DEVPKEY_Device_ContainerId |
               Select-Object InstanceId,KeyName,@{n='Value';e={$_.Data -join ';'}} | Format-List
           }
+      - name: Install the signed NetEase desktop client on the test machine
+        if: inputs.probe_player == 'netease'
+        shell: pwsh
+        run: |
+          $setup = "$env:RUNNER_TEMP/netease.exe"
+          Invoke-WebRequest 'https://d8.music.126.net/dmusic2/NeteaseCloudMusic_Music_official_3.1.44.205670_64.exe' -OutFile $setup -TimeoutSec 80
+          if ((Get-FileHash $setup).Hash -ne '33BCA136782E4F442220F875DF856CAC06FBA2031FBE741663DA0D0A807CDA03') { throw 'Wrong NetEase installer.' }
+          if ((Get-AuthenticodeSignature $setup).Status -ne 'Valid') { throw 'Unsigned NetEase installer.' }
+          $folder = "$env:RUNNER_TEMP/CloudMusic"
+          $installer = Start-Process $setup -ArgumentList '/S',"/D=$folder" -PassThru
+          if (!$installer.WaitForExit(65000)) { throw 'The NetEase installer did not finish.' }
+          $exe = Get-ChildItem -Path $folder,"$env:ProgramFiles/NetEase","${env:ProgramFiles(x86)}/NetEase" -Filter cloudmusic.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$exe) { throw 'NetEase did not install its desktop executable.' }
+          Get-Process cloudmusic -ErrorAction SilentlyContinue | Stop-Process -Force
+          Write-Host "NetEase $($exe.VersionInfo.FileVersion) at $($exe.FullName)"
+          "NETEASE_TEST_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
       - name: Exercise the player with the reference kit's WASAPI capture library
         shell: pwsh
         env:
@@ -112,6 +132,27 @@ jobs:
           }
           '@
           [IO.File]::WriteAllText($checks, [IO.File]::ReadAllText($checks).Replace('foreach (uint owner in owners) saved', "$muteTest`n            foreach (uint owner in owners) saved"))
+          if ($env:NETEASE_TEST_EXE) {
+            $setupPlayer = @'
+            if (Environment.GetEnvironmentVariable("NETEASE_TEST_EXE") is not null)
+            {
+                string song = Path.Combine(fixture.FullName, "Separatit route test.wav");
+                var sine = new SignalGenerator(48000,2){ Frequency=440, Type=SignalGeneratorType.Sin, Gain=.15 };
+                using(var wav = new WaveFileWriter(song, new WaveFormat(48000,16,2))) {
+                    var block = new float[96000]; sine.Read(block,0,block.Length);
+                    for(int second=0;second<140;second++) wav.WriteSamples(block,0,block.Length);
+                }
+                start.ArgumentList.Add(song);
+                Console.WriteLine("Playing local WAV with the NetEase desktop client");
+            }
+            else if (useBrowser)
+            '@
+            $net=[IO.File]::ReadAllText($checks).Replace('new ProcessStartInfo(useBrowser ? edge : Environment.ProcessPath!)',
+              'new ProcessStartInfo(Environment.GetEnvironmentVariable("NETEASE_TEST_EXE") ?? (useBrowser ? edge : Environment.ProcessPath!))').Replace('if (useBrowser)', $setupPlayer)
+            $net=$net.Replace('using var child = Process.Start(start)!;', 'using var launched = Process.Start(start)!; Thread.Sleep(3500); using var reopen=Process.Start(start); Thread.Sleep(1300); using var child = Process.GetProcessesByName("cloudmusic").Where(p=>p.MainWindowHandle!=IntPtr.Zero).OrderBy(p=>p.StartTime).FirstOrDefault() ?? launched;')
+            $net=$net.Replace('player = useBrowser ? "Microsoft Edge / Web Audio" : "DirectSound"', 'player = "NetEase Cloud Music 3.1.44.205670"')
+            [IO.File]::WriteAllText($checks,$net)
+          }
           $mixTest = @'
           if (Environment.GetEnvironmentVariable("RUNNER_ARCH") == "X64")
           {
