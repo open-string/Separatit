@@ -197,12 +197,10 @@ import SwiftUI
     }
 
     /// The app icon's mark, as a template that macOS colors to suit the menu bar.
-    private static let icon: NSImage = {
-        let image = NSImage(size: NSSize(width: 19, height: 16), flipped: false) { bounds in
-            NSColor.black.setFill()
-            NSBezierPath(cgPath: SplitMark(lineWidth: 1.5).path(in: bounds).cgPath).fill()
-            return true
-        }
+    private static let icon: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "MenuBarWave", withExtension: "png"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.size = NSSize(width: 19, height: 7.2)
         image.isTemplate = true
         return image
     }()

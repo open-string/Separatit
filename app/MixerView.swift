@@ -186,7 +186,7 @@ struct MixerView: View {
             ))
             .toggleStyle(.button)
             .buttonStyle(PillButtonStyle(active: model.practiceEnabled))
-            .frame(width: Column.volume)
+            .fixedSize(horizontal: true, vertical: false)
             SettingsLink { Image(systemName: "gearshape") }
                 .buttonStyle(IconButtonStyle())
                 .help("\(strings.settings) (⌘,)")

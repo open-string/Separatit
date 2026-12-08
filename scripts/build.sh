@@ -53,6 +53,7 @@ bundle="$staging/Separatit.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources/models"
 cp "$sources/Info.plist" "$bundle/Info.plist"
 cp "$model" "$bundle/Resources/models/"
+cp "$sources/MenuBarWave.png" "$bundle/Resources/"
 # These translate the permission prompt, and tell macOS which languages its own menus can use.
 plutil -lint -s "$sources"/Localizations/*.lproj/InfoPlist.strings
 cp -R "$sources"/Localizations/*.lproj "$bundle/Resources/"
