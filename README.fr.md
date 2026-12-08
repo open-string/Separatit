@@ -17,7 +17,7 @@ Separatit écoute ce qui est en cours de lecture (tout le système, ou une seule
 | Plateforme | État | Configuration requise |
 | --- | --- | --- |
 | macOS | [Télécharger pour Mac · DMG notarié · build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 ou version ultérieure |
-| Windows | [Télécharger la bêta Windows](https://openstring.fyi/download) | Windows 11 x64 et un GPU dédié (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour |
+| Windows | [Télécharger la bêta Windows](https://openstring.fyi/download) | (Bêta publiée) Windows 11 x64 et un GPU dédié (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour |
 
 Le guide macOS ci-dessous décrit la version 0.2.0, build 16, de ce dépôt. [Versions sur GitHub](https://github.com/open-string/Seperatit/releases)
 
@@ -28,6 +28,7 @@ Le guide macOS ci-dessous décrit la version 0.2.0, build 16, de ce dépôt. [Ve
 - **N’importe quelle source.** Séparez toute la sortie du système, ou choisissez une app en cours d’exécution.
 - **Quatre pistes.** Voix, basse, batterie et autres, chacune avec son volume, sa coupure du son et son indicateur de niveau (−48 à 0 dBFS). Double-cliquez sur un curseur pour le ramener à 100 %.
 - Sur Mac, le mode **Faible latence** ajoute environ 337 ms (M4 ou plus récent conseillé), le mode **Standard** environ 417 ms et le mode **Économie d’énergie** environ 577 ms. Ce dernier, activé par défaut, sollicite le moins le GPU. La latence du périphérique de sortie s’y ajoute.
+- Sur Mac, le mode léger exécute SCNet sur le processeur avec environ 1157 ms de latence.
 - **Sing/Jam** permet de chanter au micro ou de jouer avec un instrument MIDI, le clavier de l’ordinateur ou les pads à l’écran. La batterie synthé intégrée est sélectionnée par défaut. Mac et Windows acceptent les instruments VST3 et VST2. Le Mac prend aussi en charge les Audio Units.
 - **Envoi vers d’autres apps.** Envoyez le mix vers une sortie virtuelle à deux pistes (macOS) ou vers VB-CABLE (Windows), par exemple pour l’utiliser dans OBS.
 - **Huit langues.** Anglais, chinois simplifié, chinois traditionnel, japonais, coréen, espagnol, français et allemand, avec une apparence claire ou sombre.
@@ -90,7 +91,7 @@ Le fader et la coupure du son de **Sing/Jam** s’appliquent à l’écoute. Vot
 
 ## Windows (bêta)
 
-La version Windows exécute la séparation sur un **GPU dédié** via Vulkan. Sur un PC qui n’en a pas, elle explique cette exigence et se ferme.
+Dans la version Windows compilée depuis ce dépôt, le mode automatique utilise S′ Balanced sur un GPU Vulkan dédié ou SCNet sur le processeur en l’absence de GPU dédié. Vous pouvez choisir **Paramètres → Moteur de séparation → SCNet (CPU)**. Le processeur x64 doit prendre en charge AVX2 et FMA.
 
 C’est une bêta. Son chemin de calcul Vulkan a été vérifié sur Apple Silicon via MoltenVK et produit les mêmes pistes que l’app Mac. La version Windows réussit la CI sur des machines sans GPU. Elle doit encore être testée sur de vraies cartes NVIDIA, AMD et Intel Arc. Consultez [windows/README.md](windows/README.md) pour l’exécution, le routage audio avec VB-CABLE et la compilation.
 

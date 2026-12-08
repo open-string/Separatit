@@ -26,7 +26,7 @@ internal static class Program
     {
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         if (args is ["--tone"]) return PlayTone();
-        if (args.Length != 3) return 2;
+        if (args.Length is not (3 or 4)) return 2;
         Directory.CreateDirectory(args[1]);
         var report = new Dictionary<string, object>
         {
@@ -65,6 +65,7 @@ internal static class Program
         });
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
+        if (args.Length == 4) Stage("packagedStartup", () => VerifyStartup(args[3]));
         Stage("window", () => VerifyWindow(args[1]));
         File.WriteAllText(Path.Combine(args[1], "windows-smoke.json"),
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
@@ -210,6 +211,38 @@ internal static class Program
         output.Stop();
         return 0;
     }
+
+    private static object VerifyStartup(string exe)
+    {
+        using var app = Process.Start(new ProcessStartInfo(Path.GetFullPath(exe)) { UseShellExecute = false })
+            ?? throw new InvalidOperationException("Could not start packaged Separatit.");
+        try
+        {
+            var timer = Stopwatch.StartNew();
+            while (!app.HasExited && timer.Elapsed < TimeSpan.FromSeconds(20))
+            {
+                app.Refresh();
+                var handle = app.MainWindowHandle;
+                if (handle != IntPtr.Zero)
+                {
+                    var windowClass = new System.Text.StringBuilder(256);
+                    GetClassName(handle, windowClass, windowClass.Capacity);
+                    if (windowClass.ToString().StartsWith("HwndWrapper", StringComparison.Ordinal) &&
+                        app.MainWindowTitle.Contains("Separatit", StringComparison.Ordinal))
+                        return new { status = "passed", title = app.MainWindowTitle };
+                }
+                Thread.Sleep(100);
+            }
+            throw new InvalidOperationException("The packaged mixer did not open its main WPF window.");
+        }
+        finally
+        {
+            if (!app.HasExited) { app.Kill(entireProcessTree: true); app.WaitForExit(); }
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int length);
 
     private static object VerifyWindow(string output)
     {

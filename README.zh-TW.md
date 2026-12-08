@@ -17,7 +17,7 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 | 平台 | 狀態 | 需求 |
 | --- | --- | --- |
 | macOS | [下載 Mac 版 · 已公證 DMG · Build 12](https://openstring.fyi/zh/download) | Apple Silicon，macOS 14.1 或更新版本 |
-| Windows | [下載 Windows 測試版](https://openstring.fyi/zh/download) | Windows 11 x64，並配備獨立顯示卡（NVIDIA、AMD Radeon 或 Intel Arc），驅動程式保持最新 |
+| Windows | [下載 Windows 測試版](https://openstring.fyi/zh/download) | (已發佈的測試版) Windows 11 x64，並配備獨立顯示卡（NVIDIA、AMD Radeon 或 Intel Arc），驅動程式保持最新 |
 
 下方 macOS 使用說明以本儲存庫的 0.2.0 Build 16 為準。 [GitHub 發布紀錄](https://github.com/open-string/Seperatit/releases)
 
@@ -28,6 +28,7 @@ Separatit 可以擷取整個系統的聲音，也可以只擷取某個應用程�
 - **任何音源**：分離整個系統的輸出，或只分離一個正在執行的應用程式。
 - **四條音軌**：人聲、貝斯、鼓和其他樂器，各自可調整音量、靜音，並顯示電平（−48 到 0 dBFS）。按兩下滑桿即可恢復為 100%。
 - Mac 提供三種分離延遲。「低延遲」約 337 毫秒，建議 M4 或更新晶片使用。「標準」約 417 毫秒，預設的「省電」約 577 毫秒，GPU 負載最低。輸出裝置還會增加自身的延遲。
+- Mac 的「輕量」模式使用 CPU 執行 SCNet，分離延遲約 1157 毫秒。
 - **Sing/Jam** 可接麥克風跟唱，也能用 MIDI、電腦鍵盤或螢幕鼓墊伴奏。預設音色是內建合成爵士鼓。Mac 和 Windows 都支援 VST3 和 VST2 樂器，Mac 也支援 AU。
 - **送到其他應用程式**：把混音送到雙軌虛擬輸出（macOS）或 VB-CABLE（Windows），例如給 OBS 使用。
 - **八種語言**：英文、簡體中文、繁體中文、日文、韓文、西班牙文、法文和德文，並支援淺色和深色外觀。
@@ -88,7 +89,7 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 ## Windows（Beta）
 
-Windows 版透過 Vulkan 在**獨立顯示卡**上執行分離。電腦沒有獨立顯示卡時，應用程式會說明這項需求並結束。
+從此儲存庫建置的 Windows 版在「自動」模式下優先使用獨立 Vulkan 顯示卡執行 S′ Balanced。沒有獨顯時會使用 CPU 執行 SCNet。也可以在**設定 → 分離引擎 → SCNet (CPU)** 中手動切換。CPU 分離需要支援 AVX2 和 FMA 的 x64 處理器。
 
 目前是 Beta 版：Vulkan 運算路徑已在 Apple Silicon 上透過 MoltenVK 驗證，分離結果與 Mac 版一致；Windows 建置也在沒有 GPU 的 CI 虛擬機上通過測試。它仍需要在真實的 NVIDIA、AMD 和 Intel Arc 顯示卡上測試。執行方式、VB-CABLE 音訊路由和建置步驟請見 [windows/README.md](windows/README.md)。
 

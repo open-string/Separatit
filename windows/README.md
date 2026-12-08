@@ -2,9 +2,7 @@
 
 Separatit for Windows is a native WPF mixer for Windows 11 x64. The Windows x64 beta is available on Openstring. You can build it from this repository. [Download for Windows](https://openstring.fyi/download) · [Build instructions](#building)
 
-Windows loads the same Sonicanvas S′ Balanced FP16 GGUF as the Mac app, with the same four stems and 700 Hz bass filter. [Bundled weights](../models/sprime_k13000ema_f16.gguf) · [SubRoformer model and paper citation](../README.md#model-and-citation)
-
-The separator runs on a **discrete GPU** through Vulkan. Supported cards are NVIDIA, AMD Radeon and Intel Arc, with a current driver. Integrated graphics are not used. When Separatit starts on a PC without a discrete GPU, it explains the requirement and closes.
+Builds from this repository include two separation models. **Automatic** uses S′ Balanced on a discrete Vulkan GPU and SCNet on the CPU when no discrete GPU is detected. To use SCNet on a GPU-equipped PC, choose **Settings → Separation engine → SCNet (CPU)**. Windows x64 separation requires AVX2 and FMA. The published beta linked above uses S′ Balanced and requires a discrete GPU. [S′ Balanced weights](../models/sprime_k13000ema_f16.gguf) · [SCNet weights](../models/scnet_plain_t80_f32.gguf) · [Model references](../README.md#model-and-citation)
 
 The audio host uses WASAPI and WinMM MIDI.
 
@@ -12,12 +10,12 @@ The audio host uses WASAPI and WinMM MIDI.
 
 ## Running the app
 
-Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build includes the Windows desktop runtime and the GGUF model. The Windows executables are not signed yet, so Windows SmartScreen may ask you to confirm the first launch. Load Windows x64 VST2 or VST3 instruments.
+Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build includes the Windows desktop runtime and the model weights. The Windows executables are not signed yet, so Windows SmartScreen may ask you to confirm the first launch. Load Windows x64 VST2 or VST3 instruments.
 
 - **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
 - **Output** selects an active WASAPI render endpoint and offers VB-CABLE setup when needed.
 - **Sing/Jam** accepts an audio-interface input, a MIDI controller or the computer keyboard. The default synth drum kit has ten clickable pads. The instrument menu also offers the built-in piano and installed Windows VST2 or VST3 instruments. The Sing/Jam fader controls live monitoring, and the sliders button opens the selected plug-in editor.
-- **Settings** provides appearance, language, audio routing and a system tray option. The first-run interface uses the same compact mixer layout as the Mac version.
+- **Settings** provides engine selection, appearance, language, audio routing and a system tray option. The first-run interface uses the same compact mixer layout as the Mac version.
 
 ## Sending to another app
 

@@ -17,7 +17,7 @@ Separatit hört mit, was gerade abgespielt wird (das ganze System oder eine einz
 | Plattform | Status | Voraussetzungen |
 | --- | --- | --- |
 | macOS | [Mac-Download · notarisiertes DMG · Build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 oder neuer |
-| Windows | [Windows-Beta herunterladen](https://openstring.fyi/download) | Windows 11 x64 und eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber |
+| Windows | [Windows-Beta herunterladen](https://openstring.fyi/download) | (Veröffentlichte Beta) Windows 11 x64 und eine dedizierte Grafikkarte (NVIDIA, AMD Radeon oder Intel Arc) mit aktuellem Treiber |
 
 Die folgende Mac-Anleitung bezieht sich auf Version 0.2.0, Build 16 in diesem Repository. [GitHub-Releases](https://github.com/open-string/Seperatit/releases)
 
@@ -27,7 +27,8 @@ Die folgende Mac-Anleitung bezieht sich auf Version 0.2.0, Build 16 in diesem Re
 
 - **Jede Quelle.** Trenne die gesamte Systemausgabe oder wähle eine laufende App aus.
 - **Vier Spuren.** Gesang, Bass, Schlagzeug und Andere, jeweils mit eigener Lautstärke, Stummschaltung und Pegelanzeige (−48 bis 0 dBFS). Ein Doppelklick auf einen Regler setzt ihn auf 100 % zurück.
-- Auf dem Mac stehen drei Latenzstufen zur Wahl. **Niedrige Latenz** liegt bei etwa 337 ms (empfohlen ab M4), **Standard** bei 417 ms und **Energie sparen** bei 577 ms. Der voreingestellte Energiesparmodus benötigt am wenigsten GPU-Zeit. Hinzu kommt die Latenz des Ausgabegeräts.
+- Auf dem Mac stehen drei GPU-Latenzstufen zur Wahl. **Niedrige Latenz** liegt bei etwa 337 ms (empfohlen ab M4), **Standard** bei 417 ms und **Energie sparen** bei 577 ms. Der voreingestellte Energiesparmodus benötigt am wenigsten GPU-Zeit. Hinzu kommt die Latenz des Ausgabegeräts.
+- Auf dem Mac läuft SCNet im Modus „Leicht“ auf der CPU mit etwa 1157 ms Latenz.
 - Mit **Sing/Jam** kannst du über ein Mikrofon mitsingen oder mit MIDI, der Computertastatur oder den Drum-Pads auf dem Bildschirm mitspielen. Das integrierte Synth-Drumkit ist voreingestellt. Mac und Windows unterstützen VST3- und VST2-Instrumente, auf dem Mac stehen auch Audio Units zur Verfügung.
 - **An andere Apps senden.** Leite den Mix an einen virtuellen Zweispurausgang (macOS) oder an VB-CABLE (Windows) weiter, zum Beispiel in OBS.
 - **Acht Sprachen.** Englisch, vereinfachtes Chinesisch, traditionelles Chinesisch, Japanisch, Koreanisch, Spanisch, Französisch und Deutsch, mit hellem und dunklem Erscheinungsbild.
@@ -90,7 +91,7 @@ Fader und Stummschaltung für **Sing/Jam** steuern das Mithören. Dein Spiel geh
 
 ## Windows (Beta)
 
-Die Windows-Version führt die Trennung über Vulkan auf einer **dedizierten Grafikkarte** aus. Auf einem PC ohne dedizierte Grafikkarte erklärt sie diese Voraussetzung und beendet sich.
+Windows-Builds aus diesem Repository nutzen im Automatikmodus S′ Balanced auf einer dedizierten Vulkan-GPU. Ohne dedizierte GPU läuft SCNet auf der CPU. Unter **Einstellungen → Trennmodell → SCNet (CPU)** lässt sich die CPU auch manuell auswählen. Voraussetzung ist eine x64-CPU mit AVX2 und FMA.
 
 Sie ist eine Beta. Ihr Vulkan-Rechenpfad wurde auf Apple Silicon über MoltenVK geprüft und liefert dieselben Spuren wie die Mac-App. Der Windows-Build besteht die CI auf Maschinen ohne GPU. Tests auf echten Karten von NVIDIA, AMD und Intel Arc stehen noch aus. Ausführung, Audio-Routing mit VB-CABLE und Build sind in [windows/README.md](windows/README.md) beschrieben.
 

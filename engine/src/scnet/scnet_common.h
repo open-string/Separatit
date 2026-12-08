@@ -1,4 +1,4 @@
-// scnet_common.h — WAV I/O and the rect-window STFT/iSTFT shared by the
+// scnet_common.h — windowed STFT/iSTFT shared by the
 // native SCNet inference programs. Extracted from scnet_infer.cpp (validated
 // against the torch pipeline to 139 dB round-trip / 2e-7 bins).
 

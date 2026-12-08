@@ -83,9 +83,13 @@ public:
             require(p, nd, 8);
             tensors_[i].shape.resize(nd);
             size_t numel = 1;
-            for (uint64_t d = 0; d < nd; ++d) { tensors_[i].shape[d] = rd_u64(p); require(buf_.data(), tensors_[i].shape[d], numel);
-                if (!tensors_[i].shape[d]) throw std::runtime_error("empty SCNet tensor");
-                numel *= tensors_[i].shape[d]; }
+            for (uint64_t d = 0; d < nd; ++d) {
+                const auto extent = rd_u64(p);
+                if (extent == 0) throw std::runtime_error("empty SCNet tensor");
+                require(buf_.data(), extent, numel);
+                tensors_[i].shape[d] = extent;
+                numel *= extent;
+            }
             uint64_t off = rd_u64(p);
             tensors_[i].offset = off;
             tensors_[i].numel = numel;

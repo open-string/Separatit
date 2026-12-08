@@ -5,6 +5,7 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ## [Unreleased]
 
 ### Added
+- Run plain SCNet on the CPU in the Mac Lightweight tier or Windows separation settings. Windows automatically selects SCNet on PCs without a discrete Vulkan GPU.
 - Play the built-in synth drum kit from MIDI pads, the computer keyboard or the on-screen pads in Sing/Jam.
 - Automatically cancel acoustic feedback when monitoring a microphone on macOS and Windows.
 

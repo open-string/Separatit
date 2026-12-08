@@ -19,6 +19,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <exception>
 #include <filesystem>
 #include <functional>
 #if defined(__x86_64__) || defined(_M_X64)
@@ -75,7 +76,7 @@ struct ScopeP {
     ~ScopeP() {
         double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         Prof::get().add(k, s);
-        Prof::get().cnt[k]++;
+        Prof::get().bump(k);
     }
 };
 #ifdef SCRATCH_PROF
@@ -94,7 +95,8 @@ struct Pool {
     struct Chunk {
         const std::function<void(int, int)>* fn;
         int b, e;
-        std::atomic<int>* remain;
+        int* remain;
+        std::exception_ptr* error;
     };
     std::deque<Chunk> q;
     std::mutex mu;
@@ -111,57 +113,71 @@ struct Pool {
         return n;
     }
 
-    Pool() {  // workers start with the singleton (magic static = thread-safe)
-        for (int i = 1; i < Pool::nworker(); i++)
-            th.emplace_back([this] {
-                for (;;) {
-                    Pool::Chunk c;
-                    {
-                        std::unique_lock<std::mutex> lk(mu);
-                        cv.wait(lk, [&] { return stop || !q.empty(); });
-                        if (stop && q.empty()) return;
-                        c = q.front();
-                        q.pop_front();
-                    }
-                    tpool_depth = 1;
-                    (*c.fn)(c.b, c.e);
-                    tpool_depth = 0;
-                    {
-                        std::lock_guard<std::mutex> lk(mu);
-                        c.remain->fetch_sub(1);
-                        cv.notify_all();
-                    }
-                }
-            });
+    void execute(const Chunk& c) {
+        std::exception_ptr error;
+        ++tpool_depth;
+        try { (*c.fn)(c.b, c.e); }
+        catch (...) { error = std::current_exception(); }
+        --tpool_depth;
+        std::lock_guard<std::mutex> lock(mu);
+        if (error && !*c.error) *c.error = error;
+        --*c.remain;
+        cv.notify_all();
     }
-    ~Pool() {
+
+    void worker_loop() {
+        for (;;) {
+            Chunk c;
+            {
+                std::unique_lock<std::mutex> lock(mu);
+                cv.wait(lock, [&] { return stop || !q.empty(); });
+                if (stop && q.empty()) return;
+                c = q.front();
+                q.pop_front();
+            }
+            execute(c);
+        }
+    }
+
+    Pool() {
+        try {
+            for (int i = 1; i < nworker(); ++i) th.emplace_back(&Pool::worker_loop, this);
+        } catch (...) { shutdown(); throw; }
+    }
+    void shutdown() {
         { std::lock_guard<std::mutex> lock(mu); stop = true; }
         cv.notify_all();
         for (auto& worker : th) worker.join();
     }
+    ~Pool() { shutdown(); }
+
 };
 
-// Owned by the inference thread. Closing an engine joins its helpers too.
-static Pool& pool() {
-    static thread_local Pool workers;
-    return workers;
-}
+// Each instance owns its worker pool. A pass can run on the loader thread
+// during warmup or on the stream worker during playback.
+static thread_local Pool* current_pool = nullptr;
+struct UsePool {
+    Pool* previous = current_pool;
+    explicit UsePool(Pool& p) { current_pool = &p; }
+    ~UsePool() { current_pool = previous; }
+};
 
 // run fn(begin, end) over [0, n) on the pool; falls back to serial when
 // called from inside a pool chunk (nested), n is trivial, or the pool is
 // single-worker (avoids queue round-trips on the SCRATCH_WORKERS=1 path)
 static void parfor(int n, const std::function<void(int, int)>& fn) {
-    if (n <= 1 || tpool_depth || Pool::nworker() <= 1) { fn(0, n); return; }
-    Pool& p = pool();
+    if (n <= 1 || tpool_depth || !current_pool || Pool::nworker() <= 1) { fn(0, n); return; }
+    Pool& p = *current_pool;
     int nch = std::min(Pool::nworker(), n);
     int chunk = (n + nch - 1) / nch;
-    std::atomic<int> remain{0};
+    int remain = 0;
+    std::exception_ptr error;
     {
         std::lock_guard<std::mutex> lk(p.mu);
         for (int b = 0; b < n; b += chunk) {
             int e = std::min(n, b + chunk);
-            p.q.push_back({&fn, b, e, &remain});
-            remain.fetch_add(1);
+            p.q.push_back({&fn, b, e, &remain, &error});
+            ++remain;
         }
         p.cv.notify_all();
     }
@@ -175,17 +191,11 @@ static void parfor(int n, const std::function<void(int, int)>& fn) {
             if (!p.q.empty() && p.q.front().fn == &fn) { c = p.q.front(); p.q.pop_front(); got = true; }
         }
         if (!got) break;
-        ++tpool_depth;
-        (*c.fn)(c.b, c.e);
-        --tpool_depth;
-        {
-            std::lock_guard<std::mutex> lk(p.mu);
-            c.remain->fetch_sub(1);
-            p.cv.notify_all();
-        }
+        p.execute(c);
     }
     std::unique_lock<std::mutex> lk(p.mu);
     p.cv.wait(lk, [&] { return remain == 0; });
+    if (error) std::rethrow_exception(error);
 }
 
 // size-only resize: vector::resize zero-fills the new tail; every pooled
@@ -511,9 +521,7 @@ static void gemm_nt_packed_gates(const float* A, int lda, const float* tiles, fl
 #else  // x86-64 tile microkernel
     const int n16all = (N + 15) / 16;
     if (!tiles) {
-        fprintf(stderr, "GATES NULL tiles: H=%d M=%d N=%d K=%d zero=%d bih=%p\n",
-                H, M, N, K, (int)zero, (const void*)bih);
-        abort();
+        throw std::runtime_error("missing SCNet LSTM gate weights");
     }
     if (H % 16 != 0) {
         // generic path (tiny H, unit-test only): a 16-wide tile spans gates
@@ -2784,6 +2792,9 @@ namespace srf {
 namespace scnet {
 
 struct ScnetNet::Impl {
+#if defined(SCNET_PORTABLE_MATH) && defined(SCNET_X86)
+    Pool workers;
+#endif
     int T = 0, emit = 0, look = 0;
     int64_t C = 0, step = 0, prefill = 0;
     Model model;
@@ -2840,6 +2851,9 @@ int64_t ScnetNet::algorithmic_latency_samples() const {
 
 const std::vector<float>& ScnetNet::run_pass(int64_t s0, const float* win2) {
     Impl& im = *impl_;
+#if defined(SCNET_PORTABLE_MATH) && defined(SCNET_X86)
+    UsePool use(im.workers);
+#endif
     Job& j = im.j;
     constexpr int ch = 2, nsrc = 4;
     const int Fr = kNfft / 2 + 1;

@@ -17,7 +17,7 @@ Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 
 | 플랫폼 | 상태 | 요구 사항 |
 | --- | --- | --- |
 | macOS | [Mac용 다운로드 · 공증된 DMG · 빌드 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 이상 |
-| Windows | [Windows 베타 다운로드](https://openstring.fyi/download) | Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
+| Windows | [Windows 베타 다운로드](https://openstring.fyi/download) | (배포 중인 베타) Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
 
 아래 macOS 사용법은 이 저장소의 0.2.0 빌드 16을 기준으로 합니다. [GitHub 릴리스](https://github.com/open-string/Seperatit/releases)
 
@@ -27,7 +27,8 @@ Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 
 
 - **모든 음원**: 시스템 전체 출력을 분리하거나, 실행 중인 앱 하나를 고를 수 있습니다.
 - **네 개의 트랙**: 보컬, 베이스, 드럼, 그 외. 트랙마다 볼륨, 음소거, 레벨 미터(−48~0 dBFS)가 있습니다. 슬라이더를 두 번 클릭하면 100%로 돌아갑니다.
-- Mac에서는 분리 지연을 세 단계로 설정할 수 있습니다. 저지연은 약 337 ms(M4 이상 권장), 표준은 약 417 ms, 기본 절전 모드는 약 577 ms입니다. 절전 모드는 GPU를 가장 적게 사용합니다. 실제 재생에는 출력 장치의 지연도 더해집니다.
+- Mac에서는 GPU 분리 지연을 세 단계로 설정할 수 있습니다. 저지연은 약 337 ms(M4 이상 권장), 표준은 약 417 ms, 기본 절전 모드는 약 577 ms입니다. 절전 모드는 GPU를 가장 적게 사용합니다. 실제 재생에는 출력 장치의 지연도 더해집니다.
+- Mac의 경량 모드는 CPU에서 SCNet을 실행하며 분리 지연은 약 1157ms입니다.
 - **Sing/Jam**에서 마이크로 노래하거나 MIDI, 컴퓨터 키보드, 화면의 드럼 패드로 연주할 수 있습니다. 기본 악기는 내장 신시사이저 드럼 키트입니다. Mac과 Windows 모두 VST3 및 VST2 악기를 지원하며 Mac에서는 Audio Unit도 사용할 수 있습니다.
 - **다른 앱으로 보내기**: 믹스를 2트랙 가상 출력(macOS)이나 VB-CABLE(Windows)로 보내 OBS 등에서 사용할 수 있습니다.
 - **8개 언어**: 영어, 중국어 간체, 중국어 번체, 일본어, 한국어, 스페인어, 프랑스어, 독일어를 지원하며, 라이트 모드와 다크 모드를 지원합니다.
@@ -88,7 +89,7 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 ## Windows(베타)
 
-Windows 버전은 Vulkan을 통해 **외장 GPU**에서 분리를 실행합니다. 외장 GPU가 없는 PC에서는 이 요구 사항을 안내하고 종료됩니다.
+이 저장소에서 빌드한 Windows 버전은 자동 모드에서 외장 Vulkan GPU가 있으면 S′ Balanced를, 없으면 CPU에서 SCNet을 실행합니다. **설정 → 분리 엔진 → SCNet (CPU)**에서 직접 선택할 수도 있습니다. CPU 분리에는 AVX2와 FMA를 지원하는 x64 프로세서가 필요합니다.
 
 현재 베타 버전입니다. Vulkan 연산 경로는 Apple Silicon에서 MoltenVK로 검증했으며, Mac 버전과 같은 트랙을 출력합니다. Windows 빌드는 GPU가 없는 CI 환경에서 테스트를 통과했습니다. 실제 NVIDIA, AMD, Intel Arc GPU에서는 아직 더 테스트해야 합니다. 실행 방법, VB-CABLE 오디오 라우팅, 빌드 방법은 [windows/README.md](windows/README.md)를 참고하세요.
 

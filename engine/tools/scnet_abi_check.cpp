@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
         const double audio = double(samples) / rate;
         fprintf(stderr, "audio %.2fs wall %.2fs%s  starved %lld  out %lld/%zu  steps %lld  p95 %.2f ms\n",
                 audio, wall, fast ? " (unpaced)" : "", srf_stream_starved(s),
-                srf_stream_out_samples(s), samples, srf_stream_steps(s),
+                srf_stream_out_samples(s), size_t(fed), srf_stream_steps(s),
                 srf_stream_step_ms_p95(s));
         const bool ok = srf_stream_in_samples(s) == fed && (fast || srf_stream_starved(s) == 0);
         const bool reset = srf_stream_reset(s) == 0 && srf_stream_in_samples(s) == 0 &&
