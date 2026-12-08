@@ -132,7 +132,13 @@ internal static partial class Program
                 Check(Equals(ok.Content, window.Text("headphonesConnected")), "Headphone acknowledgement was not localized.");
                 if (confirm)
                 {
-                    Picture(prompt, Path.Combine(output, "microphone-zh.png"));
+                    var shot = Picture(prompt, Path.Combine(output, "microphone-zh.png"));
+                    var pixels = new byte[shot.PixelWidth * shot.PixelHeight * 4];
+                    shot.CopyPixels(pixels, shot.PixelWidth * 4, 0);
+                    int accent = 0;
+                    for (int i = 0; i < pixels.Length; i += 4)
+                        if (pixels[i + 1] > 145 && pixels[i + 1] > pixels[i + 2] * 1.5 && pixels[i + 1] > pixels[i] * 1.25) accent++;
+                    Check(accent > 200, "The headphone confirmation lost its accent contrast.");
                     Click(ok);
                 }
                 else prompt.Close();

@@ -32,10 +32,8 @@ public partial class MixerWindow
         body.Children.Add(new TextBlock { Text = Text("useHeadphones"), FontSize = 16, TextWrapping = TextWrapping.Wrap,
             FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center });
         var ok = new Button { Content = Text("headphonesConnected"), IsDefault = true, MinHeight = 32,
-            Style = (Style)FindResource("QuietButton"), Margin = new Thickness(0, 16, 0, 0),
+            Style = (Style)FindResource("AccentButton"), Margin = new Thickness(0, 16, 0, 0),
             Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Center };
-        ok.SetResourceReference(BackgroundProperty, "Active");
-        ok.Foreground = System.Windows.Media.Brushes.Black;
         ok.Click += (_, _) => dialog.DialogResult = true;
         body.Children.Add(ok);
         dialog.Content = body;

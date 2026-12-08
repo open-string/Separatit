@@ -32,6 +32,24 @@
     </Setter.Value>
    </Setter>
   </Style>
+  <Style x:Key="AccentButton" TargetType="Button">
+   <Setter Property="Background" Value="{DynamicResource Active}" />
+   <Setter Property="Foreground" Value="Black" />
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Fill" CornerRadius="12" BorderThickness="1" BorderBrush="Transparent" Background="{TemplateBinding Background}">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.93" /></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Fill" Property="Opacity" Value="0.82" /></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Fill" Property="BorderBrush" Value="{DynamicResource Ink}" /></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
   <Style x:Key="PickerButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
    <Setter Property="ContentTemplate">
     <Setter.Value><DataTemplate>

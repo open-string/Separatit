@@ -115,8 +115,7 @@ public partial class MixerWindow
             buttons.Children.Add(tourSkip);
         }
         tourNext = TourButton(tourStep < TourSteps.Length - 1 ? "tour.next" : "tour.done", AdvanceTour);
-        tourNext.Background = BrushFor("Active");
-        tourNext.Foreground = Brushes.Black;
+        tourNext.Style = (Style)FindResource("AccentButton");
         AutomationProperties.SetHelpText(tourNext, title + " " + instruction);
         buttons.Children.Add(tourNext);
         var dots = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
