@@ -196,7 +196,7 @@ public partial class MixerWindow : Window
             var cable = endpoints.FirstOrDefault(e => e.IsCable && e.Id == isolation) ?? PrimaryCable(endpoints);
             if (cable is null) throw new PlayerRoutingException("playerNeedsCable");
             playerCable = cable.Id;
-            if (!HasIndependentOutput(headphoneOutput ?? output, cable.Id))
+            if (!SelectPlayerMonitor(endpoints, cable))
                 throw new PlayerRoutingException("chooseIndependentMonitor");
         }
         await audio.Configure(CurrentRoute());
@@ -309,7 +309,7 @@ public partial class MixerWindow : Window
 
     private async void ToggleSeparate(object? sender, RoutedEventArgs? e)
     {
-        if (changing) return;
+        if (changing || installingCable) return;
         bool previous = separate;
         if (!separate && !sendToCable)
         {
@@ -333,6 +333,51 @@ public partial class MixerWindow : Window
             separate = !separate;
         });
         if (separate != previous) TourAction(SeparateButton);
+    }
+
+    private bool SelectPlayerMonitor(Endpoint[] endpoints, Endpoint cable)
+    {
+        using var devices = new MMDeviceEnumerator();
+        string? current = headphoneOutput ?? output;
+        if (current is null && devices.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
+        {
+            using var system = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            current = system.ID;
+        }
+        var speakers = endpoints.Where(e => !e.IsCable).ToArray();
+        if (speakers.Any(e => e.Id == current)) return true;
+        if (speakers.Length == 0) return false;
+
+        // Older setups used VB-CABLE as the Windows default. Keep Windows as it is
+        // and ask inside the mixer only if the listening device is ambiguous.
+        var playing = PlayerSessions.Read(devices, source, cable.Id).Where(s => s.Active).Select(s => s.Endpoint).ToHashSet();
+        var audible = speakers.Where(e => playing.Contains(e.Id)).ToArray();
+        Endpoint? chosen = audible.Length == 1 ? audible[0] : speakers.Length == 1 ? speakers[0] : null;
+        if (chosen is null)
+        {
+            if (!IsVisible) RestoreWindow();
+            var dialog = new Window { Owner = this, Title = Text("chooseOutput"), Width = 370,
+                SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            dialog.Resources.MergedDictionaries.Add(Resources);
+            dialog.SetResourceReference(BackgroundProperty, "Surface");
+            var choices = new StackPanel { Margin = new Thickness(16) };
+            foreach (var speaker in speakers)
+            {
+                var button = new Button { Content = speaker.Name, HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 3, 0, 3) };
+                button.Click += (_, _) => { chosen = speaker; dialog.DialogResult = true; };
+                choices.Children.Add(button);
+            }
+            dialog.Content = choices;
+            dialog.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.DialogResult = false; };
+            if (dialog.ShowDialog() != true || chosen is null) return false;
+        }
+        output = chosen.Id;
+        outputTitle = chosen.Name;
+        UpdateOutputTitle();
+        SaveSettings();
+        return true;
     }
 
     private bool HasIndependentOutput(string? id, string isolated)

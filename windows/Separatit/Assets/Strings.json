@@ -96,7 +96,6 @@
     "cableConflict": "To send to VB-CABLE, use your speakers as the Windows default and release VB-CABLE in Audio routing.",
     "chooseIndependentMonitor": "Choose speakers, headphones, or a different cable under Output to avoid an audio loop.",
     "routeSystemToCable": "To hear the mix on your speakers, choose CABLE Input as the Windows output, use that endpoint here, and choose your speakers under Separatit Output.",
-    "routeAppToCable": "To hear the mix on your speakers, set the Windows output for {0} to CABLE Input, use that endpoint here, and choose your speakers under Separatit Output.",
     "cancel": "Cancel",
     "useHeadphones": "Put on headphones before using the mic.",
     "headphonesConnected": "Headphones connected",
@@ -218,7 +217,6 @@
     "cableConflict": "要将混音发送到 VB-CABLE，请将扬声器设为 Windows 默认输出，并在音频路由中释放 VB-CABLE。",
     "chooseIndependentMonitor": "请在输出菜单选择扬声器、耳机或另一条虚拟音频线，以避免音频回路。",
     "routeSystemToCable": "要用扬声器听混音，请将 Windows 输出切到 CABLE Input，在这里选中同一设备，并在 Separatit 的输出菜单选择扬声器。",
-    "routeAppToCable": "要用扬声器听混音，请将 {0} 的 Windows 输出切到 CABLE Input，在这里选中同一设备，并在 Separatit 的输出菜单选择扬声器。",
     "cancel": "取消",
     "useHeadphones": "开麦前请戴上耳机",
     "headphonesConnected": "耳机已接入",
@@ -340,7 +338,6 @@
     "cableConflict": "若要將混音傳送至 VB-CABLE，請將喇叭設為 Windows 預設輸出，並在音訊路由中釋放 VB-CABLE。",
     "chooseIndependentMonitor": "請在輸出選單選擇喇叭、耳機或另一條虛擬音訊線，以避免音訊迴路。",
     "routeSystemToCable": "若要透過喇叭聆聽混音，請將 Windows 輸出切至 CABLE Input，在此選取相同裝置，並在 Separatit 的輸出選單選擇喇叭。",
-    "routeAppToCable": "若要透過喇叭聆聽混音，請將 {0} 的 Windows 輸出切至 CABLE Input，在此選取相同裝置，並在 Separatit 的輸出選單選擇喇叭。",
     "cancel": "取消",
     "useHeadphones": "開麥前請戴上耳機",
     "headphonesConnected": "耳機已接入",
@@ -482,7 +479,6 @@
     "cableConflict": "VB-CABLE に送るには、Windows の既定の出力をスピーカーにし、音声ルーティングで VB-CABLE を解除してください。",
     "chooseIndependentMonitor": "ループを防ぐため、出力にはスピーカー、ヘッドフォン、または別のケーブルを選んでください。",
     "routeSystemToCable": "スピーカーでミックスを聴くには、Windows の出力とここで CABLE Input を選び、Separatit の出力にはスピーカーを選んでください。",
-    "routeAppToCable": "スピーカーでミックスを聴くには、Windows で {0} の出力を CABLE Input にし、ここでも同じデバイスを選び、Separatit の出力にはスピーカーを選んでください。",
     "cancel": "キャンセル",
     "gpuUnavailable": "Vulkan 対応の単体 GPU が見つかりません。ドライバーを確認するか、SCNet (CPU) を選んでください。",
     "separationOverload": "{0} の分離が遅れました。2 秒間に {1:F0} ms の音声が欠落。処理時間 P95 は {2:F0} ms、各ステップの上限は {3:F0} ms です。"
@@ -604,7 +600,6 @@
     "cableConflict": "VB-CABLE로 보내려면 스피커를 Windows 기본 출력으로 설정하고 오디오 라우팅에서 VB-CABLE을 해제하세요.",
     "chooseIndependentMonitor": "오디오 루프를 막으려면 출력에서 스피커, 헤드폰 또는 다른 케이블을 선택하세요.",
     "routeSystemToCable": "스피커로 믹스를 들으려면 Windows 출력과 이 목록에서 CABLE Input을 선택한 다음 Separatit 출력에서 스피커를 선택하세요.",
-    "routeAppToCable": "스피커로 믹스를 들으려면 Windows에서 {0}의 출력을 CABLE Input으로 설정하세요. 여기서도 같은 장치를 선택하고 Separatit 출력에서는 스피커를 선택하세요.",
     "cancel": "취소",
     "gpuUnavailable": "Vulkan 외장 GPU를 찾을 수 없습니다. 그래픽 드라이버를 확인하거나 SCNet (CPU)를 선택하세요.",
     "separationOverload": "{0} 분리가 지연되었습니다. 2초 동안 {1:F0} ms의 오디오가 누락되었습니다. 단계별 P95는 {2:F0} ms, 허용 시간은 {3:F0} ms입니다."
@@ -726,7 +721,6 @@
     "cableConflict": "Para enviar audio a VB-CABLE, selecciona los altavoces como salida predeterminada de Windows y libera VB-CABLE en el enrutamiento de audio.",
     "chooseIndependentMonitor": "Para evitar un bucle, elige altavoces, auriculares u otro cable como salida.",
     "routeSystemToCable": "Para escuchar la mezcla por los altavoces, elige CABLE Input como salida de Windows y también aquí. Selecciona los altavoces en la salida de Separatit.",
-    "routeAppToCable": "Para escuchar la mezcla por los altavoces, asigna CABLE Input a {0} en Windows y elige ese mismo dispositivo aquí. Selecciona los altavoces en la salida de Separatit.",
     "cancel": "Cancelar",
     "gpuUnavailable": "No se detectó una GPU dedicada con Vulkan. Comprueba el controlador o selecciona SCNet (CPU).",
     "separationOverload": "{0} se retrasó. Se perdieron {1:F0} ms de audio en 2 s. P95 por paso: {2:F0} ms, plazo: {3:F0} ms."
@@ -848,7 +842,6 @@
     "cableConflict": "Pour envoyer le son à VB-CABLE, définissez vos haut-parleurs comme sortie par défaut de Windows et libérez VB-CABLE dans le routage audio.",
     "chooseIndependentMonitor": "Pour éviter une boucle, choisissez des haut-parleurs, un casque ou un autre câble comme sortie.",
     "routeSystemToCable": "Pour écouter le mix sur vos haut-parleurs, choisissez CABLE Input comme sortie de Windows et sélectionnez-le ici. Dans Separatit, choisissez vos haut-parleurs comme sortie.",
-    "routeAppToCable": "Pour écouter le mix sur vos haut-parleurs, choisissez CABLE Input comme sortie de {0} dans Windows et sélectionnez-le ici. Dans Separatit, choisissez vos haut-parleurs comme sortie.",
     "cancel": "Annuler",
     "gpuUnavailable": "Aucun GPU dédié compatible Vulkan détecté. Vérifiez le pilote ou choisissez SCNet (CPU).",
     "separationOverload": "{0} a pris du retard. Sur 2 s, {1:F0} ms d’audio ont été perdues. P95 par étape : {2:F0} ms, délai : {3:F0} ms."
@@ -970,7 +963,6 @@
     "cableConflict": "Um an VB-CABLE zu senden, lege deine Lautsprecher als Windows-Standardausgabe fest und gib VB-CABLE im Audio-Routing frei.",
     "chooseIndependentMonitor": "Wähle Lautsprecher, Kopfhörer oder ein anderes Kabel als Ausgabe, um eine Rückkopplung zu vermeiden.",
     "routeSystemToCable": "Um den Mix über die Lautsprecher zu hören, wähle CABLE Input als Windows-Ausgabe und auch hier aus. Wähle in Separatit die Lautsprecher als Ausgabe.",
-    "routeAppToCable": "Um den Mix über die Lautsprecher zu hören, wähle in Windows CABLE Input als Ausgabe für {0} und auch hier aus. Wähle in Separatit die Lautsprecher als Ausgabe.",
     "cancel": "Abbrechen",
     "gpuUnavailable": "Keine dedizierte Vulkan-GPU erkannt. Grafiktreiber prüfen oder SCNet (CPU) auswählen.",
     "separationOverload": "{0} ist zu langsam. In 2 s fehlten {1:F0} ms Audio. P95 pro Schritt: {2:F0} ms, Zeitbudget: {3:F0} ms."

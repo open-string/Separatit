@@ -162,6 +162,12 @@ internal static partial class Program
             });
             Check(window.ConfirmHeadphones() == confirm, "Closing the microphone prompt must not consent to monitor.");
         }
+        Check(SpinWait.SpinUntil(() =>
+        {
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            using var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings));
+            return saved.RootElement.GetProperty("MasterVolume").GetInt32() == 24;
+        }, 3000), "The tray master was not saved after its debounce.");
         using (var old = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings)))
         {
             var legacy = System.Text.Json.Nodes.JsonNode.Parse(old.RootElement.GetRawText())!.AsObject();

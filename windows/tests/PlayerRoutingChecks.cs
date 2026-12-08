@@ -97,58 +97,96 @@ internal static partial class Program
         var endpoints = new List<(string Id, string Name, bool Cable, int Channels)>();
         foreach (var device in devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
             using (device) endpoints.Add((device.ID, device.FriendlyName, VBCable.IsBasicAdapter(device), device.AudioClient.MixFormat.Channels));
-        var target = endpoints.Where(e => e.Cable).OrderBy(e => e.Channels).FirstOrDefault();
-        var original = endpoints.Where(e => e.Id != target.Id).OrderBy(e => e.Cable).FirstOrDefault();
-        if (target.Id is null || original.Id is null)
+        using var system = devices.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
+            ? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : null;
+        var target = endpoints.Where(e => e.Cable && e.Id != system?.ID).OrderBy(e => e.Channels).FirstOrDefault();
+        if (system is null || target.Id is null)
         {
             Check(Environment.GetEnvironmentVariable("SEPARATIT_REQUIRE_ROUTE_TEST") != "1", "The routing test needs VB-CABLE and a second render endpoint: " + string.Join(", ", endpoints));
             return new { status = "unavailable", endpoints = endpoints.Select(e => e.Name) };
         }
-        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardInput = true };
-        start.ArgumentList.Add("--routed-tone");
+
+        var fixture = Directory.CreateTempSubdirectory("Separatit-Player-");
+        string edge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe");
+        bool useBrowser = Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted" && File.Exists(edge);
+        var start = new ProcessStartInfo(useBrowser ? edge : Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardInput = !useBrowser };
+        if (useBrowser)
+        {
+            string song = Path.Combine(fixture.FullName, "tone.html");
+            File.WriteAllText(song, "<script>let ctx=new AudioContext(),osc=ctx.createOscillator(),gain=ctx.createGain();gain.gain.value=.15;osc.connect(gain).connect(ctx.destination);osc.start();ctx.resume()</script>");
+            foreach (string argument in new[] { "--user-data-dir=" + fixture.FullName, "--no-first-run", "--no-default-browser-check",
+                "--disable-background-mode", "--disable-gpu", "--autoplay-policy=no-user-gesture-required", new Uri(song).AbsoluteUri })
+                start.ArgumentList.Add(argument);
+        }
+        else start.ArgumentList.Add("--routed-tone");
+
         using var child = Process.Start(start)!;
         uint pid = (uint)child.Id;
-        child.StandardInput.WriteLine("play");
-        Check(SpinWait.SpinUntil(() => PlayerSessions.Read(devices, pid, target.Id).Any(s => s.Active), 7000),
-            "Test player did not open its audio session.");
-        string? console = policy.Get(pid, Role.Console), multimedia = policy.Get(pid, Role.Multimedia);
-        string? calls = policy.Get(pid, Role.Communications);
-        using var system = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-        string originalId = PlayerAudioPolicy.RenderId(original.Id);
-        bool PlayingOn(string id) => PlayerSessions.Read(devices, pid, target.Id).Any(s => s.Active && s.Endpoint == id);
+        var saved = new Dictionary<uint, (string? Console, string? Multimedia)>();
+        List<PlayerSession> Sessions() => PlayerSessions.Read(devices, pid, target.Id);
+        bool ExclusivelyOn(string id)
+        {
+            var active = Sessions().Where(s => s.Active).ToArray();
+            return active.Length > 0 && active.All(s => s.Endpoint == id);
+        }
         try
         {
-            policy.Set(pid, Role.Console, originalId);
-            policy.Set(pid, Role.Multimedia, originalId);
-            Check(SpinWait.SpinUntil(() => PlayingOn(original.Id), 7000), "Test player did not start on its previous output.");
-            using (var redirect = new PlayerRouting.MonitorRoute(new PlayerRouting(path), pid, target.Id, true))
+            if (!useBrowser) child.StandardInput.WriteLine("play");
+            Check(SpinWait.SpinUntil(() => ExclusivelyOn(system.ID), 15000), "The test player did not open its default audio session.");
+            var owners = Sessions().Where(s => s.Active).Select(s => s.Pid).Distinct().ToArray();
+            foreach (uint owner in owners) saved[owner] = (policy.Get(owner, Role.Console), policy.Get(owner, Role.Multimedia));
+            string? calls = policy.Get(owners[0], Role.Communications);
+            string originalId = PlayerAudioPolicy.RenderId(system.ID);
+            foreach (string? original in new string?[] { null, originalId })
             {
-                redirect.WaitUntilReady();
-                Check(SpinWait.SpinUntil(() => redirect.CanPlay, 5000) && PlayingOn(target.Id) && !PlayingOn(original.Id),
-                    "The live player did not move exclusively to VB-CABLE.");
-                using var capture = new ProcessAudio(pid);
-                var signal = new float[2048];
-                Check(SpinWait.SpinUntil(() => { capture.Read(signal, 0, signal.Length); return signal.Any(s => Math.Abs(s) > .02); }, 2500),
-                    "The selected player produced no captured audio on the cable.");
+                foreach (uint owner in owners)
+                {
+                    policy.Set(owner, Role.Console, original);
+                    policy.Set(owner, Role.Multimedia, original);
+                }
+                Check(SpinWait.SpinUntil(() => ExclusivelyOn(system.ID), 7000), "Test player did not start on its previous output.");
+                using (var redirect = new PlayerRouting.MonitorRoute(new PlayerRouting(path), pid, target.Id, true))
+                {
+                    redirect.WaitUntilReady();
+                    Check(SpinWait.SpinUntil(() => redirect.CanPlay && ExclusivelyOn(target.Id), 7000), "The live player did not move exclusively to VB-CABLE.");
+                    using var capture = new ProcessAudio(pid);
+                    var signal = new float[2048];
+                    Check(SpinWait.SpinUntil(() => { capture.Read(signal, 0, signal.Length); return signal.Any(s => Math.Abs(s) > .02); }, 3000),
+                        "The selected player produced no captured audio on the cable.");
+                }
+                Check(SpinWait.SpinUntil(() => ExclusivelyOn(system.ID), 7000), "Original playback did not resume on stop.");
+                foreach (uint owner in owners)
+                    Check(PlayerRouteJournal.Same(policy.Get(owner, Role.Console), original) && PlayerRouteJournal.Same(policy.Get(owner, Role.Multimedia), original),
+                        "The Windows output preferences were not restored.");
+                Check(!File.Exists(path), "The completed route was still pending recovery.");
             }
-            Check(SpinWait.SpinUntil(() => PlayingOn(original.Id) && !PlayingOn(target.Id), 7000), "Original playback did not resume on stop.");
-            Check(PlayerRouteJournal.Same(policy.Get(pid, Role.Console), originalId) &&
-                PlayerRouteJournal.Same(policy.Get(pid, Role.Multimedia), originalId) && !File.Exists(path), "The Windows preferences were not restored.");
             using var after = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            Check(after.ID == system.ID && PlayerRouteJournal.Same(calls, policy.Get(pid, Role.Communications)), "System or communications output changed.");
-            return new { status = "passed", original = original.Name, cable = target.Name, capturedTone = true, restored = true };
+            Check(after.ID == system.ID && PlayerRouteJournal.Same(calls, policy.Get(owners[0], Role.Communications)), "System or communications output changed.");
+            return new { status = "passed", player = useBrowser ? "Microsoft Edge / Web Audio" : "DirectSound", original = system.FriendlyName,
+                cable = target.Name, capturedTone = true, restoredDefault = true, restoredExplicit = true };
         }
         finally
         {
-            try { if (!child.HasExited) { policy.Set(pid, Role.Console, console); policy.Set(pid, Role.Multimedia, multimedia); } }
-            finally { if (!child.HasExited) { child.StandardInput.Close(); if (!child.WaitForExit(2500)) child.Kill(); } }
+            try
+            {
+                foreach (var (owner, previous) in saved)
+                {
+                    policy.Set(owner, Role.Console, previous.Console);
+                    policy.Set(owner, Role.Multimedia, previous.Multimedia);
+                }
+            }
+            finally
+            {
+                if (!child.HasExited) { if (!useBrowser) child.StandardInput.Close(); if (!child.WaitForExit(1000)) child.Kill(entireProcessTree: true); }
+                try { fixture.Delete(recursive: true); } catch (IOException) { }
+            }
         }
     }
 
     private static int RoutedTone()
     {
         if (Console.ReadLine() != "play") return 1;
-        using var output = new WaveOutEvent(); // WAVE_MAPPER follows this process's Windows default.
+        using var output = new DirectSoundOut();
         output.Init(new SignalGenerator(48000, 2) { Frequency = 440, Gain = .2 }.ToWaveProvider());
         output.Play();
         Console.ReadLine();
