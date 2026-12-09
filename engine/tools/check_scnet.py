@@ -109,6 +109,40 @@ def check(executable, weights, directory, rate, seconds, allow_slow=False, rtf=1
     return rtf
 
 
+def check_silence(executable, weights, directory):
+    rate = 44100
+    src, dst = directory / "silence-input.f32", directory / "silence-output.f32"
+    mixture(rate, 2, src)
+    stereo = array("f")
+    stereo.frombytes(src.read_bytes())
+    left, right = stereo[:2 * rate], stereo[2 * rate:]
+    gap = array("f", [0.0]) * (4 * rate)
+    tail = array("f", [0.0]) * (2 * rate)
+    opposite = array("f", (-sample for sample in left))
+    with src.open("wb") as f:
+        for start, resume in ((left, left), (right, opposite)):
+            for segment in (start, gap, resume, tail):
+                segment.tofile(f)
+
+    subprocess.run([str(executable), str(weights), str(src), str(dst), "--model"], check=True)
+    frames, extra = divmod(dst.stat().st_size, 8 * 4)
+    if extra or not 10 * rate <= frames <= 10 * rate + 32767:
+        raise ValueError(f"Silence bypass changed the output length: {frames} frames")
+
+    with dst.open("rb") as f:
+        for ch in range(8):
+            plane = array("f")
+            plane.fromfile(f, frames)
+            if not all(map(math.isfinite, plane)):
+                raise ValueError(f"Non-finite sample on plane {ch}")
+            # These windows are clear of the model context on either edge of the gap.
+            if any(plane[4 * rate:5 * rate]):
+                raise ValueError(f"Silent context produced audio on plane {ch}")
+            if max(map(abs, plane[6 * rate:7 * rate])) < 1e-5:
+                raise ValueError(f"Out-of-phase stereo did not resume on plane {ch}")
+    print("SCNet silence bypass: four stereo stems, silent gap and anti-phase recovery verified", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare-test-kit", type=Path)
@@ -125,3 +159,4 @@ if __name__ == "__main__":
         executable, weights, directory = args.executable.resolve(), args.weights.resolve(), Path(temp)
         rtf = check(executable, weights, directory, 44100, 60, args.allow_slow_runner)
         check(executable, weights, directory, 48000, 12, args.allow_slow_runner, rtf)
+        check_silence(executable, weights, directory)
