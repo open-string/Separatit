@@ -42,10 +42,26 @@ Built on the [SubRoformer](https://arxiv.org/abs/2611.08130) research model, Sep
 
 ## Download
 
-| Platform | Download | Requirements |
-| --- | --- | --- |
-| **macOS** | [Notarized DMG](https://openstring.fyi/download#mac) | Apple Silicon, macOS 14.1+ |
-| **Windows (beta)** | [Windows x64 Installer](https://openstring.fyi/download#windows) | Windows 10 (1809+) or 11 x64; discrete Vulkan GPU (NVIDIA, AMD Radeon, Intel Arc) recommended, or AVX2/FMA CPU |
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Platform</th>
+      <th scope="col">Download</th>
+      <th scope="col">Requirements</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">macOS</th>
+      <td rowspan="2"><a href="https://openstring.fyi/download">Download at openstring.fyi</a></td>
+      <td>Apple Silicon, macOS 14.1+</td>
+    </tr>
+    <tr>
+      <th scope="row">Windows (beta)</th>
+      <td>Windows 10 (1809+) or 11 x64. Discrete Vulkan GPU (NVIDIA, AMD Radeon, Intel Arc) recommended, or an AVX2/FMA CPU.</td>
+    </tr>
+  </tbody>
+</table>
 
 Installers and release notes are also on [GitHub Releases](https://github.com/open-string/Seperatit/releases).
 
