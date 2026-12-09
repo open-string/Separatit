@@ -23,7 +23,7 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 - Closing the Mac mixer keeps it in the menu bar. A green dot marks an active separation engine.
 - On macOS 14.1–14.3, offer the included virtual audio driver on first launch when needed.
 - On macOS, Power Saving keeps 80 ms more playback in reserve to absorb brief system load spikes.
-- A green light beside System Audio breathes with the source's loudness on Mac and Windows. Its brightness follows the level in decibels, and loud passages make it glow.
+- A faint green light beside System Audio turns on when it detects sound and turns off in silence on Mac and Windows.
 - The Windows mixer, tray panel, menus and guide take the Mac's round icon buttons, capsule Sing/Jam button, sliding switch, palette and a title bar that matches the window. Track meters fall at 40 dB a second, as on the Mac.
 
 ### Fixed

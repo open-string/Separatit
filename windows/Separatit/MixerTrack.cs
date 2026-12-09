@@ -180,112 +180,22 @@ internal sealed class TrackMeter : FrameworkElement
     }
 }
 
-// A green dot that breathes with the source's loudness, as on the Mac. Its brightness follows the level in decibels,
-// and a halo blooms past its bounds only when the sound is loud.
+// A faint green dot that lights when the source has audio.
 internal sealed class VolumeLight : FrameworkElement
 {
-    // The quietest level that lights the dot, as on the track meters.
-    private const double Floor = -48;
-    // The light reaches full brightness at a 20% input peak.
-    private static readonly double Ceiling = 20 * Math.Log10(.2);
-    // Time constants in seconds. The light rises with a beat and fades over about a second.
-    private const double Attack = .05, Release = .35;
-    // The halo's radius at full strength.
-    private const double Reach = 12;
+    private const float SignalThreshold = .0003f;
+    private const double LitOpacity = .35;
 
-    private Color lit = Color.FromRgb(0x12, 0xCF, 0x52);
-    private Brush litBrush = Brushes.LimeGreen, halo = Brushes.Transparent, core = Brushes.Transparent;
-    private long lastUpdate;
+    public VolumeLight() => Opacity = 0;
 
-    public VolumeLight() => Lit = lit;
+    internal Brush Lit { get; set; } = Brushes.LimeGreen;
 
-    internal Brush Idle { get; set; } = Brushes.LightGray;
-
-    internal Color Lit
-    {
-        get => lit;
-        set
-        {
-            lit = value;
-            litBrush = Frozen(new SolidColorBrush(value));
-            // Bright at the dot's edge and fading softly, like light around an LED.
-            double edge = 3 / Reach;
-            var stops = new GradientStopCollection();
-            foreach (var (offset, alpha) in new (double, double)[] { (0, 1), (edge, 1), (.42, .6), (.62, .25), (.82, .07), (1, 0) })
-                stops.Add(new GradientStop(Color.FromArgb((byte)Math.Round(alpha * 255), value.R, value.G, value.B), offset));
-            halo = Frozen(new RadialGradientBrush(stops));
-            core = Frozen(new RadialGradientBrush(Color.FromArgb(191, 255, 255, 255), Color.FromArgb(0, 255, 255, 255)));
-        }
-    }
-
-    // The smoothed level, from 0 at the floor to 1 at the ceiling, linear in decibels.
-    internal double Level { get; private set; }
-
-    internal void Update(float peak)
-    {
-        long now = Stopwatch.GetTimestamp();
-        double elapsed = lastUpdate == 0 ? 0 : (double)(now - lastUpdate) / Stopwatch.Frequency;
-        lastUpdate = now;
-        double next = Next(Level, peak, elapsed);
-        if (next < .002) next = 0;
-        if (next == Level) return;
-        Level = next;
-        InvalidateVisual();
-    }
-
-    internal void Reset()
-    {
-        lastUpdate = 0;
-        if (Level == 0) return;
-        Level = 0;
-        InvalidateVisual();
-    }
-
-    // Follows the peak in decibels: a quick attack and a slower release give the light its breath.
-    internal static double Next(double level, float peak, double elapsed)
-    {
-        double target = peak > 0 ? Math.Clamp((20 * Math.Log10(peak) - Floor) / (Ceiling - Floor), 0, 1) : 0;
-        double time = target > level ? Attack : Release;
-        return level + (target - level) * (1 - Math.Exp(-elapsed / time));
-    }
-
-    // How strongly the dot is lit. Quiet sound still shows a faint green.
-    internal static double Brightness(double level) => Math.Pow(Math.Clamp(level, 0, 1), .7);
-
-    // The halo fades in over the upper part of the light's range.
-    internal static double Glow(double level)
-    {
-        double x = Math.Clamp((level - .55) / .45, 0, 1);
-        return x * x * (3 - 2 * x);
-    }
+    internal void Update(float peak) => Opacity = float.IsFinite(peak) && peak >= SignalThreshold ? LitOpacity : 0;
 
     protected override void OnRender(DrawingContext context)
     {
         var center = new Point(ActualWidth / 2, ActualHeight / 2);
-        double glow = Glow(Level);
-        double radius = Math.Min(ActualWidth, ActualHeight) / 2 * (1 + .15 * glow);
-        if (glow > 0)
-        {
-            double reach = Reach * (.55 + .45 * glow);
-            context.PushOpacity(glow);
-            context.DrawEllipse(halo, null, center, reach, reach);
-            context.Pop();
-        }
-        context.DrawEllipse(Idle, null, center, radius, radius);
-        context.PushOpacity(Brightness(Level));
-        context.DrawEllipse(litBrush, null, center, radius, radius);
-        context.Pop();
-        if (glow > 0)
-        {
-            context.PushOpacity(glow * glow);
-            context.DrawEllipse(core, null, center, radius, radius);
-            context.Pop();
-        }
-    }
-
-    private static Brush Frozen(Brush brush)
-    {
-        brush.Freeze();
-        return brush;
+        double radius = Math.Min(ActualWidth, ActualHeight) / 2;
+        context.DrawEllipse(Lit, null, center, radius, radius);
     }
 }
