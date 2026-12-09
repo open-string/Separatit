@@ -145,6 +145,8 @@ Bundles both models into `dist/Separatit.app` and signs locally (`STEM_MIXER_SIG
 - **SubRoformer S′ Balanced:** Sonicanvas’s streaming fine-tune of SubRoformer; macOS and Windows bundle the same 48 kHz FP16 GGUF weights ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
 - **SCNet (Windows CPU):** Plain [SCNet](https://github.com/starrytong/SCNet) (80-frame window, 32-frame output step, 4-frame lookahead), resampled between 44.1 kHz and 48 kHz ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
 
+[Model provenance and licensing](docs/model-provenance.md)
+
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
 [Original SubRoformer code](https://github.com/ArchiMickey/SubRoformer) · [Authors’ checkpoints](https://huggingface.co/archimickey/SubRoformer)
@@ -174,4 +176,4 @@ Bug reports, GPU test results, translations, and pull requests are welcome. Read
 
 ## License
 
-Released under the [MIT License](LICENSE). Third-party components and licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The Separatit application source code is released under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) and [model provenance and licensing](docs/model-provenance.md).
