@@ -162,7 +162,7 @@ public partial class MixerWindow
                 if (!e.IsRepeat)
                 {
                     int key = e.Key - Key.D0;
-                    if (key == 0) ResetMix(null, null);
+                    if (key == 0) ResetMix();
                     else if (key < 5 || jam) tracks[key - 1].ToggleMute();
                 }
                 e.Handled = true;
