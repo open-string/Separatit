@@ -11,6 +11,8 @@
     <AssemblyName>Separatit</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>0.2.0</Version>
+    <FileVersion>0.2.0.27</FileVersion>
+    <InformationalVersion>0.2.0+build.27</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Separatit.WindowsSmoke" />

@@ -4,7 +4,10 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.2.0 build 27] - 2026-12-09
+
 ### Added
+- Save a local practice mix as a WAV on macOS and Windows.
 - Preview and save diagnostic logs from the bottom of Settings, or open the public GitHub feedback form.
 - Choose a Vulkan latency preset in Windows settings. Automatic still selects a suitable preset.
 - Run plain SCNet on the CPU in Windows separation settings. Windows automatically selects SCNet on PCs without a discrete Vulkan GPU.
@@ -13,6 +16,7 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 - A first-run guide in the Mac mixer, following the website's "How it works": choose a source, flip the Separatit switch, mute the vocals, mute the drums and open Sing/Jam. Using the highlighted control moves it on. Help > Quick Tour shows it again.
 
 ### Changed
+- Updated the app icon on both platforms and included model provenance and third-party license notices in the packages.
 - The Mac app ships S′ v2 in all three performance modes. Windows also includes SCNet for CPU operation.
 - Play the drum pads in QWERT / ASDFG order, including kick on T, snare on F and clap on G.
 - Updated the bundled SubRoFormer S′ model to v2. Its architecture and latency stay the same. The 20-song streaming benchmark gained about 0.25–0.30 dB SDR across the three presets.

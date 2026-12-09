@@ -12,6 +12,7 @@ if (!(Test-Path -LiteralPath (Join-Path $stagePath 'Separatit.exe') -PathType Le
 $output = Split-Path $stagePath -Parent
 $project = [xml](Get-Content (Join-Path $PSScriptRoot 'Separatit/Separatit.csproj') -Raw)
 $version = [string]$project.Project.PropertyGroup.Version
+$fileVersion = [string]$project.Project.PropertyGroup.FileVersion
 if (!$Compiler) {
     $Compiler = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
     if (!$Compiler) { $Compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
@@ -22,7 +23,7 @@ if (!(Test-Path -LiteralPath $Compiler -PathType Leaf)) {
 if ($CodeSigning) {
     & (Join-Path $PSScriptRoot 'Sign-Package.ps1') -Package $stagePath @CodeSigning
 }
-& $Compiler "/DAppVersion=$version" "/DStageDir=$stagePath" "/DOutputDir=$output" (Join-Path $PSScriptRoot 'Separatit.iss')
+& $Compiler "/DAppVersion=$version" "/DAppFileVersion=$fileVersion" "/DStageDir=$stagePath" "/DOutputDir=$output" (Join-Path $PSScriptRoot 'Separatit.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)." }
 $setup = Join-Path $output 'Separatit-Windows-x64-Setup.exe'
 if ($CodeSigning) {

@@ -2,6 +2,7 @@
 AppId=Openstring.Separatit
 AppName=Separatit
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppFileVersion}
 AppPublisher=Openstring
 DefaultDirName={localappdata}\Programs\Separatit
 DisableProgramGroupPage=yes
