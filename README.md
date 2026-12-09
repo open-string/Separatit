@@ -171,7 +171,7 @@ Bundles S′ v2 into `dist/Separatit.app` and signs locally (`STEM_MIXER_SIGN_ID
 
 ## Model and citation
 
-- **SubRoformer S′ Balanced:** Sonicanvas’s streaming fine-tune of SubRoformer; macOS and Windows bundle the same 48 kHz FP16 GGUF weights ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
+- **SubRoformer S′ Balanced:** [Sonicanvas](https://github.com/open-string/sonicanvas)’s streaming fine-tune of SubRoformer; macOS and Windows bundle the same 48 kHz FP16 GGUF weights ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
 - **SCNet (Windows CPU / Lightweight):** Plain [SCNet](https://github.com/starrytong/SCNet) (80-frame window, 32-frame output step, 4-frame lookahead), resampled between 44.1 kHz and 48 kHz ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
 
 [Model provenance and licensing](docs/model-provenance.md)

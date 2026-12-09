@@ -8,7 +8,7 @@ Separatit's application code is MIT-licensed. The weight files below are tracked
 | `sprime_v2_f16.gguf` · `ab8ad67d615a227551bb202962c43492ee6d13bfdc5bd74a96668c53a79e4638` | Sonicanvas S′ paper-recipe fine-tune. Commit `4c7eb67` records the segment-2 EMA endpoint, supervised L1 and multi-resolution STFT training with augmentation, and FP16 GGUF comparison against the PyTorch engine. Exact training inputs and weight license are unverified. | macOS and Windows build scripts in this checkout. |
 | `scnet_plain_t80_f32.gguf` · `bd43949784a40b85528b15a8027ece4167ddeab98012169b4cb8f97b56fd55a1` | Plain SCNet streaming port. Commit `f6043b5` records the conversion from the `scnet_port` tensor manifest, using [the GGUF exporter](../scripts/export_scnet_gguf.py). Upstream SCNet describes a MUSDB-trained checkpoint published outside its source tree. The original checkpoint digest, match to that upstream artifact, and weight license are unverified. | Windows build script in this checkout. |
 
-[SubRoformer source](https://github.com/ArchiMickey/SubRoformer) · [SubRoformer checkpoint publication](https://huggingface.co/archimickey/SubRoformer) · [SCNet source and checkpoint link](https://github.com/starrytong/SCNet)
+[Sonicanvas repository](https://github.com/open-string/sonicanvas) · [SubRoformer source](https://github.com/ArchiMickey/SubRoformer) · [SubRoformer checkpoint publication](https://huggingface.co/archimickey/SubRoformer) · [SCNet source and checkpoint link](https://github.com/starrytong/SCNet)
 
 ## Training data and permissions
 
