@@ -171,7 +171,7 @@ S′ v2를 `dist/Separatit.app`에 포함해 로컬 서명합니다(`STEM_MIXER_
 
 ## 모델 및 인용
 
-- **SubRoformer S′ Balanced**: Sonicanvas가 스트리밍에 맞게 파인튜닝한 SubRoformer 모델. macOS와 Windows 모두 동일한 48 kHz FP16 GGUF 가중치를 사용합니다([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
+- **SubRoformer S′ Balanced**: [Sonicanvas](https://github.com/open-string/sonicanvas)가 스트리밍에 맞게 파인튜닝한 SubRoformer 모델. macOS와 Windows 모두 동일한 48 kHz FP16 GGUF 가중치를 사용합니다([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
 - **SCNet(Windows CPU / 가벼운 분리)**: 순정 [SCNet](https://github.com/starrytong/SCNet)(80프레임 창, 32프레임 출력 스텝, 4프레임 룩어헤드)을 44.1 kHz와 48 kHz 경계에서 리샘플링합니다([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
 
 [모델 출처 및 라이선스](docs/model-provenance.md)

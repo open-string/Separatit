@@ -171,7 +171,7 @@ Incluye S′ v2 en `dist/Separatit.app` y la firma localmente (`STEM_MIXER_SIGN_
 
 ## Modelo y cita
 
-- **SubRoformer S′ Balanced:** ajuste fino en streaming de SubRoformer desarrollado por Sonicanvas; macOS y Windows comparten los mismos pesos FP16 GGUF a 48 kHz ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
+- **SubRoformer S′ Balanced:** ajuste fino en streaming de SubRoformer desarrollado por [Sonicanvas](https://github.com/open-string/sonicanvas); macOS y Windows comparten los mismos pesos FP16 GGUF a 48 kHz ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
 - **SCNet (CPU de Windows / Ligero):** [SCNet](https://github.com/starrytong/SCNet) estándar (ventana de 80 tramas, paso de 32 y 4 de anticipación), remuestreado entre 44,1 y 48 kHz ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
 
 [Procedencia y licencias de los modelos](docs/model-provenance.md)

@@ -171,7 +171,7 @@ open dist/Separatit.app
 
 ## 模型與引用
 
-- **SubRoformer S′ Balanced**：Sonicanvas 以 SubRoformer 微調的串流模型，macOS 與 Windows 共用同一份 48 kHz FP16 GGUF 權重（[sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)）。
+- **SubRoformer S′ Balanced**：[Sonicanvas](https://github.com/open-string/sonicanvas) 以 SubRoformer 微調的串流模型，macOS 與 Windows 共用同一份 48 kHz FP16 GGUF 權重（[sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)）。
 - **SCNet（Windows CPU／輕量）**：原生 [SCNet](https://github.com/starrytong/SCNet)（80 幀視窗、32 幀輸出步長、4 幀前瞻），於 44.1 kHz 與 48 kHz 邊界重新取樣（[scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)）。
 
 [模型來源與授權](docs/model-provenance.md)

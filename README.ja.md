@@ -171,7 +171,7 @@ S′ v2 を同梱した `dist/Separatit.app` をビルドし、ローカル署�
 
 ## モデルと引用
 
-- **SubRoformer S′ Balanced**：Sonicanvas による SubRoformer のストリーミング向けファインチューン版。macOS・Windows 共通の 48 kHz FP16 GGUF 重みを使用（[sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)）。
+- **SubRoformer S′ Balanced**：[Sonicanvas](https://github.com/open-string/sonicanvas) による SubRoformer のストリーミング向けファインチューン版。macOS・Windows 共通の 48 kHz FP16 GGUF 重みを使用（[sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)）。
 - **SCNet（Windows の CPU／軽量）**：素の [SCNet](https://github.com/starrytong/SCNet)（80 フレーム窓、32 フレーム出力ステップ、4 フレーム先読み）を 44.1 kHz と 48 kHz 間でリサンプリング（[scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)）。
 
 [モデルの出典とライセンス](docs/model-provenance.md)
