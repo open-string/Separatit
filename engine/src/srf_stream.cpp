@@ -217,6 +217,7 @@ struct srf_stream {
             // Nearest-rank P95 over twelve complete, synchronized steps.
             *measured_p95 = *std::max_element(times.begin(), times.end());
         }
+        net->warm_rebase();
         reset_engine();
     }
 

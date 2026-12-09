@@ -1167,6 +1167,11 @@ bool ggml_metal_device_supports_op(ggml_metal_device_t dev, const struct ggml_te
                 (op->src[3] == NULL || op->src[3]->type == GGML_TYPE_F32) &&
                 (op->type == GGML_TYPE_F32 || op->type == GGML_TYPE_F16);   // srf_hact
         case GGML_OP_SRF_ROPE:
+            if (op->type == GGML_TYPE_F16) {
+                return op->view_src && op->src[0]->type == GGML_TYPE_F16 && op->src[0]->ne[0] == 64 &&
+                    ggml_is_contiguous(op->src[0]) && op->src[1] && op->src[1]->type == GGML_TYPE_I32 &&
+                    op->src[2]->type == GGML_TYPE_F32;
+            }
             return op->type == GGML_TYPE_F32 && op->src[0]->type == GGML_TYPE_F32 &&
                 op->src[2]->type == GGML_TYPE_F32 && op->src[0]->ne[0] % 32 == 0;
         case GGML_OP_SRF_SWIGLU:   // srf_hact

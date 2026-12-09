@@ -1868,7 +1868,7 @@ ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_srf_rope(ggml_me
     char base[256];
     char name[256];
 
-    snprintf(base, 256, "kernel_srf_rope");
+    snprintf(base, 256, "%s", op->type == GGML_TYPE_F16 ? "kernel_srf_rebase_keys" : "kernel_srf_rope");
     snprintf(name, 256, "%s", base);
 
     ggml_metal_pipeline_with_params res = ggml_metal_library_get_pipeline(lib, name);

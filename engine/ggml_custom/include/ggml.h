@@ -2751,6 +2751,12 @@ extern "C" {
             int                   mode,
             int                   const_pos);
 
+    // Metal: rotate the 32 key elements in each packed [key32, value32] F16 cache row.
+    // position[0] is the signed table offset shared by every row. The result aliases kv.
+    GGML_API struct ggml_tensor * ggml_srf_rebase_keys_inplace(
+            struct ggml_context * ctx, struct ggml_tensor * kv,
+            struct ggml_tensor * position, struct ggml_tensor * table);
+
     // SwiGLU with a fused bias (streaming SubRoFormer port), CPU + Metal:
     //   x        (2*ff, n1, n2, n3) f32, ne0 contiguous, any strides on i1, i2, i3
     //   bias     f32 (2*ff), contiguous
@@ -2813,6 +2819,11 @@ extern "C" {
             struct ggml_tensor  * scale,
             float                 eps);
 
+    // Omit unchanged rows [3, 3 + skip) from the otherwise identical output.
+    GGML_API struct ggml_tensor * ggml_srf_depthwise_rms_skip(
+            struct ggml_context * ctx, struct ggml_tensor * x, struct ggml_tensor * taps,
+            struct ggml_tensor * bias, struct ggml_tensor * scale, float eps, int32_t skip);
+
     // Metal-only TimeMix global response normalization. Normalize using the
     // newest valid frames, and apply the gain only to [first, first + count).
     GGML_API struct ggml_tensor * ggml_srf_grn(
@@ -2823,6 +2834,14 @@ extern "C" {
             int32_t               valid,
             int32_t               first,
             int32_t               count);
+
+    // Each stream owns an exclusive persistent cache per TimeMix block. x holds either
+    // the full window or the fresh rows emitted by depthwise_rms_skip. After reading the
+    // full window, retain cache->ne[1] rows starting at save_first for the next step.
+    GGML_API struct ggml_tensor * ggml_srf_grn_cached(
+            struct ggml_context * ctx, struct ggml_tensor * x, struct ggml_tensor * gamma,
+            struct ggml_tensor * beta, struct ggml_tensor * cache, int32_t window,
+            int32_t save_first, int32_t valid, int32_t first, int32_t count);
 
     // CUDA-only, noncausal FP16 attention for 40-wide heads. Padding to the
     // tensor-core tile width is internal to this operation.

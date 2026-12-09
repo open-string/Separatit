@@ -3712,6 +3712,25 @@ template [[host_name("kernel_srf_attn_f16_f16_nk64")]] kernel kernel_srf_attn_t 
 // head at row (i1, i2, i3) is rotated in pairs (2j, 2j+1) by the angle of its position: cos / sin come from a lookup
 // table f32[2, 16, NPOS] (GGUF rope.w order).  Negative positions rotate the other way (sin -> -sin).
 
+// One lane rotates one complex pair. Read and write only the key half of the
+// packed cache, with the same FP32 arithmetic and single FP16 store as the cast path.
+kernel void kernel_srf_rebase_keys(
+        constant ggml_metal_kargs_srf_rope & args [[buffer(0)]],
+        device const int * position [[buffer(2)]],
+        device const float2 * table [[buffer(3)]],
+        device half2 * kv [[buffer(4)]],
+        uint item [[thread_position_in_grid]]) {
+    const uint row = item / 16;
+    if (row >= uint(args.ne1 * args.ne2 * args.ne3)) return;
+    const uint pair = item % 16;
+    const int p = position[0];
+    const float2 cs = table[16 * abs(p) + pair];
+    const float s = p < 0 ? -cs.y : cs.y;
+    device half2 & key = kv[32 * row + pair];
+    const float2 x = float2(key);
+    key = half2(fma(-x.y, s, x.x * cs.x), fma(x.y, cs.x, x.x * s));
+}
+
 kernel void kernel_srf_rope(
         constant ggml_metal_kargs_srf_rope & args,
         device const char    * src0,       // x (f32, strided rows)
@@ -4019,8 +4038,9 @@ kernel void kernel_srf_depthwise_rms(
         uint2 group [[threadgroup_position_in_grid]],
         ushort simd [[simdgroup_index_in_threadgroup]],
         ushort lane [[thread_index_in_simdgroup]]) {
-    const int frame = int(group.x) * SRF_DEPTHWISE_FRAMES_PER_GROUP + simd;
-    if (frame >= args.frames) {
+    const int row = int(group.x) * SRF_DEPTHWISE_FRAMES_PER_GROUP + simd;
+    const int frame = row < 3 ? row : row + args.skip;
+    if (row >= args.frames - args.skip) {
         return;
     }
 
@@ -4037,7 +4057,15 @@ kernel void kernel_srf_depthwise_rms(
     }
     value += bias[lane];
     const float inv_rms = 1.0f / sqrt(simd_sum(dot(value, value)) / 128.0f + args.eps);
-    output[(band_start + frame) * 32 + lane] = (value * inv_rms) * scale[lane];
+    output[(int(group.y) * (args.frames - args.skip) + row) * 32 + lane] = (value * inv_rms) * scale[lane];
+}
+
+// Logical rows consist of the left convolution edge, the saved middle and the fresh tail.
+inline float srf_hidden(const device float * fresh, const device float * cache,
+                        int skip, int channels, int frame, int channel) {
+    if (frame < 3) return fresh[frame * channels + channel];
+    if (frame < 3 + skip) return cache[(frame - 3) * channels + channel];
+    return fresh[(frame - skip) * channels + channel];
 }
 
 // One threadgroup per band. Walk contiguous channels in each frame, reduce
@@ -4048,6 +4076,7 @@ kernel void kernel_srf_grn(
         device const float * gamma,
         device const float * beta,
         device float * output,
+        device float * cache,
         threadgroup float * norms [[threadgroup(0)]],
         uint band [[threadgroup_position_in_grid]],
         ushort tid [[thread_index_in_threadgroup]],
@@ -4055,13 +4084,15 @@ kernel void kernel_srf_grn(
         ushort lane [[thread_index_in_simdgroup]]) {
     threadgroup float partial[SRF_GRN_THREADS / 32];
     threadgroup float mean;
-    device const float * x = input + band * args.frames * args.channels;
+    device const float * x = input + band * args.fresh * args.channels;
+    cache += band * args.cache_frames * args.channels;
+    const int skip = args.frames - args.fresh;
     device float * y = output + band * args.count * args.channels;
     float total = 0.0f;
     for (int c = tid; c < args.channels; c += SRF_GRN_THREADS) {
         float squares = 0.0f;
         for (int f = args.frames - args.valid; f < args.frames; ++f) {
-            const float value = x[f * args.channels + c];
+            const float value = srf_hidden(x, cache, skip, args.channels, f, c);
             squares += value * value;
         }
         const float norm = sqrt(squares);
@@ -4086,8 +4117,13 @@ kernel void kernel_srf_grn(
         const float scale = gamma[c];
         const float bias = beta[c];
         for (int f = 0; f < args.count; ++f) {
-            const float value = x[(args.first + f) * args.channels + c];
+            const float value = srf_hidden(x, cache, skip, args.channels, args.first + f, c);
             y[f * args.channels + c] = ((value * gain) * scale + bias) + value;
+        }
+        // Each channel belongs to one thread. The advancing window puts every
+        // overlapping source ahead of its destination during this forward copy.
+        for (int f = 0; f < args.cache_frames; ++f) {
+            cache[f * args.channels + c] = srf_hidden(x, cache, skip, args.channels, args.save_first + f, c);
         }
     }
 }
