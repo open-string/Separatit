@@ -50,7 +50,8 @@ final class MixMeters: Sendable {
 
     func takePlaybackPeak() -> Float {
         let peak = Float(bitPattern: UInt32(playback.exchange(0)))
-        return peak >= 0.0003 || playbackActivity.load() ? max(peak, 0.006) : 0
+        // Without a PCM tap, the HAL can only indicate whether playback is active.
+        return playbackActivity.load() ? max(peak, 0.04) : peak
     }
 
     func setPlaybackActivity(_ active: Bool) { playbackActivity.store(active) }
@@ -169,6 +170,7 @@ private struct StereoLowPass {
 
 /// Only the converters, scratch buffers and mix state depend on the live route.
 final class StemRender {
+    private static let stemTrim: Float = pow(10, -2.0 / 20.0)
     private static let modelRate = 48_000
     private static let chunk = 256
     private static let fifoSize = 512
@@ -233,6 +235,8 @@ final class StemRender {
 
     var workerFailed: Bool { srf_stream_error(engine) != nil }
     var missedFrames: Int64 { Int64(srf_stream_starved(engine)) }
+    var stepP95: Double { srf_stream_step_ms_p95(engine) }
+    var stepBudget: Double { srf_stream_step_audio_ms(engine) }
 
     func render(inputL: AudioChannel?, inputR: AudioChannel?, outputL: AudioChannel, outputR: AudioChannel?,
                 monitorTransition: Bool) {
@@ -274,13 +278,14 @@ final class StemRender {
                 var nextWrite = writeIndex
                 for frame in 0..<modelFrames {
                     currentGain += ((target - currentGain).clamped(lowerBound: SIMD4(repeating: -ramp), upperBound: SIMD4(repeating: ramp)))
+                    let gains = currentGain * Self.stemTrim
                     var sample = SIMD2<Float>.zero
                     for stem in 0..<4 {
                         let plane = stem * 2 * modelFrames + frame
                         let stereo = SIMD2(stems[plane], stems[plane + modelFrames])
                         // Run before gain so muting does not leave a filter tail in the mix.
                         let track = stem == Stem.bass.rawValue ? bassLowPass.process(stereo) : stereo
-                        let mixed = track * currentGain[stem]
+                        let mixed = track * gains[stem]
                         sample += mixed
                         // Nested on purpose: max with three arguments is variadic and can allocate.
                         peaks[stem] = max(peaks[stem], max(abs(mixed.x), abs(mixed.y)))

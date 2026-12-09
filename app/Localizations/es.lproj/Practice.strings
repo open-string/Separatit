@@ -81,3 +81,9 @@
 "tour.skip" = "Omitir";
 "tour.done" = "Listo";
 "tour.show" = "Visita guiada";
+
+"diagnostics.export" = "Exportar diagnóstico…";
+"diagnostics.report" = "Informar de un problema en GitHub";
+"diagnostics.publicNotice" = "Revisa el informe antes de compartirlo. Los informes de GitHub y sus adjuntos son públicos.";
+"diagnostics.save" = "Guardar informe…";
+"diagnostics.overloaded" = "La separación no pudo seguir el ritmo de la reproducción. Separatit la desactivó para restaurar el audio original.";

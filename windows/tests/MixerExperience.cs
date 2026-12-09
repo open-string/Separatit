@@ -4,6 +4,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -215,6 +216,10 @@ internal static partial class Program
             VolumeLight.Glow(.5) == 0 && VolumeLight.Glow(1) == 1 &&
             VolumeLight.Brightness(.25) > .25 && VolumeLight.Next(1, 0, .35) > .3,
             "The volume light's response changed.");
+        Key[] drumKeys = [Key.Q, Key.W, Key.E, Key.R, Key.T, Key.A, Key.S, Key.D, Key.F, Key.G];
+        int?[] drumNotes = [45, 47, 50, 49, 36, 51, 46, 42, 38, 39];
+        Check(drumKeys.Select(Typing.DrumNote).SequenceEqual(drumNotes) && Typing.DrumNote(Key.Y) is null,
+            "The drum layout must use QWERT and ASDFG with the assigned sounds.");
         Picture(window, Path.Combine(output, "mixer-dark-zh.png"));
         window.Close();
         Check(!window.IsVisible && window.IsLoaded, "Closing with the tray enabled must keep the main window alive.");
@@ -286,6 +291,12 @@ internal static partial class Program
             dialog.Show();
             var engine = Children<ComboBox>(dialog).Single(c => AutomationProperties.GetAutomationId(c) == "engineMode");
             Check(engine.Items.Count == 3 && (string)engine.Items[2] == "GPU (Vulkan)" && engine.SelectedIndex == 1, "Engine choices or migration failed.");
+            var performance = Children<StackPanel>(dialog).Single(c => AutomationProperties.GetAutomationId(c) == "performance");
+            Check(!performance.IsEnabled && performance.Children.OfType<RadioButton>().Count() == 4,
+                "The three latency presets and Automatic must appear, disabled for SCNet.");
+            Check(Children<TextBlock>(dialog).SelectMany(text => text.Inlines.OfType<System.Windows.Documents.Hyperlink>())
+                .Any(link => link.NavigateUri.AbsolutePath.EndsWith("/download")), "The About section did not link to website updates.");
+            _ = restored.SetTier(SeparationTier.Standard);
             engine.SelectedIndex = 2;
             Picture(dialog, Path.Combine(output, "gpu-settings.png"));
             dialog.Close();
@@ -296,7 +307,8 @@ internal static partial class Program
         }
         finally { if (!closed) restored.RequestQuit(); }
         var reopened = new MixerWindow(settings);
-        Check(reopened.Engine == EngineMode.Gpu, "GPU preference did not survive reopening.");
+        Check(reopened.Engine == EngineMode.Gpu && reopened.Tier == SeparationTier.Standard,
+            "GPU and performance preferences did not survive reopening.");
         Check(!reopened.Topmost && reopened.PinButton.IsChecked == false, "Unpinning was not saved.");
         reopened.RequestQuit();
         window.SetLanguage("de");

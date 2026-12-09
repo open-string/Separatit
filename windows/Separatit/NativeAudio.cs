@@ -6,6 +6,7 @@ using NAudio.Wave;
 namespace Separatit;
 
 internal enum EngineMode { Automatic, Cpu, Gpu }
+internal enum SeparationTier { Automatic = -1, PowerSaving = 0, Standard = 1, LowLatency = 2 }
 
 internal sealed class GpuUnavailableException() : Exception("No discrete Vulkan GPU was detected. Check the graphics driver or choose SCNet (CPU).");
 
@@ -103,9 +104,11 @@ internal static class NativeAudio
     internal static EngineMode RoutingMode(EngineMode mode) =>
         ResolveEngine(mode, mode == EngineMode.Automatic && GpuAdapters().Count > 0);
 
-    internal static IntPtr OpenSelectedSeparator(EngineMode requested) => OpenSelectedSeparator(requested, out _);
+    internal static IntPtr OpenSelectedSeparator(EngineMode requested, SeparationTier tier = SeparationTier.Automatic) =>
+        OpenSelectedSeparator(requested, out _, tier: tier);
 
-    internal static IntPtr OpenSelectedSeparator(EngineMode requested, out GpuTuning? tuning, bool exhaustive = false)
+    internal static IntPtr OpenSelectedSeparator(EngineMode requested, out GpuTuning? tuning, bool exhaustive = false,
+        SeparationTier tier = SeparationTier.Automatic)
     {
         CheckCpu();
         string models = Path.Combine(AppContext.BaseDirectory, "models");
@@ -120,13 +123,13 @@ internal static class NativeAudio
 
         string path = Path.Combine(models, BalancedModel);
         string signature = tuning.Signature(path);
-        (IntPtr, double) Probe(GpuAdapter adapter, int tier)
+        (IntPtr, double) Probe(GpuAdapter adapter, int preset)
         {
             double ms = 0;
-            var stream = Open(error => sep_gpu_probe(path, "dev:" + adapter.Id, tier, out ms, error, error.Length));
+            var stream = Open(error => sep_gpu_probe(path, "dev:" + adapter.Id, preset, out ms, error, error.Length));
             return (stream, ms);
         }
-        var handle = tuning.Select(exhaustive ? null : GpuTuning.Read(signature), exhaustive, Probe, sep_split_close);
+        var handle = tuning.Select(exhaustive ? null : GpuTuning.Read(signature), exhaustive, Probe, sep_split_close, tier == SeparationTier.Automatic ? null : (int)tier);
         tuning.Save(signature);
         return handle;
     }

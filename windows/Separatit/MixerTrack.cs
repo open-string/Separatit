@@ -231,6 +231,14 @@ internal sealed class VolumeLight : FrameworkElement
         InvalidateVisual();
     }
 
+    internal void Reset()
+    {
+        lastUpdate = 0;
+        if (Level == 0) return;
+        Level = 0;
+        InvalidateVisual();
+    }
+
     // Follows the peak in decibels: a quick attack and a slower release give the light its breath.
     internal static double Next(double level, float peak, double elapsed)
     {

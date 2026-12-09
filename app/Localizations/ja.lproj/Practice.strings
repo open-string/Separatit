@@ -81,3 +81,9 @@
 "tour.skip" = "スキップ";
 "tour.done" = "完了";
 "tour.show" = "クイックツアー";
+
+"diagnostics.export" = "診断ログを書き出す…";
+"diagnostics.report" = "GitHub で問題を報告";
+"diagnostics.publicNotice" = "共有する前に内容を確認してください。GitHub の報告と添付ファイルは公開されます。";
+"diagnostics.save" = "ログを保存…";
+"diagnostics.overloaded" = "分離処理が再生に追いつかなかったため、分離を停止して元の音声に戻しました。";

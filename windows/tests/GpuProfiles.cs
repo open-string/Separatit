@@ -9,7 +9,7 @@ internal static partial class Program
         var b = new GpuAdapter("Vulkan1", "Card B", "b-driver", 4, 4);
         int cases = 0;
         void Verify(GpuAdapter[] cards, Func<GpuAdapter, int, double> timing, GpuChoice? expected,
-            GpuChoice? cached = null, bool cacheHit = false, bool sweep = false)
+            GpuChoice? cached = null, bool cacheHit = false, bool sweep = false, int? tier = null)
         {
             int live = 0, calls = 0;
             var policy = new GpuTuning(cards);
@@ -25,7 +25,7 @@ internal static partial class Program
             void Close(IntPtr h) { Check(h != IntPtr.Zero && --live == 0, "Invalid probe release."); }
             try
             {
-                var result = policy.Select(cached, sweep, Probe, Close);
+                var result = policy.Select(cached, sweep, Probe, Close, tier);
                 Close(result);
                 Check(expected != null && policy.Selected == expected, "Incorrect adapter or tier.");
                 Check(policy.UsedCache == cacheHit && (!cacheHit || calls == 1), "Invalid cache hit.");
@@ -45,6 +45,9 @@ internal static partial class Program
         Verify([a], (_, _) => 100, new(a.Key, 1), cached: new(a.Key, 1), cacheHit: true);
         Verify([a], (_, t) => t == 0 ? 130 : 250, new(a.Key, 0), cached: new(a.Key, 2));
         Verify([a], (_, _) => 45, new(a.Key, 2), cached: new("old-driver", 0));
+        foreach (int requested in new[] { 0, 1, 2 })
+            Verify([a], (_, t) => t == requested ? 160 : throw new Exception("Probed a tier the user did not select."),
+                new(a.Key, requested), cached: new(a.Key, (requested + 1) % 3), tier: requested);
         Check(NativeAudio.ResolveEngine(EngineMode.Automatic, true) == EngineMode.Gpu,
             "Automatic mode ignored the discrete GPU.");
         Check(NativeAudio.ResolveEngine(EngineMode.Automatic, false) == EngineMode.Cpu,

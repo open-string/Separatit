@@ -8,17 +8,15 @@ if [[ $(uname -m) != arm64 ]]; then
     exit 1
 fi
 
-models=(models/sprime_k13000ema_f16.gguf models/scnet_plain_t80_f32.gguf)
-for model in "${models[@]}"; do
-    if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
-        echo "Downloading the Separatit model from Git LFS…"
-        git lfs pull --include="$model" --exclude=""
-    fi
-    if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
-        echo "Missing GGUF model: $model" >&2
-        exit 1
-    fi
-done
+model=models/sprime_v2_f16.gguf
+if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
+    echo "Downloading the Separatit model from Git LFS…"
+    git lfs pull --include="$model" --exclude=""
+fi
+if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
+    echo "Missing GGUF model: $model" >&2
+    exit 1
+fi
 
 sources=app
 deployment_target=$(plutil -extract LSMinimumSystemVersion raw -o - "$sources/Info.plist")
@@ -54,7 +52,7 @@ trap 'rm -rf "$staging"' EXIT
 bundle="$staging/Separatit.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources/models"
 cp "$sources/Info.plist" "$bundle/Info.plist"
-cp "${models[@]}" "$bundle/Resources/models/"
+cp "$model" "$bundle/Resources/models/"
 cp "$sources/MenuBarWave.png" "$bundle/Resources/"
 # These translate the permission prompt, and tell macOS which languages its own menus can use.
 plutil -lint -s "$sources"/Localizations/*.lproj/InfoPlist.strings
@@ -94,7 +92,7 @@ fi
 clang -arch arm64 "-mmacosx-version-min=$deployment_target" -O2 -fobjc-arc \
     -c "$sources/ProcessTap.m" -o "$staging/process-tap.o"
 swiftc -swift-version 5 -target "$swift_target" -O -I engine \
-    -import-objc-header "$sources/AudioBridge.h" "$sources/AudioAtomics.swift" \
+    -import-objc-header "$sources/AudioBridge.h" "$sources/AudioAtomics.swift" "$sources/DiagnosticLog.swift" \
     "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/MenuBarPanel.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/SplitMark.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/AudioCapturePermission.swift" "$sources/SystemPlaybackMeter.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/SeparationEngine.swift" "$sources/StemRender.swift" "$sources/MusicalTyping.swift" "$sources/Tour.swift" \
     "$sources/OutputRecording.swift" "$staging/plugin-host.o" "$staging/process-tap.o" \
     "$engine/libsrf_stream.a" "$engine/libsrf_scnet.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \

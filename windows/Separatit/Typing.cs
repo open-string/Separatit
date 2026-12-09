@@ -17,12 +17,18 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         [Key.W] = 1, [Key.E] = 3, [Key.T] = 6, [Key.Y] = 8, [Key.U] = 10, [Key.O] = 13, [Key.P] = 15
     };
     private readonly Dictionary<Key, int> held = new();
-    private static readonly Dictionary<Key, (int Note, string Sound)> Pads = new()
-    {
-        [Key.Q] = (45, "lowTom"), [Key.W] = (47, "midTom"), [Key.E] = (50, "highTom"),
-        [Key.R] = (49, "crash"), [Key.T] = (51, "ride"), [Key.A] = (36, "kick"),
-        [Key.S] = (38, "snare"), [Key.D] = (42, "closedHat"), [Key.F] = (46, "openHat"), [Key.G] = (39, "clap")
-    };
+    private sealed record Pad(Key Key, int Note, string Sound);
+    private static readonly Pad[] Pads =
+    [
+        new(Key.Q, 45, "lowTom"), new(Key.W, 47, "midTom"), new(Key.E, 50, "highTom"),
+        new(Key.R, 49, "crash"), new(Key.T, 36, "kick"),
+        new(Key.A, 51, "ride"), new(Key.S, 46, "openHat"), new(Key.D, 42, "closedHat"),
+        new(Key.F, 38, "snare"), new(Key.G, 39, "clap")
+    ];
+    internal static int? DrumNote(Key key) => Array.Find(Pads, pad => pad.Key == key)?.Note;
+
+    private readonly Dictionary<int, Button> padButtons = new();
+    private readonly HashSet<int> mouseNotes = new();
     internal bool DrumKit { get; private set; } = true;
     private readonly HashSet<int> sustained = new();
     private readonly Dictionary<Key, Button> keys = new();
@@ -39,8 +45,8 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         int note = -1;
         if (DrumKit)
         {
-            if (Pads.TryGetValue(key, out var pad)) note = pad.Note;
-            else if (key is not (Key.C or Key.V)) return false;
+            note = DrumNote(key) ?? -1;
+            if (note < 0 && key is not (Key.C or Key.V)) return false;
         }
         else if (White.TryGetValue(key, out int step) || Black.TryGetValue(key, out step)) note = basis + step;
         if (note >= 0)
@@ -50,7 +56,8 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
                 held[key] = note;
                 sustained.Remove(note);
                 play(note, velocity);
-                Highlight(key);
+                if (DrumKit) HighlightPad(note);
+                else Highlight(key);
             }
             return true;
         }
@@ -86,8 +93,9 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         if (key == bending) { bending = null; send(0xE00040); return true; }
         if (!held.Remove(key, out int note)) return false;
         if (sustain) sustained.Add(note);
-        else play(note, 0);
-        Highlight(key);
+        else if (!mouseNotes.Contains(note)) play(note, 0);
+        if (DrumKit) HighlightPad(note);
+        else Highlight(key);
         return true;
     }
 
@@ -100,9 +108,11 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
     internal void Release()
     {
         var pressed = held.Keys.ToArray();
-        foreach (var note in held.Values) play(note, 0);
+        foreach (var note in held.Values.Concat(mouseNotes).Distinct()) play(note, 0);
         held.Clear();
+        mouseNotes.Clear();
         foreach (var key in pressed) Highlight(key);
+        foreach (var note in padButtons.Keys) HighlightPad(note);
         ReleaseSustain();
         if (bending is not null) { bending = null; send(0xE00040); }
         send(0xB00100);
@@ -131,11 +141,25 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         if (DrumKit)
         {
             int index = 0;
-            foreach (var (key, pad) in Pads)
+            foreach (var pad in Pads)
             {
-                var button = new Button { Content = key + "\n" + owner.Text("drum." + pad.Sound),
+                var button = new Button { Content = pad.Key + "\n" + owner.Text("drum." + pad.Sound),
                     Width = 65, Height = 43, FontSize = 10, Focusable = false };
-                AddKey(surface, button, key, index % 5 * 68, index / 5 * 47);
+                button.PreviewMouseLeftButtonDown += (_, _) =>
+                {
+                    if (mouseNotes.Add(pad.Note)) play(pad.Note, velocity);
+                    HighlightPad(pad.Note);
+                };
+                void ReleasePad()
+                {
+                    if (mouseNotes.Remove(pad.Note) && !held.ContainsValue(pad.Note)) play(pad.Note, 0);
+                    HighlightPad(pad.Note);
+                }
+                button.PreviewMouseLeftButtonUp += (_, _) => ReleasePad();
+                button.LostMouseCapture += (_, _) => ReleasePad();
+                padButtons[pad.Note] = button;
+                HighlightPad(pad.Note);
+                PlaceButton(surface, button, index % 5 * 68, index / 5 * 47);
                 index++;
             }
         }
@@ -159,7 +183,7 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         panel.PreviewKeyDown += (_, args) => args.Handled = KeyDown(args.Key, args.IsRepeat);
         panel.PreviewKeyUp += (_, args) => args.Handled = KeyUp(args.Key);
         panel.Deactivated += (_, _) => Release();
-        panel.Closed += (_, _) => { Release(); panel = null; status = null; keys.Clear(); };
+        panel.Closed += (_, _) => { Release(); panel = null; status = null; keys.Clear(); padButtons.Clear(); };
         RefreshStatus();
         panel.Show();
     }
@@ -185,9 +209,22 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         button.LostMouseCapture += (_, _) => KeyUp(key);
         keys[key] = button;
         Highlight(key);
+        PlaceButton(surface, button, x, y);
+    }
+
+    private static void PlaceButton(Canvas surface, Button button, double x, double y)
+    {
         Canvas.SetLeft(button, x);
         Canvas.SetTop(button, y);
         surface.Children.Add(button);
+    }
+
+    private void HighlightPad(int note)
+    {
+        if (!padButtons.TryGetValue(note, out var button)) return;
+        bool active = held.ContainsValue(note) || mouseNotes.Contains(note);
+        button.Background = new SolidColorBrush(active ? Color.FromRgb(18, 207, 82) : Color.FromRgb(235, 235, 235));
+        button.Foreground = Brushes.Black;
     }
 
     private void Highlight(Key key)

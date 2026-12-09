@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     let setMenuBarVisible: (Bool) -> Void
     let applyTier: () -> Void
+    let diagnostics: DiagnosticLog
 
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     @AppStorage(MenuBar.key) private var showInMenuBar = true
@@ -44,6 +45,19 @@ struct SettingsView: View {
             } footer: {
                 note(strings.languageNote)
             }
+            Section(strings.aboutUs) {
+                LabeledContent("Separatit") {
+                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                       let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                        Text(verbatim: "\(version) (\(build))")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Link("Openstring · openstring.fyi", destination: website)
+                Link(strings.websiteUpdates, destination: website.appending(path: "download"))
+                Link(language.practiceText("diagnostics.report"), destination: DiagnosticLog.issueURL)
+                Button(language.practiceText("diagnostics.export")) { diagnostics.export(language: language) }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 400)
@@ -53,6 +67,13 @@ struct SettingsView: View {
         .onChange(of: showInMenuBar) { _, visible in setMenuBarVisible(visible) }
         .onChange(of: tier) { _, _ in applyTier() }
         .onChange(of: language) { _, language in language.applyToSystemMenus() }
+    }
+
+    private var website: URL {
+        switch language {
+        case .simplifiedChinese, .traditionalChinese: URL(string: "https://openstring.fyi/zh/")!
+        default: URL(string: "https://openstring.fyi/")!
+        }
     }
 
     private func note(_ text: String) -> some View {

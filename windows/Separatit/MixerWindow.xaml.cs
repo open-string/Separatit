@@ -30,6 +30,8 @@ public partial class MixerWindow : Window
     private Forms.NotifyIcon? notification;
     private bool showInTray = true;
     internal EngineMode Engine { get; private set; }
+    internal SeparationTier Tier { get; private set; } = SeparationTier.Automatic;
+    private bool showingSeparationLevel;
     private readonly TrackLevel[] levels = AudioMixer.Names.Select(_ => new TrackLevel()).ToArray();
     private readonly MixerTrack[] tracks;
     private bool quitting;
@@ -97,7 +99,13 @@ public partial class MixerWindow : Window
             bool windowVisible = IsVisible && WindowState != WindowState.Minimized;
             if (windowVisible)
             {
-                float peak = audio.SeparationRunning ? audio.InputPeak : ReadSystemPlaybackPeak();
+                bool running = audio.SeparationRunning;
+                if (showingSeparationLevel != running)
+                {
+                    showingSeparationLevel = running;
+                    InputLight.Reset();
+                }
+                float peak = running ? audio.InputPeak : ReadSystemPlaybackPeak();
                 InputLight.Update(peak >= .0003f ? Math.Max(peak, .006f) : 0);
             }
             if (!audio.SeparationRunning && !jam) return;
@@ -132,7 +140,7 @@ public partial class MixerWindow : Window
         Loaded += async (_, _) =>
         {
             if (!finishedTour) ShowTour();
-            _ = audio.Preload(Engine);
+            _ = audio.Preload(Engine, Tier);
             WatchAudioDevices();
             recoverPlayers.Start();
             await RecoverPlayers();
@@ -192,6 +200,7 @@ public partial class MixerWindow : Window
         bool trackMetersRunning = audio.SeparationRunning || jam;
         meters.IsEnabled = windowVisible || (trayPanel?.IsVisible == true && trackMetersRunning);
         if (!windowVisible || audio.SeparationRunning) ResetPlaybackEndpoint();
+        if (!windowVisible) InputLight.Reset();
         if (!trackMetersRunning)
             foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Reset();
     }
@@ -221,7 +230,7 @@ public partial class MixerWindow : Window
     }
 
     private Route CurrentRoute() => new(0, isolation, headphoneOutput ?? output,
-        separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine);
+        separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine, Tier: Tier);
 
     private async Task ApplyRoute()
     {
@@ -255,23 +264,35 @@ public partial class MixerWindow : Window
             try
             {
                 await ApplyRoute();
-                ShowNotice(error + " " + Text("originalPlaying"));
+                audio.Diagnostics.Record("original playback route restored");
+                ShowNotice(error + " " + Text("originalPlaying"), includeDiagnostics: true);
                 return;
             }
             catch (Exception) { }
         }
         jam = false;
         ClearHeadphones();
-        try { await audio.Configure(CurrentRoute()); } catch { }
+        try
+        {
+            await audio.Configure(CurrentRoute());
+            if (wasSeparating) audio.Diagnostics.Record("separation disabled; released capture route");
+        }
+        catch (Exception restoreError) { audio.Diagnostics.Record($"restore failed, reason={restoreError.GetType().Name}"); }
         RefreshControls();
-        ShowNotice(error);
+        ShowNotice(error, includeDiagnostics: true);
     }
 
-    private void ShowNotice(string? message)
+    private void ShowNotice(string? message, bool includeDiagnostics = false)
     {
         Notice.Text = message ?? "";
         Notice.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+        NoticeDiagnostics.Visibility = includeDiagnostics ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void ExportDiagnosticsFromNotice(object sender, RoutedEventArgs e) => ExportDiagnostics(this);
+
+    internal void ExportDiagnostics(Window owner) =>
+        new DiagnosticDialog(owner, this, audio.Diagnostics.Report(audio.DiagnosticPlayback)).ShowDialog();
 
     private void UpdateStatus(bool force = false)
     {
@@ -442,7 +463,7 @@ public partial class MixerWindow : Window
         finally { installingCable = false; }
     }
 
-    private Task OpenLink(string address)
+    internal Task OpenLink(string address)
     {
         try { Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose(); }
         catch (Win32Exception error) { ShowNotice(error.Message); }
@@ -627,7 +648,14 @@ public partial class MixerWindow : Window
     internal Task SetEngine(EngineMode value) => EditRoute(() =>
     {
         Engine = value;
-        if (!separate) _ = audio.Preload(value);
+        if (!separate) _ = audio.Preload(value, Tier);
+        SaveSettings();
+    });
+
+    internal Task SetTier(SeparationTier value) => EditRoute(() =>
+    {
+        Tier = value;
+        if (!separate) _ = audio.Preload(Engine, value);
         SaveSettings();
     });
 
@@ -664,6 +692,7 @@ public partial class MixerWindow : Window
     private void UpdateLabels()
     {
         SourceTitle.Text = Text("systemAudio");
+        NoticeDiagnostics.Content = Text("diagnostics.export");
         PinButton.ToolTip = Text("keepOnTop");
         AutomationProperties.SetName(PinButton, Text("keepOnTop"));
         UpdateOutputTitle();
@@ -874,7 +903,7 @@ public partial class MixerWindow : Window
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
     private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray,
         bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false, string? Engine = null,
-        int? MasterVolume = null, bool MasterMuted = false, bool KeepOnTop = false);
+        int? MasterVolume = null, bool MasterMuted = false, bool KeepOnTop = false, string? Tier = null);
 
     internal static string? SavedLanguage()
     {
@@ -906,6 +935,7 @@ public partial class MixerWindow : Window
                 "Gpu" => EngineMode.Gpu, "Cpu" => EngineMode.Cpu, "Automatic" => EngineMode.Automatic,
                 _ => data.PreferCpu ? EngineMode.Cpu : EngineMode.Automatic
             };
+            if (Enum.TryParse<SeparationTier>(data.Tier, out var tier) && Enum.IsDefined(tier)) Tier = tier;
             typing.SetDrumKit(data.SynthDrums ?? true);
             masterLevel.Set(Math.Clamp(data.MasterVolume ?? 100, 0, 100), data.MasterMuted);
             var endpoints = Endpoints(DataFlow.Render);
@@ -932,7 +962,7 @@ public partial class MixerWindow : Window
             try
             {
                 var preferences = new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit,
-                    Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted, Topmost);
+                    Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted, Topmost, Tier.ToString());
                 File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(preferences));
                 File.Move(temp, settingsFile, true);
             }

@@ -36,6 +36,32 @@ bool check(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* result,
     return true;
 }
 
+bool check_geglu(ggml_backend_t backend, int channels) {
+    constexpr int rows = 5;
+    Context ctx(ggml_init({2 << 20, nullptr, true}), ggml_free);
+    if (!ctx) return false;
+    auto* x = ggml_new_tensor_2d(ctx.get(), GGML_TYPE_F32, 2 * channels, rows);
+    auto* bias = ggml_new_tensor_1d(ctx.get(), GGML_TYPE_F32, 2 * channels);
+    auto* result = ggml_srf_geglu_erf(ctx.get(), x, bias);
+    Buffer buffer(ggml_backend_alloc_ctx_tensors(ctx.get(), backend), ggml_backend_buffer_free);
+    if (!buffer) return false;
+    const auto input = signal(2 * channels * rows, 0.4f, 3.8f);
+    const auto offsets = signal(2 * channels, 1.1f, 0.35f);
+    ggml_backend_tensor_set(x, input.data(), 0, ggml_nbytes(x));
+    ggml_backend_tensor_set(bias, offsets.data(), 0, ggml_nbytes(bias));
+
+    std::vector<float> expected(channels * rows);
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < channels; ++c) {
+            int i = r * 2 * channels + c;
+            float gate = input[i] + offsets[c];
+            float value = input[i + channels] + offsets[c + channels];
+            expected[r * channels + c] = 0.5f * gate * (1.0f + std::erf(gate / std::sqrt(2.0f))) * value;
+        }
+    }
+    return check(ctx.get(), backend, result, expected, "GEGLU with bias");
+}
+
 bool check_depthwise(ggml_backend_t backend, int frames, int skip = 0) {
     constexpr int channels = 128, bands = 3, tap_count = 7;
     constexpr float eps = 1e-5f;
@@ -236,7 +262,8 @@ bool check_rebase(ggml_backend_t backend) {
 int main() {
     std::unique_ptr<ggml_backend, decltype(&ggml_backend_free)> backend(ggml_backend_metal_init(), ggml_backend_free);
     if (!backend || !ggml_backend_metal_supports_family(backend.get(), 7)) return 77;
-    return check_depthwise(backend.get(), 1) && check_depthwise(backend.get(), 51) &&
+    return check_geglu(backend.get(), 31) && check_geglu(backend.get(), 256) &&
+           check_depthwise(backend.get(), 1) && check_depthwise(backend.get(), 51) &&
            check_depthwise(backend.get(), 51, 21) && check_grn(backend.get(), 51, 0, 51) &&
            check_grn(backend.get(), 24, 23, 24) && check_cache(backend.get(), 27, 21, true) &&
            check_cache(backend.get(), 27, 17, false) && check_cache(backend.get(), 11, 37, false) &&

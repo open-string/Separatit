@@ -29,6 +29,7 @@ private struct RouteProgress {
     let callbacks: UInt64
     let hasSignal: Bool
     let failed: Bool
+    let overloaded: Bool
 }
 
 private struct RouteStart {
@@ -40,6 +41,7 @@ private struct RouteStart {
 private final class RouteWorker: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.sonicanvas.stemmixer.audio", qos: .userInitiated)
     private let generation = AtomicUInt64()
+    private let diagnostics: DiagnosticLog
     private let controls: MixControls
     private let meters: MixMeters
     private let keyboardNotes: MIDINotes
@@ -53,10 +55,14 @@ private final class RouteWorker: @unchecked Sendable {
     private var silentRecordingTimer: DispatchSourceTimer?
     private var silentRecordingStart = DispatchTime.now()
     private var silentFramesWritten = 0
+    private var health = SeparationHealth()
     private var reportedMissedFrames: Int64 = 0
     private var lastDropoutReport = ContinuousClock.now
+    private var diagnosticMissedFrames: Int64 = 0
+    private var lastDiagnosticReport = ContinuousClock.now
 
-    init(controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes) {
+    init(controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes, diagnostics: DiagnosticLog) {
+        self.diagnostics = diagnostics
         self.controls = controls
         self.meters = meters
         self.keyboardNotes = keyboardNotes
@@ -78,16 +84,32 @@ private final class RouteWorker: @unchecked Sendable {
             if let request, request.source != .monitorOnly { self.stopPlaybackMeter() }
             self.stopSilentRecording()
             self.route?.detachRecording()
+            if let current = self.route, current.isSeparating {
+                self.diagnostics.record("route stopped, missed_frames=\(current.missedFrames)")
+            }
             self.route = nil
             self.reportedMissedFrames = 0
+            self.diagnosticMissedFrames = 0
+            self.lastDiagnosticReport = .now
             self.lastDropoutReport = .now
             let result = request.map { request in
                 Result {
+                    if request.source != .monitorOnly {
+                        let capture = request.source == .legacySystem ? "virtual_audio" : "process_tap"
+                        let output = request.output.loopback ? "virtual_audio" : "physical"
+                        self.diagnostics.record("route requested, tier=\(request.tier), capture=\(capture), output=\(output)")
+                    }
                     let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters,
                                                keyboardNotes: self.keyboardNotes, models: self.models,
                                                playConnectionCue: !reconnecting || changingModel,
                                                stillCurrent: { self.generation.load() == revision })
-                    if self.generation.load() == revision { self.route = route }
+                    if self.generation.load() == revision {
+                        self.route = route
+                        self.health = SeparationHealth()
+                        if route.isSeparating {
+                            self.diagnostics.record("route started, model=SPrime-v2, backend=Metal, latency_ms=\(route.latency), output_hz=\(route.outputRate)")
+                        }
+                    }
                     return RouteStart(latency: route.latency, separating: route.isSeparating,
                                       instrumentLoadFailed: route.instrumentLoadFailed)
                 }
@@ -214,7 +236,14 @@ private final class RouteWorker: @unchecked Sendable {
                 self.reportedMissedFrames = missed
                 self.lastDropoutReport = .now
             }
-            let progress = RouteProgress(callbacks: route.callbackCount, hasSignal: route.hasSignal, failed: route.hasFailed)
+            let overloaded = route.isSeparating && self.health.overloaded(missed)
+            if overloaded || (missed > self.diagnosticMissedFrames && self.lastDiagnosticReport.duration(to: .now) >= .seconds(2)) {
+                self.diagnostics.record("inference, missed_frames=\(missed), p95_ms=\(route.stepP95.rounded()), budget_ms=\(route.stepBudget.rounded())")
+                self.diagnosticMissedFrames = missed
+                self.lastDiagnosticReport = .now
+            }
+            let progress = RouteProgress(callbacks: route.callbackCount, hasSignal: route.hasSignal,
+                                         failed: route.hasFailed, overloaded: overloaded)
             DispatchQueue.main.async {
                 guard self.generation.load() == revision else { return }
                 completion(progress)
@@ -267,7 +296,9 @@ private final class RouteWorker: @unchecked Sendable {
     private let meters = MixMeters()
     private let instrumentEditor = InstrumentEditor()
     private let musicalTyping = MusicalTyping()
-    private lazy var worker = RouteWorker(controls: controls, meters: meters, keyboardNotes: musicalTyping.notes)
+    let diagnostics = DiagnosticLog()
+    private lazy var worker = RouteWorker(controls: controls, meters: meters, keyboardNotes: musicalTyping.notes,
+                                          diagnostics: diagnostics)
     private var shuttingDown = false
     private var detectedHeadphonesUID: String?
     private var microphoneUID: String?
@@ -716,7 +747,7 @@ private final class RouteWorker: @unchecked Sendable {
         worker.monitorPlayback(visible && !enabled)
     }
 
-    func takeInputPeak() -> Float { enabled ? meters.takeInputPeak() : meters.takePlaybackPeak() }
+    func takeSourcePeak() -> Float { enabled ? meters.takeInputPeak() : meters.takePlaybackPeak() }
 
     func takePeak(_ stem: Stem) -> Float { meters.takePeak(stem) }
 
@@ -819,6 +850,7 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     private func fail(_ error: RouteError) {
+        diagnostics.record("route failed, reason=\(error), capture_permission=\(AudioCapturePermission.isGranted)")
         enabled = false
         failedRequest = activeRequest
         closeRoute()
@@ -898,6 +930,10 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     private func updateProgress(_ progress: RouteProgress, latency: Int) {
+        if progress.overloaded {
+            fail(.overloaded)
+            return
+        }
         if progress.failed {
             fail(.interrupted)
             return

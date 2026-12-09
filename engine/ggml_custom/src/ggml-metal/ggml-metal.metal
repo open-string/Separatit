@@ -3788,7 +3788,7 @@ kernel void kernel_srf_rope(
 // threadgroup handles rpt consecutive rows; a thread handles VS consecutive channels of a row (VS = 4 needs
 // ff % 4 == 0 and 16-byte aligned row strides).  T = float or float4.
 
-template <typename T, typename DT, int VS>
+template <typename T, typename DT, int VS, bool GEGLU = false>
 kernel void kernel_srf_swiglu(
         constant ggml_metal_kargs_srf_swiglu & args,
         device const char    * src0,       // x
@@ -3831,7 +3831,8 @@ kernel void kernel_srf_swiglu(
             const T v0 = *x0 + *b0;
             const T v1 = *x1 + *b1;
 
-            *(device DT *) (db + dsz*i0) = (DT) ((v0 / (1.0f + exp(-v0))) * v1);
+            const T gate = GEGLU ? 0.5f*v0*(1.0f + erf_approx<T>(v0*SQRT_2_INV)) : v0 / (1.0f + exp(-v0));
+            *(device DT *) (db + dsz*i0) = (DT) (gate * v1);
         }
     }
 }
@@ -3842,6 +3843,9 @@ template [[host_name("kernel_srf_swiglu_f32")]]   kernel kernel_srf_swiglu_t ker
 template [[host_name("kernel_srf_swiglu_f32_4")]] kernel kernel_srf_swiglu_t kernel_srf_swiglu<float4, float4, 4>;
 template [[host_name("kernel_srf_swiglu_f16")]]   kernel kernel_srf_swiglu_t kernel_srf_swiglu<float,  half,   1>;
 template [[host_name("kernel_srf_swiglu_f16_4")]] kernel kernel_srf_swiglu_t kernel_srf_swiglu<float4, half4,  4>;
+
+template [[host_name("kernel_srf_geglu_erf_f32")]]   kernel kernel_srf_swiglu_t kernel_srf_swiglu<float,  float,  1, true>;
+template [[host_name("kernel_srf_geglu_erf_f32_4")]] kernel kernel_srf_swiglu_t kernel_srf_swiglu<float4, float4, 4, true>;
 
 // srf_attn_ol: small fused attention with an online softmax (streaming SubRoFormer port), D = 32, queries <= 256.
 // One threadgroup (one power-of-two multiple of 32 threads, >= queries) per (head, batch), lane = query.  The

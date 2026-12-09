@@ -81,3 +81,9 @@
 "tour.skip" = "略過";
 "tour.done" = "完成";
 "tour.show" = "新手導覽";
+
+"diagnostics.export" = "匯出診斷記錄…";
+"diagnostics.report" = "在 GitHub 回報問題";
+"diagnostics.publicNotice" = "分享前請先檢查這份記錄。GitHub 回報與附件會公開。";
+"diagnostics.save" = "儲存記錄…";
+"diagnostics.overloaded" = "分軌跟不上播放。Separatit 已關閉分軌，以恢復原始音訊。";

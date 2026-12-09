@@ -344,8 +344,9 @@ struct SubRoFormerNet::Impl {
     bool is_metal = false, f32w = false, capture = true;
     bool protect_up_projection = false;
     bool is_vulkan = false;
-    bool balanced_metal = false;
-    bool sprime_simdgroup_mm = false;
+    bool fused_time_mix = false;
+    bool geglu_fusion = false;
+    bool simdgroup_projections = false;
     bool std_ops = false;                            // compose the SRF ops from standard ggml ops (non CPU / Metal backends)
     int abl_attn = 0, abl_gemm = 0, bug_slot_shift = 0, debug = 0;
     int stop_layer = -1, skip_attn = 0;
@@ -365,6 +366,8 @@ struct SubRoFormerNet::Impl {
     std::vector<ggml_tensor*> kvring, kv_tmp;          // [2*32, Np, 18, B]: k rows [0,32), v rows [32,64) of every slot
     ggml_tensor* raw_ring = nullptr;                  // [128, C, B]
     ggml_tensor* pf_ring = nullptr;                   // [128, C, B]
+    ggml_tensor* pre_hidden_cache = nullptr;
+    ggml_tensor* post_hidden_cache = nullptr;
     ggml_tensor* zeros3 = nullptr;                    // [128, 3, B]
     ggml_tensor* feats_in = nullptr;                  // [128, 4*max_k, B], or [128, B, 4*max_k] for Balanced
     ggml_tensor* pos_in = nullptr;                    // I32 [R]  RoPE position of each recomputed token
@@ -470,7 +473,7 @@ void SubRoFormerNet::Impl::init(const std::string& gguf, const StreamConfig& c, 
     imtype = (f16_acts && (env_int("SRF_NET_HACT", 6) & 4)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
     kvtype = (!ggml_backend_is_cpu(backend) && !f32w && env_int("SRF_NET_KV_F16", 1)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
 #if defined(SRF_HAVE_METAL)
-    balanced_metal = is_metal && !std_ops && cfg.optimize_balanced && !capture && !debug && !abl_gemm &&
+    fused_time_mix = is_metal && !std_ops && cfg.optimize_balanced && !capture && !debug && !abl_gemm &&
                      imtype == GGML_TYPE_F16 && ggml_backend_metal_supports_family(backend, 7);
 #endif
     // The fused Metal attention kernel accepts an unpadded cache. The last
@@ -478,8 +481,9 @@ void SubRoFormerNet::Impl::init(const std::string& gguf, const StreamConfig& c, 
     if (is_metal && !std_ops && cfg.optimize_balanced && !capture && !debug) Np = N;
     load_weights(gguf);
 #if defined(SRF_HAVE_METAL)
-    sprime_simdgroup_mm = balanced_metal && D == 384 && FF == 1024 && NL == 6 &&
-                          ggml_backend_metal_uses_simdgroup_mm(backend);
+    const bool eligible_shape = (D == 384 && FF == 1024 && NL == 6) ||
+                                (geglu_fusion && D == kD && FF == kFF && NL == kNL);
+    simdgroup_projections = fused_time_mix && eligible_shape && ggml_backend_metal_uses_simdgroup_mm(backend);
 #endif
     init_data();
     if ((is_metal || is_vulkan) && cfg.optimize_balanced && !capture && !debug) {
@@ -562,6 +566,15 @@ void SubRoFormerNet::Impl::flush_uploads() {
 
 void SubRoFormerNet::Impl::load_weights(const std::string& path) {
     GgufData g(path);
+    const int64_t fusion_key = gguf_find_key(g.gc, "srf.fusion");
+    if (fusion_key >= 0) {
+        if (gguf_get_kv_type(g.gc, fusion_key) != GGUF_TYPE_STRING)
+            throw std::runtime_error("net: expected a string for srf.fusion");
+        const std::string activation = gguf_get_val_str(g.gc, fusion_key);
+        if (activation != "silu" && activation != "geglu")
+            throw std::runtime_error("net: unsupported fusion activation " + activation);
+        geglu_fusion = activation == "geglu";
+    }
     D = (int)g.kv("srf.dim", kD);
     FF = (int)g.kv("srf.ffn", kFF);
     NL = (int)g.kv("srf.n_layers", kNL);
@@ -640,13 +653,13 @@ void SubRoFormerNet::Impl::load_weights(const std::string& path) {
     auto load_mix = [&](MixW& m, const std::string& base) {
         // depthwise conv (kernel 7, zero padding 3, bias): im2col patch index = tap * 128 + channel
         std::vector<float> pwf = to_f32(g.need(base + ".pwconv.weight", 7 * kFD));     // GGUF [7, 1, 128]: tap + 7 * out
-        if (is_vulkan && !debug) {
-            // In the Vulkan CWHN layout, channels are contiguous within each tap.
+        if (fused_time_mix || (is_vulkan && !debug)) {
+            // Pack channels contiguously within each tap.
             std::vector<float> taps(7 * kFD);
             for (int tap = 0; tap < 7; ++tap) for (int ch = 0; ch < kFD; ++ch) taps[tap * kFD + ch] = pwf[ch * 7 + tap];
             auto* packed = mk_w({kFD, 7, 1, 1}, wtype);
             upload(packed, taps);
-            m.depthwise = ggml_permute(wctx, packed, 3, 0, 1, 2);   // [7, 1, 1, channels]
+            m.depthwise = fused_time_mix ? packed : ggml_permute(wctx, packed, 3, 0, 1, 2);
         } else {
             std::vector<float> dense((size_t)kFD * 7 * kFD, 0.f);                         // [out][in * 7 + tap], block diagonal
             for (int o = 0; o < kFD; ++o) for (int tap = 0; tap < 7; ++tap) dense[(size_t)o * (kFD * 7) + tap * kFD + o] = pwf[(size_t)(tap + 7 * o)];
@@ -685,7 +698,7 @@ void SubRoFormerNet::Impl::load_weights(const std::string& path) {
         scalar(w.down_b, "down.bias", D);
         scalar(w.up_b, "up.bias", 128);
     }
-    // SiLUFusion.  RMSNorm2d is x / (||x|| * 128^-0.5 + 1e-8) * scale = x / (||x|| + 1e-8 * sqrt(128)) * (scale * sqrt(128));
+    // Decoder/encoder fusion. RMSNorm2d is x / (||x|| * 128^-0.5 + 1e-8) * scale = x / (||x|| + 1e-8 * sqrt(128)) * (scale * sqrt(128));
     // ggml_l2_norm(x, eps) = x / max(||x||, eps), so eps = 1e-8 * sqrt(128) and the factor goes into the scale.
     {
         const float s = std::sqrt((float)kFD);
@@ -745,6 +758,13 @@ void SubRoFormerNet::Impl::init_data() {
     max_k = C / kFPS;                                  // a step digests at most a full ring of frames
     raw_ring = mk_d({kFD, C, Bn}, GGML_TYPE_F32);
     pf_ring = mk_d({kFD, C, Bn}, GGML_TYPE_F32);
+    if (simdgroup_projections && w.pre.mix.pj.w->type == GGML_TYPE_F16 && w.post.mix.pj.w->type == GGML_TYPE_F16) {
+        // Seven taps have a three-frame halo at either edge. Post-fusion also
+        // rewrites the previous right-context token before appending new frames.
+        const int stable = C - kFPS * cfg.S - 6;
+        if (stable > 0) pre_hidden_cache = mk_d({kFFS, stable, Bn}, GGML_TYPE_F32);
+        if (stable > kFPS) post_hidden_cache = mk_d({kFFS, stable - kFPS, Bn}, GGML_TYPE_F32);
+    }
     zeros3 = mk_d({kFD, 3, Bn}, GGML_TYPE_F32);
     feats_in = cfg.optimize_balanced ? mk_d({kFD, Bn, 4 * max_k}, GGML_TYPE_F32)
                                      : mk_d({kFD, 4 * max_k, Bn}, GGML_TYPE_F32);
@@ -904,7 +924,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     // The F16 SIMD-group GEMM loads its right operand through half.
     // Store it once at RMSNorm's output for these dense projection shapes.
     auto projection_input_type = [&](const Lin& projection) {
-        return sprime_simdgroup_mm && projection.w->type == GGML_TYPE_F16 ? GGML_TYPE_F16 : rt;
+        return simdgroup_projections && projection.w->type == GGML_TYPE_F16 ? GGML_TYPE_F16 : rt;
     };
     const ggml_type at = (hact & 2) ? ot : GGML_TYPE_F32;  // attention output
     const ggml_type a3t = (hact & 8) ? ot : GGML_TYPE_F32; // add3 outputs (residual stream tensors)
@@ -953,8 +973,23 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     // GRN needs every valid frame. Its normalized channel gains are shared across
     // time, so only project and add the residual for frames the next block reads.
     const bool streaming_vulkan = is_vulkan && cfg.optimize_balanced && !capture && !debug;
+    const bool trim_time_mix = streaming_vulkan || fused_time_mix;
     auto time_mix = [&](ggml_tensor* x, int n_valid, const MixW& wm, const char* tag, int first, int count) -> ggml_tensor* {
         const int64_t Cx = x->ne[1];
+        if (fused_time_mix) {
+            const bool pre = &wm == &w.pre.mix;
+            auto* cache = pre ? pre_hidden_cache : post_hidden_cache;
+            const int advance = pre ? sp.k : sp.nE;
+            const int skip = cache && advance == cfg.S && n_valid == Cx ? int(cache->ne[1]) : 0;
+            auto* normalized = ggml_srf_depthwise_rms_skip(ctx, x, wm.depthwise, wm.pw_b, wm.norm, kRmsEps, skip);
+            const int64_t fresh = Cx - skip;
+            auto* hidden = swiglu(mm(wm.pj.w, b.r2(normalized, kFD, fresh * Bn)), wm.pj.b, GGML_TYPE_F32);
+            auto* response = ggml_srf_grn_cached(ctx, b.r3(hidden, kFFS, fresh, Bn), wm.gamma, wm.beta,
+                                                 cache, int(Cx), kFPS * cfg.S + 3, n_valid, first, count);
+            auto* projected = b.add(mm(wm.po.w, b.r2(response, kFFS, count * Bn)), wm.po.b);
+            auto* residual = b.vw3(x, kFD, count, Bn, f4(kFD), f4(Cx * kFD), f4(first * kFD));
+            return b.add(residual, b.r3(projected, kFD, count, Bn));
+        }
         ggml_tensor* projected;
         if (wm.depthwise) {
             // x is packed [channel, frame, band]. Treat each band as a batch of one-row images.
@@ -1033,7 +1068,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     const size_t band_stride = feats_in->nb[cfg.optimize_balanced ? 1 : 2];
     ggml_tensor* raw_new = b.vw3(feats_in, kFD, 4 * sp.k, Bn, frame_stride, band_stride, 0);
     ggml_tensor* raw = ggml_cpy(ctx, ggml_concat(ctx, raw_old, raw_new, 1), raw_ring);                // view of the ring
-    const int pre_first = streaming_vulkan ? nC - 4 * nR : 0;
+    const int pre_first = trim_time_mix ? nC - 4 * nR : 0;
     const int pre_count = nC - pre_first;
     ggml_tensor* tm = time_mix(raw, sp.n_valid_pre, w.pre.mix, "pre", pre_first, pre_count);
     if (debug) {
@@ -1137,7 +1172,14 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         ggml_tensor* nd = b.mul(ggml_l2_norm(ctx, xu, kL2Eps), w.fnd);
         ggml_tensor* ne = b.mul(ggml_l2_norm(ctx, xenc, kL2Eps), w.fne);
         ggml_tensor* gv = mm(w.fi.w, b.r2(ggml_concat(ctx, nd, ne, 0), 2 * kFD, 4 * nU * Bn));  // [512, rows], bias fused below
-        ggml_tensor* fused = add3(b.r3(mm(w.fo.w, swiglu(gv, w.fi.b, GGML_TYPE_F32)), kFD, 4 * nU, Bn), w.fo.b, xu, GGML_TYPE_F32);
+        ggml_tensor* hidden;
+        if (geglu_fusion) {
+            hidden = fused_time_mix ? ggml_srf_geglu_erf(ctx, gv, w.fi.b)
+                                    : ggml_geglu_erf(ctx, b.add(gv, w.fi.b));
+        } else {
+            hidden = swiglu(gv, w.fi.b, GGML_TYPE_F32);
+        }
+        ggml_tensor* fused = add3(b.r3(mm(w.fo.w, hidden), kFD, 4 * nU, Bn), w.fo.b, xu, GGML_TYPE_F32);
         cap_dtf("fused", fused);
         // pf ring: drop the last 4 frames (the previous right-context token), append the fused frames, keep C
         // frames  (torch: cat([pf[:-4], x])[-C:], and cat([pf, x])[-C:] at the first emission when the ring is zero)
@@ -1148,8 +1190,8 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         const bool trim_heads = cfg.optimize_balanced && !capture;
         const int head_frames = trim_heads ? kFPS * sp.nE : sp.L;
         const int first_frame = trim_heads ? sp.i_start : sp.lo_i;
-        const int post_first = streaming_vulkan ? first_frame : 0;
-        const int post_count = streaming_vulkan ? head_frames : nC;
+        const int post_first = trim_time_mix ? first_frame : 0;
+        const int post_count = trim_time_mix ? head_frames : nC;
         ggml_tensor* tmp = time_mix(pf, sp.n_valid_post, w.post.mix, "post", post_first, post_count);
         g->head_start = sp.i_start - first_frame;
         ggml_tensor* hp_bt = b.vw3(tmp, kFD, Bn, head_frames, f4(post_count * kFD), f4(kFD), f4((first_frame - post_first) * kFD));
@@ -1189,7 +1231,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
 // positions become relative to the new base. Only keys are rotated.
 void SubRoFormerNet::Impl::rebase(int shift) {
     // On Metal, changing the position input preserves the graph and its allocation.
-    const bool packed_keys = balanced_metal && kvtype == GGML_TYPE_F16;
+    const bool packed_keys = fused_time_mix && kvtype == GGML_TYPE_F16;
     if (!rebase_graph || (!packed_keys && rebase_shift != shift)) {
         std::unique_ptr<Graph> g(new Graph);
         g->sig = "rebase";
@@ -1344,7 +1386,7 @@ bool SubRoFormerNet::vulkan_info(char* info, size_t size) const {
 }
 
 void SubRoFormerNet::warm_rebase() {
-    if (impl_->balanced_metal && impl_->kvtype == GGML_TYPE_F16) impl_->rebase(0);
+    if (impl_->fused_time_mix && impl_->kvtype == GGML_TYPE_F16) impl_->rebase(0);
 }
 
 void SubRoFormerNet::reset() {

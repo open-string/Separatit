@@ -7,10 +7,11 @@ internal sealed class PreparedSeparator : IDisposable
     private readonly object gate = new();
     private IntPtr stream;
     private EngineMode preparedMode;
+    private SeparationTier preparedTier;
     private bool borrowed, needsReset, disposed;
     private int generation;
 
-    internal Task Preload(EngineMode mode)
+    internal Task Preload(EngineMode mode, SeparationTier tier = SeparationTier.Automatic)
     {
         int request = Interlocked.Increment(ref generation);
         return Task.Run(() =>
@@ -18,24 +19,24 @@ internal sealed class PreparedSeparator : IDisposable
             lock (gate)
             {
                 if (disposed || borrowed || request != Volatile.Read(ref generation)) return;
-                try { Prepare(mode); }
+                try { Prepare(mode, tier); }
                 catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
             }
         });
     }
 
-    internal IntPtr Acquire(EngineMode mode)
+    internal IntPtr Acquire(EngineMode mode, SeparationTier tier = SeparationTier.Automatic)
     {
         Interlocked.Increment(ref generation);
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             if (borrowed) throw new InvalidOperationException("The previous audio route is still using the separator.");
-            Prepare(mode);
+            Prepare(mode, tier);
             if (needsReset && NativeAudio.sep_split_reset(stream) != 0)
             {
                 Clear();
-                Prepare(mode);
+                Prepare(mode, tier);
             }
             borrowed = needsReset = true;
             return stream;
@@ -47,13 +48,15 @@ internal sealed class PreparedSeparator : IDisposable
         lock (gate) borrowed = false;
     }
 
-    private void Prepare(EngineMode mode)
+    private void Prepare(EngineMode mode, SeparationTier tier)
     {
         mode = NativeAudio.RoutingMode(mode);
-        if (stream != IntPtr.Zero && preparedMode == mode) return;
+        if (mode == EngineMode.Cpu) tier = SeparationTier.Automatic;
+        if (stream != IntPtr.Zero && preparedMode == mode && preparedTier == tier) return;
         Clear();
-        stream = NativeAudio.OpenSelectedSeparator(mode);
+        stream = NativeAudio.OpenSelectedSeparator(mode, tier);
         preparedMode = mode;
+        preparedTier = tier;
     }
 
     private void Clear()

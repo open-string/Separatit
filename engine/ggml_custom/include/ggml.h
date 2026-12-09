@@ -2769,6 +2769,10 @@ extern "C" {
             struct ggml_tensor  * bias,
             enum ggml_type        otype);
 
+    // GELU (erf) gate with the same bias and gate/value layout as ggml_srf_swiglu; F32 output.
+    GGML_API struct ggml_tensor * ggml_srf_geglu_erf(
+            struct ggml_context * ctx, struct ggml_tensor * x, struct ggml_tensor * bias);
+
     // srf_fusion_ops: RMSNorm*scale (+ optional bias) in one kernel (CPU + Metal):
     //   x      f32 (ne0, n1, n2, n3), ne0 contiguous, rows strided
     //   scale  f32 (ne0), contiguous;  bias f32 (ne0) contiguous or NULL

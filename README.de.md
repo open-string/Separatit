@@ -73,7 +73,7 @@ Alle Installer und Release-Hinweise findest du auch unter [GitHub Releases](http
 2. Wähle **Systemaudio** oder eine laufende App und aktiviere **Separatit** (`⌘↩`).
 3. Spiele Audio ab und mische die Spuren oder schalte **Sing/Jam** ein. Beim Stoppen oder Beenden kehrt der normale Ton zurück.
 
-- **Leistung (`Einstellungen`, `⌘,`):** **Energie sparen** (~577 ms, Standard, geringste GPU-Last), **Standard** (~417 ms), **Niedrige Latenz** (~337 ms, ab M4 empfohlen) oder **Leichtgewichtig** (~1157 ms, SCNet auf CPU), zuzüglich Latenz des Ausgabegeräts.
+- **Leistung (`Einstellungen`, `⌘,`):** **Energie sparen** (~577 ms, Standard, geringste GPU-Last), **Standard** (~417 ms), **Niedrige Latenz** (~337 ms, ab M4 empfohlen), zuzüglich Latenz des Ausgabegeräts.
 - **Sing/Jam und Aufnahme:** ohne MIDI-Gerät öffnet sich die **Musiktastatur** (`⌘K`) mit dem 10-Pad-Synth-Drumkit (`Q W E R T` / `A S D F G`, Anschlag mit `C`/`V`). Bei Mikrofonwahl bestätigt Separatit Kopfhörer, schaltet die Wiedergabe darauf um und aktiviert AFC gegen Rückkopplung. Drücke bei laufender Trennung und aktivem Sing/Jam-Eingang `⇧⌘R` (**Übungsmix aufnehmen**) für eine WAV-Aufnahme. Dein Spiel geht direkt an die Ausgabe; die Begleitung behält die Modelllatenz.
 - **Menüleiste:** Schließen oder Minimieren lässt die Trennung weiterlaufen (grüner Punkt = aktiv). Klick öffnet den Mini-Mixer, Rechtsklick startet, stoppt oder beendet; in den Einstellungen abschaltbar, um ins Dock zu minimieren.
 - **Virtueller Ausgang:** wähle **Virtual Device** (ältere Versionen: `Separatit 2-Track`) und richte es in OBS oder der DAW als zwei Mono-Eingänge ein. Fehlt der Treiber, startet der mitgelieferte Installer (Admin-Freigabe + Neustart des macOS-Audiodienstes).
@@ -143,7 +143,7 @@ Bettet beide Modelle in `dist/Separatit.app` ein und signiert lokal (`STEM_MIXER
 ## Modell und Quellen
 
 - **SubRoformer S′ Balanced:** Streaming-Finetuning von SubRoformer aus dem Sonicanvas-Projekt; macOS und Windows nutzen dieselben 48-kHz-FP16-GGUF-Gewichte ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
-- **SCNet (CPU / Leichtgewichtig):** Plain [SCNet](https://github.com/starrytong/SCNet) (80-Frame-Fenster, 32-Frame-Schritt, 4 Frames Lookahead), zwischen 44,1 und 48 kHz resampelt ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
+- **SCNet (Windows-CPU):** Plain [SCNet](https://github.com/starrytong/SCNet) (80-Frame-Fenster, 32-Frame-Schritt, 4 Frames Lookahead), zwischen 44,1 und 48 kHz resampelt ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 

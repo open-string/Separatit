@@ -81,3 +81,9 @@
 "tour.skip" = "跳过";
 "tour.done" = "完成";
 "tour.show" = "新手引导";
+
+"diagnostics.export" = "导出诊断日志…";
+"diagnostics.report" = "到 GitHub 报告问题";
+"diagnostics.publicNotice" = "分享前请先检查这份日志。GitHub 反馈和附件会公开。";
+"diagnostics.save" = "保存日志…";
+"diagnostics.overloaded" = "分轨跟不上播放。Separatit 已关闭分轨，以恢复原声。";

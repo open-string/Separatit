@@ -10,6 +10,7 @@ import SwiftUI
     func applicationWillFinishLaunching(_ notification: Notification) { AppAppearance.saved.apply() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        SeparationTier.migrateSelection()
         mixer.preloadModel()
         // CoreMIDI delivers device changes on its first client's run loop. The device poll runs off-main.
         MIDIClientCreate("Separatit MIDI Devices" as CFString, nil, nil, &midiCatalog)
@@ -72,7 +73,7 @@ import SwiftUI
         }
         Settings {
             SettingsView(setMenuBarVisible: delegate.menuBar.setVisible,
-                         applyTier: delegate.mixer.performanceChanged)
+                         applyTier: delegate.mixer.performanceChanged, diagnostics: delegate.mixer.diagnostics)
         }
     }
 }

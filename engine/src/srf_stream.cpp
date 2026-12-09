@@ -340,6 +340,13 @@ srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, i
     return open_stream(gguf_path, {S, A, R, N, W}, analysis_half_ms, synth_half_ms, backend, delay_ms, err, err_len);
 }
 
+srf_stream* srf_stream_open_original_base(const char* gguf_path, const char* backend, char* err, size_t err_len) {
+    const std::string device = backend && *backend ? backend : "auto";
+    StreamConfig cfg{6, 2, 8, 50, 12};
+    cfg.optimize_balanced = device != "cpu";
+    return open_stream(gguf_path, cfg, 93, 16, device.c_str(), 0, err, err_len);
+}
+
 srf_stream* srf_stream_open_sprime_profiled(const char* gguf_path, int tier, const char* backend, double* measured_p95, char* err, size_t err_len) {
     if (measured_p95) *measured_p95 = 0;
 #if defined(SRF_HAVE_METAL)

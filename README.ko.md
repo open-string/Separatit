@@ -73,7 +73,7 @@ Separatit은 컴퓨터에서 재생 중인 모든 오디오(시스템 전체 또
 2. **시스템 오디오** 또는 실행 중인 앱을 고른 뒤 **Separatit** 스위치(`⌘↩`)를 켭니다.
 3. 오디오를 재생해 각 트랙을 조절하거나 **Sing/Jam**을 켜세요. 분리를 중지하거나 앱을 종료하면 원래 소리로 돌아갑니다.
 
-- **성능(`설정`, `⌘,`)**: **절전**(약 577 ms, 기본값, 최소 GPU 사용), **표준**(약 417 ms), **낮은 지연**(약 337 ms, M4 이상 권장), **가벼운 분리**(약 1157 ms, CPU에서 SCNet 실행). 출력 기기 지연이 별도로 더해집니다.
+- **성능(`설정`, `⌘,`)**: **절전**(약 577 ms, 기본값, 최소 GPU 사용), **표준**(약 417 ms), **낮은 지연**(약 337 ms, M4 이상 권장). 출력 기기 지연이 별도로 더해집니다.
 - **Sing/Jam 및 녹음**: MIDI 장치가 없으면 **음악 타이핑**(`⌘K`)이 내장 10패드 신스 드럼 키트(`Q W E R T` / `A S D F G`, `C`/`V` 벨로시티)로 열립니다. 마이크를 고르면 헤드폰 착용을 확인한 뒤 헤드폰으로 출력을 전환하고 음향 피드백 억제(AFC)를 켭니다. 분리 실행 중 Sing/Jam 입력이 선택되어 있으면 `⇧⌘R`(**연습 믹스 녹음**)로 WAV 저장이 가능합니다. 내 연주는 지연 없이 출력되고 분리된 반주에만 모델 지연이 적용됩니다.
 - **메뉴 막대**: 창을 닫거나 최소화해도 메뉴 막대에서 분리가 계속됩니다(초록색 점 = 실행 중). 클릭하면 미니 믹서가 열리고, 오른쪽 클릭으로 시작/중지/종료할 수 있습니다. 설정에서 끄면 최소화 시 Dock으로 들어갑니다.
 - **가상 출력**: 출력에서 **Virtual Device**(구버전: `Separatit 2-Track`)를 고르고, OBS나 DAW에서 모노 입력 2개로 받으세요. 드라이버가 필요하면 동봉 설치 프로그램이 열립니다(관리자 승인 및 macOS 오디오 서비스 재시작 필요).
@@ -143,7 +143,7 @@ open dist/Separatit.app
 ## 모델 및 인용
 
 - **SubRoformer S′ Balanced**: Sonicanvas가 스트리밍에 맞게 파인튜닝한 SubRoformer 모델. macOS와 Windows 모두 동일한 48 kHz FP16 GGUF 가중치를 사용합니다([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
-- **SCNet(CPU / 가벼운 분리)**: 순정 [SCNet](https://github.com/starrytong/SCNet)(80프레임 창, 32프레임 출력 스텝, 4프레임 룩어헤드)을 44.1 kHz와 48 kHz 경계에서 리샘플링합니다([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
+- **SCNet(Windows CPU)**: 순정 [SCNet](https://github.com/starrytong/SCNet)(80프레임 창, 32프레임 출력 스텝, 4프레임 룩어헤드)을 44.1 kHz와 48 kHz 경계에서 리샘플링합니다([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 

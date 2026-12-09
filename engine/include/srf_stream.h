@@ -35,6 +35,8 @@ int srf_connection_cue_render(srf_connection_cue* cue, int n, int enabled, float
 srf_stream* srf_stream_open(const char* gguf_path, int S, int A, int R, int N, int W,
                             double analysis_half_ms, double synth_half_ms, const char* backend,
                             int delay_ms, char* err, size_t err_len);
+// Original Base FP16 with the high-quality streaming preset and accelerator graph optimizations.
+srf_stream* srf_stream_open_original_base(const char* gguf_path, const char* backend, char* err, size_t err_len);
 // S' Balanced. Uses the optimized Metal path on Apple builds and a discrete GPU ("gpu") otherwise.
 srf_stream* srf_stream_open_sprime_balanced(const char* gguf_path, char* err, size_t err_len);
 // S' Balanced on an explicit backend: "metal" | "gpu" (a discrete GPU, never an integrated one) | "cpu" |

@@ -107,7 +107,7 @@ struct MixerView: View {
                     RouteLabel(name: language.practiceText("systemAudio"), direction: .input, hasMenu: false)
                         .help(sourceStatus)
                         .accessibilityHint(sourceStatus)
-                    VolumeLight(running: model.playbackMeterVisible, takePeak: model.takeInputPeak)
+                    VolumeLight(running: model.playbackMeterVisible, takePeak: model.takeSourcePeak)
                         .frame(width: VolumeLightView.extent, height: VolumeLightView.extent)
                         // Only the dot takes up room. Its halo spreads over the space around it.
                         .padding(-VolumeLightView.bleed)
@@ -154,6 +154,9 @@ struct MixerView: View {
             if case .failed(let error) = model.phase {
                 Text(strings.message(error))
                     .fixedSize(horizontal: false, vertical: true)
+                Button(language.practiceText("diagnostics.export")) { model.diagnostics.export(language: language) }
+                    .buttonStyle(.plain)
+                    .underline()
                 if CaptureSource.supportsProcessTaps && error.suggestsPermission {
                     Button(strings.openPermissions) {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture") {

@@ -39,14 +39,21 @@ import SwiftUI
         let key: String
         let sound: String
         let note: UInt8
-        var id: UInt16 { code }
+        var id: UInt8 { note }
+        // Mouse and keyboard presses on the same pad have independent key-up events.
+        var pointerCode: UInt16 { 256 + UInt16(note) }
     }
+
     static let pads = [
-        Pad(code: 12, key: "Q", sound: "lowTom", note: 45), Pad(code: 13, key: "W", sound: "midTom", note: 47),
-        Pad(code: 14, key: "E", sound: "highTom", note: 50), Pad(code: 15, key: "R", sound: "crash", note: 49),
-        Pad(code: 17, key: "T", sound: "ride", note: 51),
-        Pad(code: 0, key: "A", sound: "kick", note: 36), Pad(code: 1, key: "S", sound: "snare", note: 38),
-        Pad(code: 2, key: "D", sound: "closedHat", note: 42), Pad(code: 3, key: "F", sound: "openHat", note: 46),
+        Pad(code: 12, key: "Q", sound: "lowTom", note: 45),
+        Pad(code: 13, key: "W", sound: "midTom", note: 47),
+        Pad(code: 14, key: "E", sound: "highTom", note: 50),
+        Pad(code: 15, key: "R", sound: "crash", note: 49),
+        Pad(code: 17, key: "T", sound: "kick", note: 36),
+        Pad(code: 0, key: "A", sound: "ride", note: 51),
+        Pad(code: 1, key: "S", sound: "openHat", note: 46),
+        Pad(code: 2, key: "D", sound: "closedHat", note: 42),
+        Pad(code: 3, key: "F", sound: "snare", note: 38),
         Pad(code: 5, key: "G", sound: "clap", note: 39)
     ]
 
@@ -127,7 +134,9 @@ import SwiftUI
     }
 
     func playPad(_ pad: Pad, down: Bool) {
-        _ = handleKey(pad.code, down: down, repeating: false, modified: false)
+        guard drumKit else { return }
+        if down { pressNote(pad.note, code: pad.pointerCode, repeating: false) }
+        else { _ = releaseNote(code: pad.pointerCode) }
     }
 
     @objc private func releaseForegroundKeys(_ notification: Notification) {
@@ -148,7 +157,7 @@ import SwiftUI
     // Note-offs use the pitch captured at key-down, including after an octave change.
     private func handleKey(_ code: UInt16, down: Bool, repeating: Bool, modified: Bool) -> Bool {
         if !down {
-            if let pitch = pressed.removeValue(forKey: code) { notes.send(0x80, pitch, 0); return true }
+            if releaseNote(code: code) { return true }
             if bend == code { resetBend(); return true }
             return false
         }
@@ -161,10 +170,7 @@ import SwiftUI
             pitch = Self.keys[code].map { UInt8(base + $0.semitone) }
         }
         if let pitch {
-            if !repeating && pressed[code] == nil {
-                pressed[code] = pitch
-                notes.send(0x90, pitch, UInt8(velocity))
-            }
+            pressNote(pitch, code: code, repeating: repeating)
             return true
         }
         switch code {
@@ -186,6 +192,18 @@ import SwiftUI
             }
         default: return false
         }
+        return true
+    }
+
+    private func pressNote(_ pitch: UInt8, code: UInt16, repeating: Bool) {
+        guard ready, !repeating, pressed[code] == nil else { return }
+        pressed[code] = pitch
+        notes.send(0x90, pitch, UInt8(velocity))
+    }
+
+    private func releaseNote(code: UInt16) -> Bool {
+        guard let pitch = pressed.removeValue(forKey: code) else { return false }
+        if !pressed.values.contains(pitch) { notes.send(0x80, pitch, 0) }
         return true
     }
 
@@ -234,7 +252,7 @@ private struct MusicalTypingView: View {
     }
 
     private func pad(_ pad: MusicalTyping.Pad) -> some View {
-        let active = keyboard.pressed[pad.code] != nil
+        let active = keyboard.pressed.values.contains(pad.note)
         let title = language.practiceText("drum." + pad.sound)
         return VStack(spacing: 3) {
             Text(pad.key).font(.system(size: 13, weight: .semibold, design: .monospaced))

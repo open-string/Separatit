@@ -27,8 +27,9 @@ internal sealed class GpuTuning
 
     // Keep at most one model resident, including when two GPUs share a laptop's power budget.
     internal IntPtr Select(GpuChoice? cached, bool exhaustive,
-        Func<GpuAdapter, int, (IntPtr Stream, double Ms)> probe, Action<IntPtr> close)
+        Func<GpuAdapter, int, (IntPtr Stream, double Ms)> probe, Action<IntPtr> close, int? requestedTier = null)
     {
+        var presets = Presets.Where(preset => requestedTier is null || preset.Tier == requestedTier).ToArray();
         var tested = new List<Candidate>();
         IntPtr held = IntPtr.Zero;
         Candidate? current = null;
@@ -70,13 +71,13 @@ internal sealed class GpuTuning
         {
             var ordered = Adapters.OrderByDescending(a => a.AvailableBytes).ThenBy(a => a.Key, StringComparer.Ordinal).ToArray();
             if (!exhaustive && cached != null && ordered.FirstOrDefault(a => a.Key == cached.AdapterKey) is { } remembered &&
-                Presets.FirstOrDefault(p => p.Tier == cached.Tier) is { Budget: > 0 } preset)
+                presets.FirstOrDefault(p => p.Tier == cached.Tier) is { Budget: > 0 } preset)
             {
                 var sample = Measure(remembered, preset.Tier, preset.Budget);
                 if (sample?.Load <= Headroom) { UsedCache = true; return Take(sample); }
                 if (sample != null) tested.Add(sample);
             }
-            foreach (var (tier, budget) in Presets)
+            foreach (var (tier, budget) in presets)
             {
                 foreach (var adapter in ordered)
                 {

@@ -81,3 +81,9 @@
 "tour.skip" = "건너뛰기";
 "tour.done" = "완료";
 "tour.show" = "둘러보기";
+
+"diagnostics.export" = "진단 로그 내보내기…";
+"diagnostics.report" = "GitHub에서 문제 신고";
+"diagnostics.publicNotice" = "공유하기 전에 내용을 확인하세요. GitHub 이슈와 첨부 파일은 공개됩니다.";
+"diagnostics.save" = "로그 저장…";
+"diagnostics.overloaded" = "분리 처리가 재생을 따라가지 못해 원래 오디오로 돌아가도록 분리를 중지했습니다.";

@@ -81,3 +81,9 @@
 "tour.skip" = "Überspringen";
 "tour.done" = "Fertig";
 "tour.show" = "Kurze Tour";
+
+"diagnostics.export" = "Diagnosebericht exportieren…";
+"diagnostics.report" = "Problem auf GitHub melden";
+"diagnostics.publicNotice" = "Prüfe den Bericht vor dem Teilen. GitHub-Meldungen und ihre Anhänge sind öffentlich.";
+"diagnostics.save" = "Bericht speichern…";
+"diagnostics.overloaded" = "Die Trennung kam mit der Wiedergabe nicht hinterher. Separatit hat die Trennung beendet, um den Originalton wiederzugeben.";

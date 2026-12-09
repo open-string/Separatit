@@ -12,6 +12,7 @@ enum RouteError: Error {
 
     case noOutput
     case interrupted
+    case overloaded
     case noAudio(suggestsPermission: Bool)
     case noFeedbackGuard
     case afcUnavailable
@@ -320,6 +321,8 @@ final class AudioRoute {
     var hasSignal: Bool { renderer?.hasSignal.load() ?? false }
     var hasFailed: Bool { renderer?.workerFailed == true }
     var missedFrames: Int64 { renderer?.missedFrames ?? 0 }
+    var stepP95: Double { renderer?.stepP95 ?? 0 }
+    var stepBudget: Double { renderer?.stepBudget ?? 0 }
     var recordingFailed: Bool { recordingError.load() }
     var recordsStereo: Bool { rightChannel != nil }
 

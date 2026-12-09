@@ -73,7 +73,7 @@ Los instaladores y notas de versión también están en [GitHub Releases](https:
 2. Elige **Audio del sistema** o una app en ejecución y activa **Separatit** (`⌘↩`).
 3. Reproduce audio y mezcla las pistas, o activa **Sing/Jam**. Al detener o salir, se restablece el sonido normal.
 
-- **Rendimiento (`Ajustes`, `⌘,`):** **Ahorro de energía** (~577 ms, predeterminado, menor carga de GPU), **Estándar** (~417 ms), **Baja latencia** (~337 ms, M4+ recomendado) o **Ligero** (~1157 ms, SCNet en CPU), más la latencia del dispositivo de salida.
+- **Rendimiento (`Ajustes`, `⌘,`):** **Ahorro de energía** (~577 ms, predeterminado, menor carga de GPU), **Estándar** (~417 ms), **Baja latencia** (~337 ms, M4+ recomendado), más la latencia del dispositivo de salida.
 - **Sing/Jam y grabación:** sin controlador MIDI conectado, abre **Escritura musical** (`⌘K`) con la batería sintetizada de 10 pads (`Q W E R T` / `A S D F G`, velocidad con `C`/`V`). Al elegir un micrófono, confirma los auriculares, dirige la escucha a ellos y activa la cancelación de realimentación acústica (AFC). Pulsa `⇧⌘R` (**Grabar mezcla de práctica**) mientras separas con una entrada de Sing/Jam activa para guardar un archivo WAV. Lo que tocas sale directo; el acompañamiento mantiene el retardo del modelo.
 - **Barra de menús:** cerrar o minimizar mantiene la separación activa (punto verde = en marcha). Haz clic para el minimezclador, clic derecho para iniciar, detener o salir, o desactívalo en Ajustes para minimizar al Dock.
 - **Salida virtual:** elige **Virtual Device** (versiones anteriores: `Separatit 2-Track`) y añádelo como dos entradas mono en OBS o tu DAW. Si falta el controlador, abre el instalador incluido (pide autorización de administrador y reinicia el servicio de audio de macOS).
@@ -143,7 +143,7 @@ Incluye ambos modelos en `dist/Separatit.app` y la firma localmente (`STEM_MIXER
 ## Modelo y cita
 
 - **SubRoformer S′ Balanced:** ajuste fino en streaming de SubRoformer desarrollado por Sonicanvas; macOS y Windows comparten los mismos pesos FP16 GGUF a 48 kHz ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
-- **SCNet (CPU / Ligero):** [SCNet](https://github.com/starrytong/SCNet) estándar (ventana de 80 tramas, paso de 32 y 4 de anticipación), remuestreado entre 44,1 y 48 kHz ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
+- **SCNet (CPU en Windows):** [SCNet](https://github.com/starrytong/SCNet) estándar (ventana de 80 tramas, paso de 32 y 4 de anticipación), remuestreado entre 44,1 y 48 kHz ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 

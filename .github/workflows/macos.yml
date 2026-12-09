@@ -23,12 +23,12 @@ jobs:
           path: .git/lfs
           key: lfs-${{ hashFiles('.lfs-assets-id') }}
       - name: Fetch the model
-        run: git lfs pull
+        run: git lfs pull --include="models/sprime_v2_f16.gguf" --exclude=""
       # Locally signed (ad hoc) build. Releases are signed and notarized with scripts/notarize.sh.
       - name: Build Separatit.app
         run: scripts/build.sh
       - name: Check the bundle
         run: |
           codesign --verify --strict dist/Separatit.app
-          test -f dist/Separatit.app/Contents/Resources/models/sprime_k13000ema_f16.gguf
-          test -f dist/Separatit.app/Contents/Resources/models/scnet_plain_t80_f32.gguf
+          test -f dist/Separatit.app/Contents/Resources/models/sprime_v2_f16.gguf
+          test "$(find dist/Separatit.app/Contents/Resources -name '*.gguf' | wc -l | tr -d ' ')" = 1

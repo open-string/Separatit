@@ -81,3 +81,9 @@
 "tour.skip" = "Skip";
 "tour.done" = "Done";
 "tour.show" = "Quick Tour";
+
+"diagnostics.export" = "Export Diagnostics…";
+"diagnostics.report" = "Report a problem on GitHub";
+"diagnostics.publicNotice" = "Review this report before sharing it. GitHub issues and their attachments are public.";
+"diagnostics.save" = "Save Report…";
+"diagnostics.overloaded" = "Separation could not keep up. Separatit turned off separation to restore original playback.";

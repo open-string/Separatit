@@ -73,7 +73,7 @@ Separatit は、パソコンで再生中のあらゆる音声（システム全�
 2. **システムオーディオ**または起動中のアプリを選び、**Separatit** スイッチ（`⌘↩`）をオンにします。
 3. 音声を再生して各トラックを調整するか、**Sing/Jam** をオンにします。停止または終了すると通常の再生に戻ります。
 
-- **パフォーマンス（`設定`、`⌘,`）**：**省電力**（約 577 ms、初期設定、GPU 負荷最小）、**標準**（約 417 ms）、**低遅延**（約 337 ms、M4 以降推奨）、**軽量**（約 1157 ms、CPU で SCNet 実行）。出力機器の遅延が別途加わります。
+- **パフォーマンス（`設定`、`⌘,`）**：**省電力**（約 577 ms、初期設定、GPU 負荷最小）、**標準**（約 417 ms）、**低遅延**（約 337 ms、M4 以降推奨）。出力機器の遅延が別途加わります。
 - **Sing/Jam と録音**：MIDI 機器未接続時は**ミュージックタイピング**（`⌘K`）が 10 パッドの内蔵シンセドラムキット（`Q W E R T` / `A S D F G`、`C`/`V` でベロシティ調整）で開きます。マイクを選ぶとヘッドホン装着確認のうえ出力を切り替え、ハウリング抑制（AFC）を有効にします。分離中かつ Sing/Jam 入力選択時に `⇧⌘R`（**練習ミックスを録音**）で WAV 保存できます。自分の演奏は遅延なく直接出力され、伴奏側のみモデル遅延が残ります。
 - **メニューバー**：ウインドウを閉じても最小化してもバックグラウンドで分離を継続します（緑の点が動作中の目印）。クリックでミニミキサー、右クリックで開始／停止／終了。設定でオフにすると Dock に最小化されます。
 - **仮想出力**：出力先で **Virtual Device**（旧版は `Separatit 2-Track`）を選び、OBS や DAW 側で 2 つのモノラル入力として受信します。初回にドライバが必要な場合は付属インストーラが起動します（管理者承認と macOS オーディオサービスの再起動が必要）。
@@ -143,7 +143,7 @@ open dist/Separatit.app
 ## モデルと引用
 
 - **SubRoformer S′ Balanced**：Sonicanvas による SubRoformer のストリーミング向けファインチューン版。macOS・Windows 共通の 48 kHz FP16 GGUF 重みを使用（[sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)）。
-- **SCNet（CPU／軽量）**：素の [SCNet](https://github.com/starrytong/SCNet)（80 フレーム窓、32 フレーム出力ステップ、4 フレーム先読み）を 44.1 kHz と 48 kHz 間でリサンプリング（[scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)）。
+- **SCNet（Windows の CPU）**：素の [SCNet](https://github.com/starrytong/SCNet)（80 フレーム窓、32 フレーム出力ステップ、4 フレーム先読み）を 44.1 kHz と 48 kHz 間でリサンプリング（[scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)）。
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 

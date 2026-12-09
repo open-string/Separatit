@@ -12,7 +12,8 @@ namespace Separatit;
 
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
     bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable,
-    bool SynthDrums = false, EngineMode Engine = EngineMode.Automatic, bool RedirectPlayer = false)
+    bool SynthDrums = false, EngineMode Engine = EngineMode.Automatic, bool RedirectPlayer = false,
+    SeparationTier Tier = SeparationTier.Automatic)
 {
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
     internal bool RendersAudio => Separate || HasMonitor ||
@@ -58,6 +59,11 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     private int masterVolume = 100;
     private readonly float[] peaks = new float[5];
     private float inputPeak;
+    private long missedFrames;
+    private double stepP95, stepBudget;
+    internal DiagnosticLog Diagnostics { get; } = new();
+    internal string DiagnosticPlayback => !SeparationRunning ? "Separation: off" :
+        FormattableString.Invariant($"Playback: separating, missed_frames={Volatile.Read(ref missedFrames)}, p95_ms={Volatile.Read(ref stepP95):F1}, budget_ms={Volatile.Read(ref stepBudget):F1}");
     private readonly ConcurrentQueue<uint> midi = new();
     private readonly SemaphoreSlim changes = new(1);
     private CancellationTokenSource? cancellation;
@@ -70,7 +76,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     internal volatile bool SeparationRunning;
     private long lastInputTick = long.MinValue;
     internal bool ReceivingSound => Volatile.Read(ref lastInputTick) >= Environment.TickCount64 - 1400;
-    internal Task Preload(EngineMode mode) => models.Preload(mode);
+    internal Task Preload(EngineMode mode, SeparationTier tier) => models.Preload(mode, tier);
 
     internal event Action<Route, Exception>? Failed;
     internal event Action<OutputRecording>? RecordingInterrupted;
@@ -129,15 +135,15 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         try
         {
             if (route.RendersAudio && worker is { IsCompleted: false } && applied is not null &&
-                route == (applied with { Engine = route.Engine }) &&
-                (route.Engine == applied.Engine || !route.Separate ||
-                 await Task.Run(() => NativeAudio.RoutingMode(route.Engine) == NativeAudio.RoutingMode(applied.Engine))))
+                route == (applied with { Engine = route.Engine, Tier = route.Tier }) &&
+                (!route.Separate ||
+                 await Task.Run(() => SameSeparator(route, applied))))
             {
                 applied = route;
                 return;
             }
             bool reconnecting = route.Separate && SeparationRunning;
-            bool changingModel = reconnecting && route.Engine != applied?.Engine;
+            bool changingModel = reconnecting && (route.Engine != applied?.Engine || route.Tier != applied?.Tier);
             if (changingModel && applied?.SendToCable == false)
             {
                 var fade = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -160,6 +166,14 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             await ready.Task;
         }
         finally { changes.Release(); }
+    }
+
+    private static bool SameSeparator(Route next, Route current)
+    {
+        if (next.Engine == current.Engine && next.Tier == current.Tier) return true;
+        var mode = NativeAudio.RoutingMode(next.Engine);
+        return mode == NativeAudio.RoutingMode(current.Engine) &&
+            (mode == EngineMode.Cpu || next.Tier == current.Tier);
     }
 
     private void RunSilentRecording(OutputRecording take, CancellationToken token, TaskCompletionSource ready)
@@ -209,6 +223,15 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             if (route.SendToCable && route.Output is { } cable && VBCable.SendConflicts(devices, cable, route.IsolationEndpoint))
                 throw new InvalidOperationException("Use speakers as the Windows default and free VB-CABLE from Audio routing before sending the mix to it.");
             bool processLoopback = ProcessAudio.IsSupported;
+            if (route.Separate)
+            {
+                string capture = route.CaptureEndpoint(processLoopback) ? "virtual_audio" : "process_loopback";
+                string destination = route.SendToCable ? "virtual_audio" : route.Output is null ? "default" : "selected";
+                Diagnostics.Record($"route requested, engine={route.Engine}, tier={route.Tier}, capture={capture}, output={destination}");
+                Volatile.Write(ref missedFrames, 0);
+                Volatile.Write(ref stepP95, 0);
+                Volatile.Write(ref stepBudget, 0);
+            }
             if (!processLoopback && route.Separate && route.IsolationEndpoint is null)
                 throw new PlayerRoutingException("olderWindowsCapture");
             using var virtualSource = route.CaptureEndpoint(processLoopback)
@@ -234,7 +257,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             }
             if (route.Separate)
             {
-                split = models.Acquire(route.Engine);
+                split = models.Acquire(route.Engine, route.Tier);
                 ActiveDevice = NativeAudio.DeviceLabel(split);
                 LatencyMilliseconds = (int)Math.Round(NativeAudio.sep_split_delay(split) * 1000d / Rate);
             }
@@ -282,6 +305,11 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             try
             {
                 output?.Play();
+                if (split != IntPtr.Zero)
+                {
+                    var model = ActiveDevice == "CPU · SCNet" ? "SCNet" : "SPrime-v2";
+                    Diagnostics.Record($"route started, model={model}, device={ActiveDevice}, latency_ms={LatencyMilliseconds}");
+                }
                 SeparationRunning = split != IntPtr.Zero;
                 ready.TrySetResult();
                 Mix(route, split, cue, afc, drums, backing, input?.Source, output is null ? null : playback, twoTrack, player,
@@ -294,6 +322,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         }
         catch (Exception error)
         {
+            if (!cancellationToken.IsCancellationRequested)
+                Diagnostics.Record($"route failed, reason={error.GetType().Name}, code=0x{error.HResult:X8}");
             if (!ready.TrySetException(error) && !cancellationToken.IsCancellationRequested)
                 Failed?.Invoke(route, error);
         }
@@ -306,10 +336,17 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             if (cue != IntPtr.Zero) NativeAudio.sep_connection_cue_close(cue);
             if (afc != IntPtr.Zero) NativeAudio.sep_afc_close(afc);
             if (drums != IntPtr.Zero) NativeAudio.sep_drums_close(drums);
-            if (split != IntPtr.Zero) models.Release();
+            if (split != IntPtr.Zero)
+            {
+                Diagnostics.Record(FormattableString.Invariant(
+                    $"route stopped, missed_frames={Volatile.Read(ref missedFrames)}, p95_ms={Volatile.Read(ref stepP95):F1}, budget_ms={Volatile.Read(ref stepBudget):F1}"));
+                models.Release();
+            }
             if (initialized) CoUninitialize();
         }
     }
+
+    private static readonly float StemTrim = MathF.Pow(10, -2f / 20);
 
     private void Mix(Route route, IntPtr split, IntPtr cue, IntPtr afc, IntPtr drums, ISampleProvider? backing,
         ISampleProvider? input, BufferedWaveProvider? playback, bool twoTrack, PlayerRouting.MonitorRoute? player,
@@ -379,9 +416,17 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                     useCue = result > 0;
                     cueRunning = result >= 0;
                 }
-                if (elapsedFrames >= health.NextCheck && health.Overloaded(NativeAudio.sep_split_starved(split)))
-                    throw new SeparationOverload(ActiveDevice!, health.MissingFrames * 1000d / Rate,
-                        NativeAudio.sep_split_p95_ms(split), NativeAudio.sep_split_step_audio_ms(split));
+                if (elapsedFrames >= health.NextCheck)
+                {
+                    long missed = NativeAudio.sep_split_starved(split);
+                    double p95 = NativeAudio.sep_split_p95_ms(split);
+                    double budget = NativeAudio.sep_split_step_audio_ms(split);
+                    Volatile.Write(ref missedFrames, missed);
+                    Volatile.Write(ref stepP95, p95);
+                    Volatile.Write(ref stepBudget, budget);
+                    if (health.Overloaded(missed))
+                        throw new SeparationOverload(ActiveDevice!, health.MissingFrames * 1000d / Rate, p95, budget);
+                }
             }
             if (split == IntPtr.Zero && route.HasMonitor) Array.Copy(dry, mix, dry.Length);
             Array.Clear(peak);
@@ -408,7 +453,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                         var l = stems[channel];
                         var r = stems[channel + Block];
                         if (track == 1) { l = bassLeft.Transform(l); r = bassRight.Transform(r); }
-                        var level = Ramp(ref gain[track], target[track]);
+                        var level = Ramp(ref gain[track], target[track]) * StemTrim;
                         mix[index] += l * level;
                         mix[index + 1] += r * level;
                         peak[track] = Math.Max(peak[track], Math.Max(Math.Abs(l), Math.Abs(r)) * level);

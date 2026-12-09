@@ -81,3 +81,9 @@
 "tour.skip" = "Passer";
 "tour.done" = "Terminé";
 "tour.show" = "Visite guidée";
+
+"diagnostics.export" = "Exporter le diagnostic…";
+"diagnostics.report" = "Signaler un problème sur GitHub";
+"diagnostics.publicNotice" = "Vérifiez le rapport avant de le partager. Les tickets GitHub et leurs pièces jointes sont publics.";
+"diagnostics.save" = "Enregistrer le rapport…";
+"diagnostics.overloaded" = "La séparation ne suivait plus la lecture. Separatit l’a désactivée pour rétablir le son d’origine.";

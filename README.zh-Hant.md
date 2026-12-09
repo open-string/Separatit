@@ -73,7 +73,7 @@ Separatit 可以即時擷取電腦上正在播放的任何聲音（整個系統�
 2. 維持**系統音訊**或從音源選單挑選執行中的 App，再開啟 **Separatit** 開關（`⌘↩`）。
 3. 播放音訊並調整四條音軌，或開啟 **Sing/Jam** 一起演奏。停止分離或結束程式即恢復正常播放。
 
-- **效能設定（`設定`，`⌘,`）**：**省電**（約 577 ms，預設，GPU 負載最低）、**標準**（約 417 ms）、**低延遲**（約 337 ms，建議 M4 以上晶片）、**輕量**（約 1157 ms，由 CPU 執行 SCNet）；實際延遲會另加輸出裝置本身的延遲。
+- **效能設定（`設定`，`⌘,`）**：**省電**（約 577 ms，預設，GPU 負載最低）、**標準**（約 417 ms）、**低延遲**（約 337 ms，建議 M4 以上晶片）；實際延遲會另加輸出裝置本身的延遲。
 - **Sing/Jam 與錄音**：未連接 MIDI 裝置時，開啟 Sing/Jam 會開啟**音樂鍵盤**（`⌘K`），預設為 10 鍵合成爵士鼓（`Q W E R T` / `A S D F G`，`C`/`V` 調整力度）。選擇麥克風時會請你確認已戴上耳機、自動切換至耳機播放並啟用聲回授消除（AFC）。分離執行且選取 Sing/Jam 輸入時，按 `⇧⌘R`（**錄製練習混音**）即可儲存 WAV 錄音。即時演奏會直通輸出，分離出的伴奏保留模型延遲。
 - **選單列**：關閉或縮到最小後，Separatit 會留在選單列持續執行（綠點代表運作中）。左鍵開啟迷你混音器，右鍵可啟動、停止或結束；在設定中關閉後，縮到最小會回到 Dock。
 - **虛擬輸出**：於輸出選單選擇 **Virtual Device**（舊版可能顯示為 `Separatit 2-Track`），並在 OBS 或 DAW 中設為兩個單聲道輸入。首次使用若需驅動程式，將開啟隨附安裝程式（需管理者授權並重新啟動 macOS 音訊服務）。
@@ -143,7 +143,7 @@ open dist/Separatit.app
 ## 模型與引用
 
 - **SubRoformer S′ Balanced**：Sonicanvas 以 SubRoformer 微調的串流模型，macOS 與 Windows 共用同一份 48 kHz FP16 GGUF 權重（[sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)）。
-- **SCNet（CPU／輕量）**：原生 [SCNet](https://github.com/starrytong/SCNet)（80 幀視窗、32 幀輸出步長、4 幀前瞻），於 44.1 kHz 與 48 kHz 邊界重新取樣（[scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)）。
+- **SCNet（Windows CPU）**：原生 [SCNet](https://github.com/starrytong/SCNet)（80 幀視窗、32 幀輸出步長、4 幀前瞻），於 44.1 kHz 與 48 kHz 邊界重新取樣（[scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)）。
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 

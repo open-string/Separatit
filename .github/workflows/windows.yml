@@ -53,7 +53,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh auth setup-git && git lfs pull
+        run: gh auth setup-git && git lfs pull --include="models/sprime_v2_f16.gguf,models/scnet_plain_t80_f32.gguf" --exclude=""
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'

@@ -1,18 +1,24 @@
 import CSprime
 import Foundation
 
-/// How much latency separation trades for less work. The raw values are the engine's SRF_TIER_* values.
+/// Raw values are persisted in Settings. The three S′ modes also match the native SRF_TIER_* values.
 enum SeparationTier: Int, CaseIterable, Identifiable {
     case lowLatency = 2
     case standard = 1
     case powerSaving = 0
-    case lightweight = 3
 
     static let key = "separationTier"
 
     /// Power Saving by default: the lightest load, which suits any Mac. Low Latency needs nearly three times the work.
     static var saved: SeparationTier {
         (UserDefaults.standard.object(forKey: key) as? Int).flatMap(SeparationTier.init) ?? .powerSaving
+    }
+
+    // The full-model build also persisted tiers 3–5. Normalize those before Settings opens.
+    static func migrateSelection() {
+        if let stored = UserDefaults.standard.object(forKey: key) as? Int, Self(rawValue: stored) == nil {
+            UserDefaults.standard.set(Self.powerSaving.rawValue, forKey: key)
+        }
     }
 
     var id: Self { self }
@@ -23,7 +29,6 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
         case .lowLatency: 337
         case .standard: 417
         case .powerSaving: 577
-        case .lightweight: 1157
         }
     }
 }
@@ -34,15 +39,12 @@ final class SeparationEngine {
     let handle: OpaquePointer
 
     init(tier: SeparationTier) throws {
-        let model = tier == .lightweight ? "scnet_plain_t80_f32" : "sprime_k13000ema_f16"
-        guard let weights = Bundle.main.url(forResource: model, withExtension: "gguf", subdirectory: "models") else {
+        guard let weights = Bundle.main.url(forResource: "sprime_v2_f16", withExtension: "gguf", subdirectory: "models") else {
             throw RouteError.missingModel
         }
         let start = ProcessInfo.processInfo.systemUptime
         var error = [CChar](repeating: 0, count: 256)
-        let opened = tier == .lightweight
-            ? srf_stream_open_scnet(weights.path, 0, &error, error.count)
-            : srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count)
+        let opened = srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count)
         guard let handle = opened else {
             NSLog("Separatit model: %@", String(cString: error))
             throw RouteError.modelFailed

@@ -3647,7 +3647,15 @@ struct ggml_tensor * ggml_srf_swiglu(
     result->op     = GGML_OP_SRF_SWIGLU;
     result->src[0] = x;
     result->src[1] = bias;
+    ggml_set_op_params_i32(result, 0, GGML_GLU_OP_SWIGLU);
 
+    return result;
+}
+
+struct ggml_tensor * ggml_srf_geglu_erf(
+        struct ggml_context * ctx, struct ggml_tensor * x, struct ggml_tensor * bias) {
+    struct ggml_tensor * result = ggml_srf_swiglu(ctx, x, bias, GGML_TYPE_F32);
+    ggml_set_op_params_i32(result, 0, GGML_GLU_OP_GEGLU_ERF);
     return result;
 }
 
