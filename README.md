@@ -60,7 +60,7 @@ Separatit listens to whatever is playing and splits it into four stereo stems in
   </tbody>
 </table>
 
-The macOS guide below describes version 0.2.0, build 26 in this repository.
+The macOS guide below describes version 0.3.0, build 28 in this repository.
 
 ## Features
 
