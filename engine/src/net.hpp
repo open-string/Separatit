@@ -42,6 +42,8 @@ public:
     bool vulkan_info(char* info, std::size_t size) const;
     bool uses_vulkan() const;
     uint64_t peak_model_bytes() const;
+    // Compile and run the periodic Metal cache rotation during warm-up, before reset().
+    void warm_rebase();
     void reset();
 
     // feats: 4*k frames x 128 channels x 128 bands (StreamingAnalysis layout, row-major); k may be 0.

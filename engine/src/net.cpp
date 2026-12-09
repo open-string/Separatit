@@ -344,6 +344,8 @@ struct SubRoFormerNet::Impl {
     bool is_metal = false, f32w = false, capture = true;
     bool protect_up_projection = false;
     bool is_vulkan = false;
+    bool fused_time_mix = false;
+    bool sprime_simdgroup_mm = false;
     bool std_ops = false;                            // compose the SRF ops from standard ggml ops (non CPU / Metal backends)
     int abl_attn = 0, abl_gemm = 0, bug_slot_shift = 0, debug = 0;
     int stop_layer = -1, skip_attn = 0;
@@ -363,6 +365,8 @@ struct SubRoFormerNet::Impl {
     std::vector<ggml_tensor*> kvring, kv_tmp;          // [2*32, Np, 18, B]: k rows [0,32), v rows [32,64) of every slot
     ggml_tensor* raw_ring = nullptr;                  // [128, C, B]
     ggml_tensor* pf_ring = nullptr;                   // [128, C, B]
+    ggml_tensor* pre_hidden_cache = nullptr;
+    ggml_tensor* post_hidden_cache = nullptr;
     ggml_tensor* zeros3 = nullptr;                    // [128, 3, B]
     ggml_tensor* feats_in = nullptr;                  // [128, 4*max_k, B], or [128, B, 4*max_k] for Balanced
     ggml_tensor* pos_in = nullptr;                    // I32 [R]  RoPE position of each recomputed token
@@ -370,7 +374,7 @@ struct SubRoFormerNet::Impl {
     ggml_tensor* mask_in = nullptr;                   // F32 [Np] additive attention mask over the ring slots
     ggml_tensor* tokmask_in = nullptr;                // F32 [576, R]  0 for padding tokens (every row = token mask)
     ggml_tensor* band_pos = nullptr;                  // I32 [128] = 0..127
-    ggml_tensor* rebase_pos = nullptr;                // I32 [Np] = -shift (standard-op RoPE re-basing)
+    ggml_tensor* rebase_pos = nullptr;                // I32 [Np]; the packed Metal cache uses the first position
     ggml_tensor* kdown = nullptr;                     // im2col kernel shapes (data never read)
     ggml_tensor* kmix = nullptr;
     ggml_tensor* abl_zeros = nullptr;                 // benchmark ablations
@@ -467,10 +471,18 @@ void SubRoFormerNet::Impl::init(const std::string& gguf, const StreamConfig& c, 
     const bool f16_acts = is_metal && !f32w && !std_ops;
     imtype = (f16_acts && (env_int("SRF_NET_HACT", 6) & 4)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
     kvtype = (!ggml_backend_is_cpu(backend) && !f32w && env_int("SRF_NET_KV_F16", 1)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
+#if defined(SRF_HAVE_METAL)
+    fused_time_mix = is_metal && !std_ops && cfg.optimize_balanced && !capture && !debug && !abl_gemm &&
+                     imtype == GGML_TYPE_F16 && ggml_backend_metal_supports_family(backend, 7);
+#endif
     // The fused Metal attention kernel accepts an unpadded cache. The last
     // padded rows were masked out but still occupied space and rotated on rebase.
     if (is_metal && !std_ops && cfg.optimize_balanced && !capture && !debug) Np = N;
     load_weights(gguf);
+#if defined(SRF_HAVE_METAL)
+    sprime_simdgroup_mm = fused_time_mix && D == 384 && FF == 1024 && NL == 6 &&
+                          ggml_backend_metal_uses_simdgroup_mm(backend);
+#endif
     init_data();
     if ((is_metal || is_vulkan) && cfg.optimize_balanced && !capture && !debug) {
         step_workspace = ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend));
@@ -630,13 +642,13 @@ void SubRoFormerNet::Impl::load_weights(const std::string& path) {
     auto load_mix = [&](MixW& m, const std::string& base) {
         // depthwise conv (kernel 7, zero padding 3, bias): im2col patch index = tap * 128 + channel
         std::vector<float> pwf = to_f32(g.need(base + ".pwconv.weight", 7 * kFD));     // GGUF [7, 1, 128]: tap + 7 * out
-        if (is_vulkan && !debug) {
-            // In the Vulkan CWHN layout, channels are contiguous within each tap.
+        if (fused_time_mix || (is_vulkan && !debug)) {
+            // Pack channels contiguously within each tap.
             std::vector<float> taps(7 * kFD);
             for (int tap = 0; tap < 7; ++tap) for (int ch = 0; ch < kFD; ++ch) taps[tap * kFD + ch] = pwf[ch * 7 + tap];
             auto* packed = mk_w({kFD, 7, 1, 1}, wtype);
             upload(packed, taps);
-            m.depthwise = ggml_permute(wctx, packed, 3, 0, 1, 2);   // [7, 1, 1, channels]
+            m.depthwise = fused_time_mix ? packed : ggml_permute(wctx, packed, 3, 0, 1, 2);
         } else {
             std::vector<float> dense((size_t)kFD * 7 * kFD, 0.f);                         // [out][in * 7 + tap], block diagonal
             for (int o = 0; o < kFD; ++o) for (int tap = 0; tap < 7; ++tap) dense[(size_t)o * (kFD * 7) + tap * kFD + o] = pwf[(size_t)(tap + 7 * o)];
@@ -735,6 +747,13 @@ void SubRoFormerNet::Impl::init_data() {
     max_k = C / kFPS;                                  // a step digests at most a full ring of frames
     raw_ring = mk_d({kFD, C, Bn}, GGML_TYPE_F32);
     pf_ring = mk_d({kFD, C, Bn}, GGML_TYPE_F32);
+    if (sprime_simdgroup_mm && w.pre.mix.pj.w->type == GGML_TYPE_F16 && w.post.mix.pj.w->type == GGML_TYPE_F16) {
+        // Seven taps have a three-frame halo at either edge. Post-fusion also
+        // rewrites the previous right-context token before appending new frames.
+        const int stable = C - kFPS * cfg.S - 6;
+        if (stable > 0) pre_hidden_cache = mk_d({kFFS, stable, Bn}, GGML_TYPE_F32);
+        if (stable > kFPS) post_hidden_cache = mk_d({kFFS, stable - kFPS, Bn}, GGML_TYPE_F32);
+    }
     zeros3 = mk_d({kFD, 3, Bn}, GGML_TYPE_F32);
     feats_in = cfg.optimize_balanced ? mk_d({kFD, Bn, 4 * max_k}, GGML_TYPE_F32)
                                      : mk_d({kFD, 4 * max_k, Bn}, GGML_TYPE_F32);
@@ -886,15 +905,16 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         return ggml_reshape(ctx, z, ggml_new_tensor(ctx, GGML_TYPE_F32, 4, ne));
     };
     auto lin = [&](const Lin& l, ggml_tensor* x) -> ggml_tensor* { return b.add(mm(l.w, x), l.b); };
-    // activation type for the pieces where F16 storage is SAFE and faster (the mul_mm f16-activation kernels
-    // stage src1 through half, ~1.75x on these shapes).  The residual stream and the normed FFN inputs must stay
-    // F32: this network's true activations exceed the f16 range (upin reaches ~65520), so storing them in f16
-    // saturates at +-65504 and poisons the stream (verified: test_net rel ~270 at s27 upin).  Safe (0 test
-    // failures): the attention output and the im2col output.  Bits (bisection aid): 1 = f16 rms, 2 = f16 attention
-    // output, 4 = f16 im2col, 8 = f16 add3, 16 = f16 swiglu.
+    // Residuals can exceed the FP16 range (upin reaches ~65520). Keep their
+    // storage independent from the normalized inputs of the projection GEMMs.
     const ggml_type ot = (is_metal && !f32w && !std_ops) ? GGML_TYPE_F16 : GGML_TYPE_F32;
     const int hact = env_int("SRF_NET_HACT", 6);
     const ggml_type rt = (hact & 1) ? ot : GGML_TYPE_F32;  // residual / activation stream (rms outputs)
+    // The F16 SIMD-group GEMM loads its right operand through half.
+    // Store it once at RMSNorm's output for these dense projection shapes.
+    auto projection_input_type = [&](const Lin& projection) {
+        return sprime_simdgroup_mm && projection.w->type == GGML_TYPE_F16 ? GGML_TYPE_F16 : rt;
+    };
     const ggml_type at = (hact & 2) ? ot : GGML_TYPE_F32;  // attention output
     const ggml_type a3t = (hact & 8) ? ot : GGML_TYPE_F32; // add3 outputs (residual stream tensors)
     const ggml_type swt = (hact & 16) ? ot : GGML_TYPE_F32; // swiglu outputs
@@ -942,8 +962,23 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     // GRN needs every valid frame. Its normalized channel gains are shared across
     // time, so only project and add the residual for frames the next block reads.
     const bool streaming_vulkan = is_vulkan && cfg.optimize_balanced && !capture && !debug;
+    const bool trim_time_mix = streaming_vulkan || fused_time_mix;
     auto time_mix = [&](ggml_tensor* x, int n_valid, const MixW& wm, const char* tag, int first, int count) -> ggml_tensor* {
         const int64_t Cx = x->ne[1];
+        if (fused_time_mix) {
+            const bool pre = &wm == &w.pre.mix;
+            auto* cache = pre ? pre_hidden_cache : post_hidden_cache;
+            const int advance = pre ? sp.k : sp.nE;
+            const int skip = cache && advance == cfg.S && n_valid == Cx ? int(cache->ne[1]) : 0;
+            auto* normalized = ggml_srf_depthwise_rms_skip(ctx, x, wm.depthwise, wm.pw_b, wm.norm, kRmsEps, skip);
+            const int64_t fresh = Cx - skip;
+            auto* hidden = swiglu(mm(wm.pj.w, b.r2(normalized, kFD, fresh * Bn)), wm.pj.b, GGML_TYPE_F32);
+            auto* response = ggml_srf_grn_cached(ctx, b.r3(hidden, kFFS, fresh, Bn), wm.gamma, wm.beta,
+                                                 cache, int(Cx), kFPS * cfg.S + 3, n_valid, first, count);
+            auto* projected = b.add(mm(wm.po.w, b.r2(response, kFFS, count * Bn)), wm.po.b);
+            auto* residual = b.vw3(x, kFD, count, Bn, f4(kFD), f4(Cx * kFD), f4(first * kFD));
+            return b.add(residual, b.r3(projected, kFD, count, Bn));
+        }
         ggml_tensor* projected;
         if (wm.depthwise) {
             // x is packed [channel, frame, band]. Treat each band as a batch of one-row images.
@@ -985,7 +1020,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     // block feeds the f32-only im2col input path).
     auto band_block = [&](ggml_tensor* x, const BlockW& wb, int dim, int heads, int ntok, ggml_type out_ty) -> ggml_tensor* {
         const size_t r3 = f4(3 * dim);
-        ggml_tensor* hn = rms(x, wb.n1, nullptr, kRmsEps, rt);                          // [dim, 128, ntok]
+        ggml_tensor* hn = rms(x, wb.n1, nullptr, kRmsEps, projection_input_type(wb.qkv)); // [dim, 128, ntok]
         auto* qkv = b.r3(mm(wb.qkv.w, b.r2(hn, dim, Bn * ntok)), 3 * dim, Bn, ntok);
         ggml_tensor* o;
         if (streaming_vulkan) {
@@ -1005,7 +1040,8 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         ggml_tensor* proj = mm_rows(wb.proj.w, o, dim, Bn, ntok);
         ggml_tensor* h1 = add3(b.r3(proj, dim, Bn, ntok), wb.proj.b, x, a3t);
         static bool dbg_once = false; if (debug && !dbg_once) { dbg_once = true; cap("dbg_bb_hn", ggml_cont(ctx, hn)); cap("dbg_bb_o", ggml_cont(ctx, o)); cap("dbg_bb_h1", ggml_cont(ctx, h1)); }
-        ggml_tensor* f = swiglu(mm(wb.gu.w, b.r2(rms(h1, wb.n2, nullptr, kRmsEps, rt), dim, Bn * ntok)), wb.gu.b, swt);
+        auto* fn = rms(h1, wb.n2, nullptr, kRmsEps, projection_input_type(wb.gu));
+        ggml_tensor* f = swiglu(mm(wb.gu.w, b.r2(fn, dim, Bn * ntok)), wb.gu.b, swt);
         static int dbg_i = 0;                                 // SRF_NET_DEBUG: capture the first band_block's internals
         if (debug && dbg_i < 2) {
             if (dbg_i == 0) cap("dbg_bb_dn", mm(wb.dn.w, f));
@@ -1021,7 +1057,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
     const size_t band_stride = feats_in->nb[cfg.optimize_balanced ? 1 : 2];
     ggml_tensor* raw_new = b.vw3(feats_in, kFD, 4 * sp.k, Bn, frame_stride, band_stride, 0);
     ggml_tensor* raw = ggml_cpy(ctx, ggml_concat(ctx, raw_old, raw_new, 1), raw_ring);                // view of the ring
-    const int pre_first = streaming_vulkan ? nC - 4 * nR : 0;
+    const int pre_first = trim_time_mix ? nC - 4 * nR : 0;
     const int pre_count = nC - pre_first;
     ggml_tensor* tm = time_mix(raw, sp.n_valid_pre, w.pre.mix, "pre", pre_first, pre_count);
     if (debug) {
@@ -1054,7 +1090,7 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         ggml_tensor* hin = x;
         cap(lname(l, "hin"), ggml_cont(ctx, hin));                    // [D, R, B] = reference (band, token, d)
         // ---- time attention (per band): the stream is (d | token, band)
-        ggml_tensor* hn = rms(hin, wt.n1, nullptr, kRmsEps, rt);
+        ggml_tensor* hn = rms(hin, wt.n1, nullptr, kRmsEps, projection_input_type(wt.qkv));
         ggml_tensor* qkvr = mm(wt.qkv.w, b.r2(hn, D, nR * Bn));      // raw qkv GEMM output [3D, R*B]
         ggml_tensor *q4, *kv_rows;
         if (streaming_vulkan) {
@@ -1088,7 +1124,8 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
                               ggml_permute(ctx, b.vw4(kv_after, kDH, Np, H, Bn, rs, rs * Np, rs * Np * H, kDH * ts), 0, 2, 1, 3), mask_in);   // [32, H, R, B]
         ggml_tensor* proj = mm(wt.proj.w, b.r2(o, D, nR * Bn));       // o memory (band, token, d')
         ggml_tensor* h1 = add3(b.r3(proj, D, nR, Bn), wt.proj.b, hin, a3t);
-        ggml_tensor* f = swiglu(mm(wt.gu.w, b.r2(rms(h1, wt.n2, nullptr, kRmsEps, rt), D, nR * Bn)), wt.gu.b, swt);
+        auto* fn = rms(h1, wt.n2, nullptr, kRmsEps, projection_input_type(wt.gu));
+        ggml_tensor* f = swiglu(mm(wt.gu.w, b.r2(fn, D, nR * Bn)), wt.gu.b, swt);
         ggml_tensor* ta = add3(b.r3(mm(wt.dn.w, f), D, nR, Bn), wt.dn.b, h1, a3t);
         cap(lname(l, "ta"), ggml_cont(ctx, ta));
         if (pm_tt) ta = b.mul(ggml_cpy(ctx, ta, ggml_new_tensor(ctx, GGML_TYPE_F32, GGML_MAX_DIMS, ta->ne)), pm_tt);
@@ -1135,8 +1172,8 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
         const bool trim_heads = cfg.optimize_balanced && !capture;
         const int head_frames = trim_heads ? kFPS * sp.nE : sp.L;
         const int first_frame = trim_heads ? sp.i_start : sp.lo_i;
-        const int post_first = streaming_vulkan ? first_frame : 0;
-        const int post_count = streaming_vulkan ? head_frames : nC;
+        const int post_first = trim_time_mix ? first_frame : 0;
+        const int post_count = trim_time_mix ? head_frames : nC;
         ggml_tensor* tmp = time_mix(pf, sp.n_valid_post, w.post.mix, "post", post_first, post_count);
         g->head_start = sp.i_start - first_frame;
         ggml_tensor* hp_bt = b.vw3(tmp, kFD, Bn, head_frames, f4(post_count * kFD), f4(kFD), f4((first_frame - post_first) * kFD));
@@ -1173,24 +1210,31 @@ Graph* SubRoFormerNet::Impl::build_graph(const StepParams& sp) {
 }
 
 // RoPE re-basing (engine.py: _rotate_cache): every cached key is rotated by an extra angle theta * (-shift), i.e. the
-// positions become relative to the new base.  One graph per shift value; scratch is f32 so the op needs no f16 path.
+// positions become relative to the new base. Only keys are rotated.
 void SubRoFormerNet::Impl::rebase(int shift) {
-    if (!rebase_graph || rebase_shift != shift) {
+    // On Metal, changing the position input preserves the graph and its allocation.
+    const bool packed_keys = fused_time_mix && kvtype == GGML_TYPE_F16;
+    if (!rebase_graph || (!packed_keys && rebase_shift != shift)) {
         std::unique_ptr<Graph> g(new Graph);
-        g->sig = "rebase|" + std::to_string(shift);
+        g->sig = "rebase";
         g->ctx = ggml_init({(size_t)(4 << 20), nullptr, true});
         if (!g->ctx) throw std::runtime_error("net: cannot create the re-base graph context");
         ggml_context* ctx = g->ctx;
         std::vector<ggml_tensor*> roots;
         for (int l = 0; l < NL; ++l) {
             ggml_tensor* kv = kvring[(size_t)l];
+            if (packed_keys) {
+                roots.push_back(ggml_srf_rebase_keys_inplace(ctx, kv, rebase_pos, w.rope));
+                continue;
+            }
             const size_t ts = ggml_type_size(kv->type);
             ggml_tensor* kview = ggml_view_4d(ctx, kv, kDH, Np, H, kBands, 2 * kDH * ts, 2 * (size_t)kDH * Np * ts,
                                               2 * (size_t)kDH * Np * H * ts, 0);        // the k half of every row
             // The accelerator graph can reuse cast scratch across layers.
             ggml_tensor* t = (is_metal || is_vulkan) ? ggml_cast(ctx, kview, GGML_TYPE_F32)
                                                    : ggml_cpy(ctx, kview, kv_tmp[(size_t)l]);
-            ggml_tensor* r = std_ops ? std_rope(ctx, t, rebase_pos) : ggml_srf_rope(ctx, t, nullptr, w.rope, 2, -shift);         // (v is never rotated)
+            ggml_tensor* r = std_ops ? std_rope(ctx, t, rebase_pos)
+                : ggml_srf_rope(ctx, t, nullptr, w.rope, 2, -shift);
             roots.push_back(ggml_cpy(ctx, r, kview));                                   // scratch -> k half
         }
         g->gf = ggml_new_graph_custom(ctx, 1024, false);
@@ -1203,7 +1247,10 @@ void SubRoFormerNet::Impl::rebase(int shift) {
         rebase_graph = std::move(g);
         rebase_shift = shift;
     }
-    if (std_ops) {
+    if (packed_keys) {
+        const int32_t pos = -shift;
+        ggml_backend_tensor_set(rebase_pos, &pos, 0, sizeof(pos));
+    } else if (std_ops) {
         const std::vector<int32_t> pos((size_t)Np, -shift);
         ggml_backend_tensor_set(rebase_pos, pos.data(), 0, pos.size() * sizeof(int32_t));
     }
@@ -1320,6 +1367,10 @@ bool SubRoFormerNet::vulkan_info(char* info, size_t size) const {
 #endif
 }
 
+void SubRoFormerNet::warm_rebase() {
+    if (impl_->fused_time_mix && impl_->kvtype == GGML_TYPE_F16) impl_->rebase(0);
+}
+
 void SubRoFormerNet::reset() {
     impl_->reset_state();
     n_feat = n = e0_next = tokens_emitted = rebase_count = 0;
@@ -1401,20 +1452,34 @@ int SubRoFormerNet::step(std::vector<std::complex<float>>& est) {
         int lh0 = g->head_start;
         std::vector<float> local_heads;
         auto& heads = I.cfg.optimize_balanced ? I.heads_buf : local_heads;
+        const float* masks = nullptr;
         if (I.cfg.optimize_balanced && g->heads->type == GGML_TYPE_F32) {
-            // The rest of the contiguous result is only postprocessing context.
-            heads.resize(n_frames * head_frame_size);
-            ggml_backend_tensor_get(g->heads, heads.data(), lh0 * head_frame_size * sizeof(float), heads.size() * sizeof(float));
+            const size_t first = size_t(lh0) * head_frame_size;
+#if defined(SRF_HAVE_METAL)
+            // compute() has synchronized. Finish consuming the shared arena before the next graph.
+            if (I.is_metal) masks = static_cast<const float*>(ggml_backend_metal_get_shared_tensor_data(g->heads));
+#endif
+            if (masks) {
+                masks += first;
+            } else {
+                heads.resize(n_frames * head_frame_size);
+                ggml_backend_tensor_get(g->heads, heads.data(), first * sizeof(float), heads.size() * sizeof(float));
+                masks = heads.data();
+            }
             lh0 = 0;
         } else {
             I.read(g->heads, heads);
+            masks = heads.data();
         }
         const long long read_done = now_ns();
         last_ns_readback = read_done - t2;
+        const size_t start = est.size();
+        est.resize(start + size_t(n_frames) * head_frame_size / 2);
+        auto* dest = est.data() + start;
         const size_t feature_stride = I.cfg.optimize_balanced ? 1 : (size_t)kFD * I.C;
         for (int s = 0; s < kStems; ++s) for (int ch = 0; ch < 2; ++ch) for (int band = 0; band < kBands; ++band) {
             for (int l = 0; l < n_frames; ++l) {
-                const float* mk = &heads[((size_t)(lh0 + l) * kBands + (size_t)band) * (kStems * kFD) + (size_t)(s * kFD + ch * 64)];
+                const float* mk = &masks[((size_t)(lh0 + l) * kBands + (size_t)band) * (kStems * kFD) + (size_t)(s * kFD + ch * 64)];
                 const size_t fpos = ((size_t)(kFPS * sp.e0 + l)) % (size_t)I.C;   // absolute frame 4*e0 + l
                 const size_t feature_offset = I.cfg.optimize_balanced ? (fpos * kBands + band) * kFD + ch * 64
                                                                        : (size_t)(ch * 64) * feature_stride + fpos * kFD + band;
@@ -1422,8 +1487,9 @@ int SubRoFormerNet::step(std::vector<std::complex<float>>& est) {
                 for (int fbin = 0; fbin < 32; ++fbin) {
                     const float mr = mk[2 * fbin], mi = mk[2 * fbin + 1];
                     const float fr = ft[(size_t)(2 * fbin) * feature_stride], fi = ft[(size_t)(2 * fbin + 1) * feature_stride];
-                    est.emplace_back(fr * mr - fi * mi, fr * mi + fi * mr);
+                    dest[fbin] = {fr * mr - fi * mi, fr * mi + fi * mr};
                 }
+                dest += 32;
             }
         }
         last_ns_mask = now_ns() - read_done;
