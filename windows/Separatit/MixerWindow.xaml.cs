@@ -617,7 +617,6 @@ public partial class MixerWindow : Window
     private void UpdateLabels()
     {
         SourceTitle.Text = Text("systemAudio");
-        VolumeLabel.Text = Text("volumeLabel");
         PinButton.ToolTip = Text("keepOnTop");
         AutomationProperties.SetName(PinButton, Text("keepOnTop"));
         UpdateOutputTitle();

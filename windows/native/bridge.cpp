@@ -185,7 +185,7 @@ API int sep_split_process(srf_stream* stream, const float* left, const float* ri
     return srf_stream_process(stream, left, right, frames, out);
 }
 
-API srf_handoff* sep_handoff_open(int delay) { return srf_handoff_open(delay); }
+API srf_handoff* sep_handoff_open(int delay, int retime_dry) { return srf_handoff_open(delay, retime_dry); }
 
 API void sep_handoff_close(srf_handoff* handoff) { srf_handoff_close(handoff); }
 

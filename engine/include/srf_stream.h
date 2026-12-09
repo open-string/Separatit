@@ -23,8 +23,10 @@ typedef struct srf_handoff srf_handoff;
 // Optional initial monitor handoff at 48 kHz. Allocate before starting the audio callback.
 // prepare returns 1 when out contains three n-frame planes: wet gain, added left, added right.
 // Pass dry only for a unity, unmuted mix, and indicate whether the current wet block arrived on time.
+// retime_dry enables the gradual dry delay for a first connection. On a live
+// route change the undelayed monitor plays at its original speed up to the wet fade.
 // Cue and dry can be disabled independently per block. Once dry is disabled it cannot re-enter.
-srf_handoff* srf_handoff_open(int delay_samples);
+srf_handoff* srf_handoff_open(int delay_samples, int retime_dry);
 void srf_handoff_close(srf_handoff* h);
 int srf_handoff_prepare(srf_handoff* h, const float* left, const float* right, int n,
                         int allow_dry, int play_cue, int wet_ready, float* out);

@@ -58,7 +58,6 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 /// Everything the app says. Every language must fill in every field, or the build fails.
 struct Strings {
-    let volumeLabel: String
     let start: String
     let startHelp: String
     let stop: String
@@ -187,7 +186,6 @@ struct Strings {
 
 extension Strings {
     static let english = Strings(
-        volumeLabel: "Volume",
         start: "Start Separating",
         startHelp: "Separate the selected source",
         stop: "Stop Separating",
@@ -240,7 +238,6 @@ extension Strings {
     )
 
     static let simplifiedChinese = Strings(
-        volumeLabel: "音量",
         start: "开始分离",
         startHelp: "分离所选音源",
         stop: "停止分离",
@@ -293,7 +290,6 @@ extension Strings {
     )
 
     static let traditionalChinese = Strings(
-        volumeLabel: "音量",
         start: "開始分離",
         startHelp: "分離所選音源",
         stop: "停止分離",
@@ -346,7 +342,6 @@ extension Strings {
     )
 
     static let japanese = Strings(
-        volumeLabel: "音量",
         start: "分離を開始",
         startHelp: "選択した音源を分離します",
         stop: "分離を停止",
@@ -399,7 +394,6 @@ extension Strings {
     )
 
     static let korean = Strings(
-        volumeLabel: "음량",
         start: "분리 시작",
         startHelp: "선택한 음원을 분리합니다",
         stop: "분리 중지",
@@ -453,7 +447,6 @@ extension Strings {
     )
 
     static let spanish = Strings(
-        volumeLabel: "Volumen",
         start: "Iniciar separación",
         startHelp: "Separar la fuente seleccionada",
         stop: "Detener separación",
@@ -506,7 +499,6 @@ extension Strings {
     )
 
     static let french = Strings(
-        volumeLabel: "Volume",
         start: "Démarrer la séparation",
         startHelp: "Séparer la source sélectionnée",
         stop: "Arrêter la séparation",
@@ -559,7 +551,6 @@ extension Strings {
     )
 
     static let german = Strings(
-        volumeLabel: "Lautstärke",
         start: "Trennung starten",
         startHelp: "Ausgewählte Quelle trennen",
         stop: "Trennung stoppen",

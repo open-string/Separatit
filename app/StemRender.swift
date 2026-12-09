@@ -166,6 +166,7 @@ final class StemRender {
     private let stems: UnsafeMutablePointer<Float>
     private let bridge: UnsafeMutablePointer<Float>
     private let handoff: OpaquePointer?
+    private let connectionCue: Bool
     private var handoffRunning: Bool
     private let fifo: UnsafeMutablePointer<SIMD2<Float>>
     private var writeIndex = 0
@@ -179,7 +180,8 @@ final class StemRender {
     let hasSignal = AtomicFlag()
     let latencyMilliseconds: Int
 
-    init(rate: Int, model: SeparationEngine, controls: MixControls, meters: MixMeters, monitorTransition: Bool) {
+    init(rate: Int, model: SeparationEngine, controls: MixControls, meters: MixMeters, monitorTransition: Bool,
+         reconnecting: Bool = false) {
         self.model = model
         self.controls = controls
         self.meters = meters
@@ -187,7 +189,8 @@ final class StemRender {
         ramp = 1 / (0.004 * Float(Self.modelRate))
         let delay = srf_stream_delay_samples(model.handle)
         latencyMilliseconds = Int(delay) * 1000 / Self.modelRate
-        handoff = monitorTransition ? srf_handoff_open(delay) : nil
+        handoff = monitorTransition ? srf_handoff_open(delay, reconnecting ? 0 : 1) : nil
+        connectionCue = !reconnecting
         handoffRunning = handoff != nil
         toModel = StereoRateConverter(from: rate, to: Self.modelRate)
         fromModel = StereoRateConverter(from: Self.modelRate, to: rate)
@@ -253,7 +256,7 @@ final class StemRender {
                 if handoffRunning {
                     let unity = target == SIMD4<Float>(repeating: 1)
                     useBridge = srf_handoff_prepare(handoff, left, right, Int32(modelFrames),
-                        monitorTransition && unity ? 1 : 0, monitorTransition ? 1 : 0,
+                        monitorTransition && unity ? 1 : 0, monitorTransition && connectionCue ? 1 : 0,
                         srf_stream_starved(engine) == missedBefore ? 1 : 0, bridge) != 0
                     handoffRunning = useBridge
                 }

@@ -194,15 +194,18 @@ internal static partial class Program
         mainSlider.Value = 72;
         window.SetAppearance("Dark");
         window.SetLanguage("zh-Hans");
-        Check(window.SourceTitle.Text == "系统音频" && window.VolumeLabel.Text == "音量", "Language did not change.");
+        Check(window.SourceTitle.Text == "系统音频", "Language did not change.");
         Check(AutomationProperties.GetName(pin) == "窗口置顶", "The pin's accessibility label was not translated.");
         window.UpdateLayout();
-        var labelRight = window.VolumeLabel.TranslatePoint(new Point(window.VolumeLabel.ActualWidth, 0), window).X;
-        var meterLeft = window.InputMeter.TranslatePoint(new Point(), window).X;
-        Check(meterLeft > labelRight && window.InputMeter.ActualWidth > 0 &&
-            window.InputMeter.ActualWidth < mainSlider.ActualWidth &&
+        var titleEnd = window.SourceTitle.TranslatePoint(new Point(window.SourceTitle.ActualWidth, window.SourceTitle.ActualHeight / 2), window);
+        var meterStart = window.InputMeter.TranslatePoint(new Point(0, window.InputMeter.ActualHeight / 2), window);
+        var pinCenter = pin.TranslatePoint(new Point(pin.ActualWidth / 2, 0), window).X;
+        var speakerCenter = mute[0].TranslatePoint(new Point(mute[0].ActualWidth / 2, 0), window).X;
+        Check(Math.Abs(pinCenter - speakerCenter) < 1, "The pin did not align with the speaker buttons.");
+        Check(meterStart.X > titleEnd.X && Math.Abs(meterStart.Y - titleEnd.Y) < 1 &&
+            window.InputMeter.ActualHeight == window.SourceTitle.FontSize && window.InputMeter.ActualWidth == 3 &&
             window.InputMeter.Idle == window.BrushFor("MeterIdle") && window.InputMeter.Active == window.BrushFor("Secondary"),
-            "The short input meter should follow the volume label and use the track meter colors.");
+            "The short input meter should sit beside System Audio and use the track meter colors.");
         Picture(window, Path.Combine(output, "mixer-dark-zh.png"));
         window.Close();
         Check(!window.IsVisible && window.IsLoaded, "Closing with the tray enabled must keep the main window alive.");
@@ -303,7 +306,7 @@ internal static partial class Program
         window.SetLanguage("en");
         window.SetAppearance("Light");
         window.ResetMix();
-        Check(mainSlider.Value == 100 && window.SourceTitle.Text == "System Audio" && window.VolumeLabel.Text == "Volume" &&
+        Check(mainSlider.Value == 100 && window.SourceTitle.Text == "System Audio" &&
             ((SolidColorBrush)window.BrushFor("Surface")).Color == Colors.White, "Reset or live appearance/language change was not applied.");
     }
 }

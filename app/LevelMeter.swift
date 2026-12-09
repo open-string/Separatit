@@ -4,8 +4,9 @@ import SwiftUI
 struct LevelMeter: NSViewRepresentable {
     let running: Bool
     let takePeak: () -> Float
+    var vertical = false
 
-    func makeNSView(context: Context) -> MeterView { MeterView() }
+    func makeNSView(context: Context) -> MeterView { MeterView(vertical: vertical) }
 
     func updateNSView(_ view: MeterView, context: Context) {
         view.takePeak = takePeak
@@ -19,6 +20,7 @@ final class MeterView: NSView {
     private static let releasePerSecond: Double = 40 / -floor
     private static let segment: CGFloat = 2
     private static let pitch: CGFloat = 4
+    private let vertical: Bool
 
     var takePeak: () -> Float = { 0 }
     var running = false {
@@ -32,8 +34,9 @@ final class MeterView: NSView {
     private let lit = CALayer()
     private let segments = CAShapeLayer()
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(vertical: Bool) {
+        self.vertical = vertical
+        super.init(frame: .zero)
         wantsLayer = true
         unlit.mask = segments
         unlit.addSublayer(lit)
@@ -66,7 +69,10 @@ final class MeterView: NSView {
         super.layout()
         let path = CGMutablePath()
         for index in 0..<segmentCount {
-            let rect = CGRect(x: CGFloat(index) * Self.pitch, y: 0, width: Self.segment, height: bounds.height)
+            let offset = CGFloat(index) * Self.pitch
+            let rect = vertical
+                ? CGRect(x: 0, y: offset, width: bounds.width, height: Self.segment)
+                : CGRect(x: offset, y: 0, width: Self.segment, height: bounds.height)
             path.addRoundedRect(in: rect, cornerWidth: Self.segment / 2, cornerHeight: Self.segment / 2)
         }
         withoutAnimation {
@@ -81,7 +87,9 @@ final class MeterView: NSView {
         withoutAnimation {
             unlit.backgroundColor = Palette.meter.cgColor
             lit.backgroundColor = Palette.ink.cgColor
-            lit.frame = CGRect(x: 0, y: 0, width: litWidth(at: level), height: bounds.height)
+            let extent = litExtent(at: level)
+            lit.frame = CGRect(x: 0, y: 0, width: vertical ? bounds.width : extent,
+                               height: vertical ? extent : bounds.height)
         }
     }
 
@@ -92,10 +100,11 @@ final class MeterView: NSView {
         return max(target, level - releasePerSecond * elapsed, 0)
     }
 
-    private var segmentCount: Int { Int((bounds.width + Self.pitch - Self.segment) / Self.pitch) }
+    private var extent: CGFloat { vertical ? bounds.height : bounds.width }
+    private var segmentCount: Int { Int((extent + Self.pitch - Self.segment) / Self.pitch) }
 
-    private func litWidth(at level: Double) -> CGFloat {
-        CGFloat((level * Double(segmentCount)).rounded(.up)) * Self.pitch
+    private func litExtent(at level: Double) -> CGFloat {
+        min(extent, CGFloat((level * Double(segmentCount)).rounded(.up)) * Self.pitch)
     }
 
     @objc private func tick(_ link: CADisplayLink) {
@@ -103,7 +112,7 @@ final class MeterView: NSView {
         lastTick = link.timestamp
         let next = Self.next(level: level, peak: takePeak(), elapsed: elapsed)
         if next != level {
-            if litWidth(at: next) != litWidth(at: level) { needsDisplay = true }
+            if litExtent(at: next) != litExtent(at: level) { needsDisplay = true }
             level = next
         }
         if !running && level == 0 {

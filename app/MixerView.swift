@@ -105,6 +105,9 @@ struct MixerView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 9) {
                     RouteLabel(name: language.practiceText("systemAudio"), direction: .input, hasMenu: false)
+                    LevelMeter(running: model.separationRunning, takePeak: model.takeInputPeak, vertical: true)
+                        .frame(width: 3, height: 18)
+                        .accessibilityHidden(true)
                     separationIndicator
                 }
                 .tourTarget(.source)
@@ -115,6 +118,7 @@ struct MixerView: View {
                 SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
                     .tourTarget(.separate)
                 pinButton
+                    .frame(width: Column.mute)
             }
             .frame(height: 40)
         }
@@ -136,12 +140,6 @@ struct MixerView: View {
 
     private var sourceDetails: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(strings.volumeLabel)
-                LevelMeter(running: model.separationRunning, takePeak: model.takeInputPeak)
-                    .frame(width: 62, height: 4)
-                    .accessibilityHidden(true)
-            }
             if !CaptureSource.supportsProcessTaps {
                 Text(language.practiceText("systemAudioOnly"))
             }

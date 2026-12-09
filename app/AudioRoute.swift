@@ -160,7 +160,7 @@ final class AudioRoute {
     private let recordingError = AtomicFlag()
 
     init(request: RouteRequest, controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes,
-         models: SeparationModelCache, stillCurrent: () -> Bool) throws {
+         models: SeparationModelCache, reconnecting: Bool = false, stillCurrent: () -> Bool) throws {
         self.controls = controls
         self.meters = meters
         jamGain = JamGain(level: controls.jamTarget, rate: request.output.rate)
@@ -283,7 +283,8 @@ final class AudioRoute {
             }
             if captureChannel != nil {
                 renderer = try StemRender(rate: Int(rate.rounded()), model: models.acquire(request.tier),
-                                          controls: controls, meters: meters, monitorTransition: !output.loopback)
+                                          controls: controls, meters: meters, monitorTransition: !output.loopback,
+                                          reconnecting: reconnecting)
             }
 
             guard stillCurrent() else { throw CancellationError() }

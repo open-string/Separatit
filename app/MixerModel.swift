@@ -63,6 +63,12 @@ private final class RouteWorker: @unchecked Sendable {
         let revision = generation.wrappingIncrement()
         queue.async {
             guard self.generation.load() == revision else { return }
+            let reconnecting = self.route?.isSeparating == true && request.map { $0.source != .monitorOnly } == true
+            if reconnecting, let request {
+                // Finish warming the new tier while the current route still plays.
+                _ = try? self.models.acquire(request.tier)
+                guard self.generation.load() == revision else { return }
+            }
             self.stopSilentRecording()
             self.route?.detachRecording()
             self.route = nil
@@ -71,7 +77,7 @@ private final class RouteWorker: @unchecked Sendable {
             let result = request.map { request in
                 Result {
                     let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters,
-                                               keyboardNotes: self.keyboardNotes, models: self.models,
+                                               keyboardNotes: self.keyboardNotes, models: self.models, reconnecting: reconnecting,
                                                stillCurrent: { self.generation.load() == revision })
                     if self.generation.load() == revision { self.route = route }
                     return RouteStart(latency: route.latency, separating: route.isSeparating,

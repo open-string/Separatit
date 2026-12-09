@@ -32,19 +32,23 @@ float bubble(int frame, int offset, int duration, float frequency) {
 } // namespace
 
 struct srf_handoff {
-    explicit srf_handoff(int delay) : delay(delay), history(size_t(delay) + 1), cue(cue_frames) {
+    explicit srf_handoff(int delay, bool retime_dry)
+        : delay(delay), retime_dry(retime_dry), history(retime_dry ? size_t(delay) + 1 : 0), cue(cue_frames) {
         if (delay <= 350 * frames_per_ms) {
             period = 32 * frames_per_ms;
             step = 12 * frames_per_ms;
             overlap = 8 * frames_per_ms;
+            wet_length = 16 * frames_per_ms;
         } else if (delay <= 700 * frames_per_ms) {
             period = 42 * frames_per_ms;
             step = 15 * frames_per_ms;
             overlap = 11 * frames_per_ms;
+            wet_length = 24 * frames_per_ms;
         } else {
             period = 54 * frames_per_ms;
             step = 18 * frames_per_ms;
             overlap = 15 * frames_per_ms;
+            wet_length = 30 * frames_per_ms;
         }
         for (int i = 0; i < cue_frames; ++i) {
             cue[i] = 0.031f * bubble(i, 0, 50 * frames_per_ms, 540)
@@ -53,9 +57,10 @@ struct srf_handoff {
     }
 
     const int delay;
+    const bool retime_dry;
     std::vector<Stereo> history;
     std::vector<float> cue;
-    int period, step, overlap;
+    int period, step, overlap, wet_length;
     int head = 0, lag = 0, next_lag = 0, wet_frames = 0;
     int64_t frames = 0, overlap_start = 0, next_step = 0;
     bool dry = true, finished = false;
@@ -89,12 +94,32 @@ struct srf_handoff {
         }
         return best;
     }
+
+    Stereo aligned_dry(Stereo sample) {
+        history[size_t(head)] = sample;
+        if (lag == next_lag && lag < delay && frames >= next_step) {
+            next_lag = choose_lag();
+            overlap_start = frames;
+            next_step += period;
+        }
+        auto dry_sample = at(lag);
+        if (lag != next_lag) {
+            const int age = int(frames - overlap_start);
+            const float blend = smooth(std::min(1.f, float(age) / overlap));
+            const auto next = at(next_lag);
+            dry_sample.left += (next.left - dry_sample.left) * blend;
+            dry_sample.right += (next.right - dry_sample.right) * blend;
+            if (age >= overlap) lag = next_lag;
+        }
+        head = (head + 1 == int(history.size())) ? 0 : head + 1;
+        return dry_sample;
+    }
 };
 
-srf_handoff* srf_handoff_open(int delay_samples) {
+srf_handoff* srf_handoff_open(int delay_samples, int retime_dry) {
     if (delay_samples < 0 || delay_samples > 480000) return nullptr;
     try {
-        auto* handoff = new srf_handoff(delay_samples);
+        auto* handoff = new srf_handoff(delay_samples, retime_dry != 0);
         handoff->next_step = handoff->period;
         return handoff;
     } catch (...) { return nullptr; }
@@ -106,7 +131,6 @@ int srf_handoff_prepare(srf_handoff* h, const float* left, const float* right, i
                         int allow_dry, int play_cue, int wet_ready, float* out) {
     if (!h || h->finished || n <= 0) return 0;
     h->dry = h->dry && allow_dry;
-    const int wet_length = 24 * frames_per_ms;
     // Drain the one-shot cue even when the dry bridge was disabled by the mix.
     if (!h->dry && h->frames >= cue_frames) { h->finished = true; return 0; }
     for (int i = 0; i < n; ++i) {
@@ -114,32 +138,17 @@ int srf_handoff_prepare(srf_handoff* h, const float* left, const float* right, i
         const float cue = play_cue && h->frames < cue_frames ? h->cue[size_t(h->frames)] : 0;
         Stereo input{cue, cue};
         if (h->dry && !h->finished) {
-            h->history[size_t(h->head)] = {clean(left[i]), clean(right[i])};
-            if (h->lag == h->next_lag && h->lag < h->delay && h->frames >= h->next_step) {
-                h->next_lag = h->choose_lag();
-                h->overlap_start = h->frames;
-                h->next_step += h->period;
-            }
-            auto dry_sample = h->at(h->lag);
-            if (h->lag != h->next_lag) {
-                const int age = int(h->frames - h->overlap_start);
-                const float blend = smooth(std::min(1.f, float(age) / h->overlap));
-                const auto next = h->at(h->next_lag);
-                dry_sample.left += (next.left - dry_sample.left) * blend;
-                dry_sample.right += (next.right - dry_sample.right) * blend;
-                if (age >= h->overlap) h->lag = h->next_lag;
-            }
-            // Now the dry tap and the engine play the same input frame.
-            if (h->lag == h->delay && h->frames >= h->delay) {
+            const Stereo dry_sample{clean(left[i]), clean(right[i])};
+            const auto dry = h->retime_dry ? h->aligned_dry(dry_sample) : dry_sample;
+            if (h->frames >= h->delay && (!h->retime_dry || h->lag == h->delay)) {
                 if (!wet_ready) h->wet_frames = 0;
-                else if (h->wet_frames < wet_length) ++h->wet_frames;
+                else if (h->wet_frames < h->wet_length) ++h->wet_frames;
             }
-            wet = smooth(float(h->wet_frames) / wet_length);
+            wet = smooth(float(h->wet_frames) / h->wet_length);
             const float dry_gain = (1 - wet) * smooth(std::min(1.f, h->frames / (4.f * frames_per_ms)));
-            input.left += dry_sample.left * dry_gain;
-            input.right += dry_sample.right * dry_gain;
-            h->head = (h->head + 1 == int(h->history.size())) ? 0 : h->head + 1;
-            h->finished = h->wet_frames == wet_length && h->frames >= cue_frames;
+            input.left += dry.left * dry_gain;
+            input.right += dry.right * dry_gain;
+            h->finished = h->wet_frames == h->wet_length && h->frames >= cue_frames;
         }
         out[i] = wet;
         out[n + i] = input.left;

@@ -14,7 +14,7 @@ constexpr int block = 157;
 
 bool check_transition(int delay_ms, int budget_ms) {
     const int delay = delay_ms * 48;
-    Handoff h(srf_handoff_open(delay), srf_handoff_close);
+    Handoff h(srf_handoff_open(delay, 1), srf_handoff_close);
     if (!h) return false;
     std::array<float, block> left{}, right{};
     std::array<float, 3 * block> bridge{};
@@ -46,7 +46,7 @@ bool check_transition(int delay_ms, int budget_ms) {
 }
 
 bool check_cue(bool enabled) {
-    Handoff h(srf_handoff_open(577 * 48), srf_handoff_close);
+    Handoff h(srf_handoff_open(577 * 48, 1), srf_handoff_close);
     if (!h) return false;
     std::array<float, block> dry{};
     std::array<float, block * 3> bridge{};
@@ -71,7 +71,7 @@ bool check_cue(bool enabled) {
 }
 
 bool check_disable_dry() {
-    Handoff h(srf_handoff_open(577 * 48), srf_handoff_close);
+    Handoff h(srf_handoff_open(577 * 48, 1), srf_handoff_close);
     std::array<float, block> dry{};
     std::array<float, block * 3> bridge{};
     dry.fill(0.75f);
@@ -83,11 +83,41 @@ bool check_disable_dry() {
     return true;
 }
 
+bool check_live_reconnect(int delay_ms) {
+    const int delay = delay_ms * 48;
+    Handoff h(srf_handoff_open(delay, 0), srf_handoff_close);
+    if (!h) return false;
+    std::array<float, block> left{}, right{};
+    std::array<float, 3 * block> bridge{};
+    const int wet_after = delay + 25 * 48;
+    bool used_wet = false;
+    for (int start = 0; start < wet_after + 60 * 48; start += block) {
+        const bool available = start >= wet_after;
+        for (int i = 0; i < block; ++i) {
+            left[i] = 0.65f * std::sin(0.079f * (start + i));
+            right[i] = 0.35f * std::sin(0.113f * (start + i));
+        }
+        if (!srf_handoff_prepare(h.get(), left.data(), right.data(), block, 1, 0, available, bridge.data()))
+            return used_wet;
+        for (int i = 0; i < block; ++i) {
+            const float wet = bridge[i];
+            if ((!available && wet != 0) || !(wet >= 0 && wet <= 1)) return false;
+            used_wet |= wet > 0;
+            if (start + i < 4 * 48) continue;
+            // Music at every sample must come from that input position, even
+            // for a long delay and when the first wet block arrives late.
+            if (bridge[block + i] != left[i] * (1 - wet) ||
+                bridge[2 * block + i] != right[i] * (1 - wet)) return false;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 int main() {
     for (int delay : {337, 417, 577, 1157}) {
-        if (!check_transition(delay, 4000)) {
+        if (!check_transition(delay, 4000) || !check_live_reconnect(delay)) {
             std::fprintf(stderr, "Handoff failed for %d ms delay\n", delay);
             return 1;
         }

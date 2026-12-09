@@ -167,23 +167,18 @@
  <StackPanel Margin="36,12,24,18">
   <Grid>
    <Grid.ColumnDefinitions>
-    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="40" />
    </Grid.ColumnDefinitions>
-   <StackPanel>
-    <DockPanel LastChildFill="True" HorizontalAlignment="Left">
-     <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
-     <TextBlock x:Name="SourceTitle" Text="System Audio" FontSize="18" FontWeight="SemiBold"
-        Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-    </DockPanel>
-    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-     <TextBlock x:Name="VolumeLabel" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Volume" />
-     <local:TrackMeter x:Name="InputMeter" Width="62" Height="4" Margin="8,0,0,0"
-       VerticalAlignment="Center" IsHitTestVisible="False" />
-    </StackPanel>
-   </StackPanel>
+   <DockPanel LastChildFill="True" HorizontalAlignment="Left" VerticalAlignment="Center">
+    <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
+    <local:TrackMeter x:Name="InputMeter" DockPanel.Dock="Right" Width="3" Height="18" IsVertical="True" Margin="8,0,0,0"
+      VerticalAlignment="Center" IsHitTestVisible="False" />
+    <TextBlock x:Name="SourceTitle" Text="System Audio" FontSize="18" FontWeight="SemiBold"
+      Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+   </DockPanel>
    <ToggleButton Grid.Column="1" x:Name="SeparateButton" Margin="8,0,0,0" Content="Separatit" FontWeight="Medium" Style="{StaticResource MixerSwitch}"
      Checked="SwitchChanged" Unchecked="SwitchChanged" AutomationProperties.Name="Separatit" />
-   <ToggleButton Grid.Column="2" x:Name="PinButton" Margin="8,0,0,0" VerticalAlignment="Center"
+   <ToggleButton Grid.Column="2" x:Name="PinButton" HorizontalAlignment="Center" VerticalAlignment="Center"
      Checked="PinChanged" Unchecked="PinChanged" AutomationProperties.Name="Keep Window on Top">
     <ToggleButton.Style>
      <Style TargetType="ToggleButton" BasedOn="{StaticResource RoundIconButton}">

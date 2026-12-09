@@ -135,6 +135,7 @@ internal sealed class MixerTrack
 
 internal sealed class TrackMeter : FrameworkElement
 {
+    public bool IsVertical { get; set; }
     internal Brush Idle { get; set; } = Brushes.LightGray;
     internal Brush Active { get; set; } = Brushes.Gray;
     private double value;
@@ -149,8 +150,14 @@ internal sealed class TrackMeter : FrameworkElement
 
     protected override void OnRender(DrawingContext context)
     {
-        int segments = (int)((ActualWidth + 2) / 4);
+        double length = IsVertical ? ActualHeight : ActualWidth;
+        int segments = (int)((length + 2) / 4);
         for (int i = 0; i < segments; i++)
-            context.DrawRoundedRectangle(i < value * segments ? Active : Idle, null, new Rect(i * 4, 0, 2, 4), 1, 1);
+        {
+            var segment = IsVertical
+                ? new Rect(0, ActualHeight - i * 4 - 2, ActualWidth, 2)
+                : new Rect(i * 4, 0, 2, ActualHeight);
+            context.DrawRoundedRectangle(i < value * segments ? Active : Idle, null, segment, 1, 1);
+        }
     }
 }
