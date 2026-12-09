@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       validation_only:
-        description: Verify the packaged application without uploading artifacts
+        description: Skip CI artifacts and attach UI evidence when building for a draft
         type: boolean
         default: false
       verify_cable_playback:
@@ -63,6 +63,11 @@ jobs:
           }
           $install = Start-Process $download -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=`"$compiler`"" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Inno Setup installation failed ($($install.ExitCode))." }
+          $language = Join-Path $compiler 'Languages/ChineseSimplified.isl'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/jrsoftware/issrc/is-6_5_4/Files/Languages/Unofficial/ChineseSimplified.isl' -OutFile $language
+          if ((Get-FileHash -LiteralPath $language).Hash -ne 'FC1DBF303559CFEFD47CF59EEC7F1AD1C5FC6266EF8FA64569C13BC754ADFEB4') {
+            throw 'Inno Setup language download failed SHA-256 verification.'
+          }
           "INNO_SETUP_COMPILER=$compiler/ISCC.exe" >> $env:GITHUB_ENV
       - name: Install the Vulkan SDK
         shell: pwsh
@@ -168,3 +173,10 @@ jobs:
           test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
           cp dist/Separatit-Windows-x64-Setup.exe "Separatit-${TAG#v}-Windows-x64-Setup.exe"
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "Separatit-${TAG#v}-Windows-x64-Setup.exe"
+      - name: Attach mixer screenshots to the validation draft
+        if: inputs.validation_only && env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber build/windows-evidence/{mixer-window.png,mixer-dark-zh.png,quick-tour.png,windows-smoke.json}
