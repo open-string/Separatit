@@ -22,10 +22,7 @@ struct MenuBarPanel: View {
                 if model.practiceEnabled { TrackRow(jamOf: model, language: language) }
             }
             .padding(.top, 10)
-            if model.recordingState != .idle {
-                RecordingControls(model: model, language: language)
-                    .padding(.top, 8)
-            }
+            RecordingNotice(model: model, language: language)
             footer
                 .padding(.top, 6)
         }
@@ -54,6 +51,9 @@ struct MenuBarPanel: View {
                 .accessibilityElement(children: .combine)
             }
             Spacer(minLength: 12)
+            if model.recordingState != .idle {
+                RecordingButton(model: model, language: language)
+            }
             SeparationSwitch(model: model, strings: strings)
                 // Its right edge lines up with the mute buttons' circles.
                 .padding(.trailing, 6)

@@ -81,8 +81,7 @@ struct MixerView: View {
                 practiceControls
                     .padding(.top, 4)
             }
-            RecordingControls(model: model, language: language)
-                .padding(.top, 6)
+            RecordingNotice(model: model, language: language)
         }
         .padding(EdgeInsets(top: 12, leading: 36, bottom: 18, trailing: 24))
         .frame(width: 488)
@@ -174,6 +173,8 @@ struct MixerView: View {
         HStack(spacing: 0) {
             outputMenu
             Spacer(minLength: 16)
+            RecordingButton(model: model, language: language)
+                .padding(.trailing, 6)
             Toggle(language.practiceText("practice"), isOn: Binding(
                 get: { model.practiceEnabled }, set: model.setPractice
             ))
@@ -452,48 +453,47 @@ struct MixerView: View {
     private func channelSymbol(_ index: Int) -> String { index < 50 ? "\(index + 1).circle" : "number.circle" }
 }
 
-struct RecordingControls: View {
+struct RecordingButton: View {
     @ObservedObject var model: MixerModel
     let language: AppLanguage
 
     var body: some View {
         let state = model.recordingState
-        VStack(alignment: .leading, spacing: 4) {
+        let saving = state == .unsaved || state == .saving
+        let title = language.practiceText(state.actionKey)
+        Button(action: model.toggleRecording) {
+            Image(systemName: state.capturesAudio ? "stop.fill" : saving ? "square.and.arrow.down" : "circle.fill")
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(IconButtonStyle(
+            tint: Color(saving ? Palette.ink : Palette.record),
+            restingFill: state.capturesAudio ? Color(Palette.record).opacity(0.18) : Color(Palette.ink).opacity(0.07)
+        ))
+        .disabled(!model.canToggleRecording)
+        .help("\(title) (⇧⌘R)")
+        .accessibilityLabel(title)
+    }
+}
+
+struct RecordingNotice: View {
+    @ObservedObject var model: MixerModel
+    let language: AppLanguage
+
+    var body: some View {
+        let unsaved = model.recordingState == .unsaved
+        if let notice = model.recordingIssue?.rawValue ?? (unsaved ? "unsavedRecording" : nil) {
             HStack(spacing: 8) {
-                Button(action: model.toggleRecording) {
-                    Label {
-                        Text(language.practiceText(state.actionKey))
-                    } icon: {
-                        Image(systemName: state.capturesAudio ? "stop.fill" : state == .idle ? "record.circle" : "arrow.down.to.line")
-                            .foregroundStyle(state.capturesAudio ? Color.red : Color(Palette.secondary))
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(!model.canToggleRecording)
-                .help(language.practiceText(state.actionKey))
-                if state.capturesAudio, let started = model.recordingStarted {
-                    TimelineView(.periodic(from: started, by: 1)) { timeline in
-                        let seconds = max(0, Int(timeline.date.timeIntervalSince(started)))
-                        Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
-                            .monospacedDigit()
-                            .foregroundStyle(.red)
-                            .accessibilityLabel(language.practiceText("recordingStatus"))
-                    }
-                }
-                if state == .unsaved {
-                    Button(language.practiceText("discardRecording"), action: model.discardRecording)
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
-            }
-            if let notice = model.recordingIssue?.rawValue ?? (state == .unsaved ? "unsavedRecording" : nil) {
                 Text(language.practiceText(notice))
                     .foregroundStyle(Color(Palette.secondary))
                     .fixedSize(horizontal: false, vertical: true)
+                if unsaved {
+                    Button(language.practiceText("discardRecording"), action: model.discardRecording)
+                        .buttonStyle(PillButtonStyle(active: false))
+                }
             }
+            .font(.system(size: 12))
+            .padding(.top, 6)
         }
-        .font(.system(size: 12))
     }
 }
 
@@ -697,14 +697,18 @@ enum Column {
 
 struct IconButtonStyle: ButtonStyle {
     var emphasized = false
+    var tint: Color?
+    var restingFill: Color = .clear
 
     func makeBody(configuration: Configuration) -> some View {
-        Icon(configuration: configuration, emphasized: emphasized)
+        Icon(configuration: configuration, emphasized: emphasized, tint: tint, restingFill: restingFill)
     }
 
     private struct Icon: View {
         let configuration: Configuration
         let emphasized: Bool
+        let tint: Color?
+        let restingFill: Color
 
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
@@ -713,8 +717,9 @@ struct IconButtonStyle: ButtonStyle {
             let highlighted = hovering && isEnabled
             configuration.label
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color(emphasized || highlighted ? Palette.ink : Palette.secondary))
+                .foregroundStyle(tint ?? Color(emphasized || highlighted ? Palette.ink : Palette.secondary))
                 .frame(width: 28, height: 28)
+                .background(restingFill, in: .circle)
                 .background(Color(Palette.ink).opacity(highlighted ? 0.08 : 0), in: .circle)
                 .contentShape([.interaction, .focusEffect], .circle)
                 .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.6 : 1)

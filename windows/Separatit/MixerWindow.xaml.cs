@@ -91,7 +91,6 @@ public partial class MixerWindow : Window
         meters.Tick += (_, _) =>
         {
             UpdateStatus();
-            UpdateRecordingTime();
             for (int i = 0; i < tracks.Length; i++)
             {
                 float peak = audio.Peak(i);
@@ -167,7 +166,7 @@ public partial class MixerWindow : Window
     private void UpdateMeterTimer()
     {
         bool visible = IsVisible || trayPanel?.IsVisible == true;
-        meters.IsEnabled = visible && (audio.SeparationRunning || jam || recording is not null);
+        meters.IsEnabled = visible && (audio.SeparationRunning || jam);
         if (!meters.IsEnabled && visible)
             foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Update(0);
     }
@@ -772,9 +771,9 @@ public partial class MixerWindow : Window
         bool dark = appearance == "Dark" || (appearance == "System" &&
             Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0);
         var colors = dark
-            ? new[] { "#202020", "#F5F5F5", "#A3A3A3", "#505050", "#343434", "#47CC73", "#333333", "#2AFFFFFF" }
-            : new[] { "#FFFFFF", "#252525", "#6B6B6B", "#D8D8D8", "#ECECEC", "#12C854", "#EEEEEE", "#14000000" };
-        string[] keys = ["Surface", "Ink", "Secondary", "Rail", "MeterIdle", "Active", "Circle", "Hover"];
+            ? new[] { "#202020", "#F5F5F5", "#A3A3A3", "#505050", "#343434", "#47CC73", "#333333", "#2AFFFFFF", "#FF5A4F" }
+            : new[] { "#FFFFFF", "#252525", "#6B6B6B", "#D8D8D8", "#ECECEC", "#12C854", "#EEEEEE", "#14000000", "#D92D20" };
+        string[] keys = ["Surface", "Ink", "Secondary", "Rail", "MeterIdle", "Active", "Circle", "Hover", "Record"];
         for (int i = 0; i < keys.Length; i++)
             Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])!);
         foreach (var track in tracks.Concat(trayTracks ?? [])) track.ApplyTheme();

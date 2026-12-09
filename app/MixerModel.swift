@@ -215,7 +215,6 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var separationRunning = false
     @Published private(set) var recordingState: RecordingState = .idle
     @Published private(set) var recordingIssue: RecordingIssue?
-    private(set) var recordingStarted: Date?
 
     private let controls = MixControls()
     private let meters = MixMeters()
@@ -434,7 +433,6 @@ private final class RouteWorker: @unchecked Sendable {
         switch recordingState {
         case .idle:
             recordingIssue = nil
-            recordingStarted = .now
             recordingState = .starting
             worker.startRecording(output: output) { [weak self] result in
                 guard let self else { return }
@@ -463,7 +461,6 @@ private final class RouteWorker: @unchecked Sendable {
     }
 
     private func finishRecording(_ result: Result<RecordingTake?, Error>) {
-        recordingStarted = nil
         switch result {
         case .success(let take?):
             recordingTake = take
@@ -482,7 +479,6 @@ private final class RouteWorker: @unchecked Sendable {
 
     private func recordingFailed(_ error: Error) {
         NSLog("Separatit practice recording: %@", String(describing: error))
-        recordingStarted = nil
         recordingState = .idle
         recordingIssue = .recordFailed
         resolveRecordingQuit(proceed: false)

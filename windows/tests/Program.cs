@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -352,8 +353,15 @@ internal static partial class Program
             Check(window.IsLoaded && window.Title == "Separatit", "The native window did not load.");
             var tracks = window.FindName("Tracks") as StackPanel;
             Check(tracks?.Children.OfType<Grid>().Count(item => item.IsVisible) == 4, "Four stem rows must be visible at startup.");
-            Check(window.FindName("RecordButton") is Button { IsVisible: true, IsEnabled: true },
-                "Practice recording must start with the default mixer and no selected input.");
+            var recordButton = (Button)window.FindName("RecordButton");
+            var jamButton = (Button)window.FindName("JamButton");
+            Check(recordButton is { IsVisible: true, IsEnabled: true, Content: System.Windows.Shapes.Path { Data: not null } } &&
+                  AutomationProperties.GetName(recordButton) == window.Text("recordOutput"),
+                "Practice recording must have an accessible icon and start without a selected input.");
+            var recordEdge = recordButton.TranslatePoint(new Point(recordButton.ActualWidth, recordButton.ActualHeight / 2), window);
+            var jamEdge = jamButton.TranslatePoint(new Point(0, jamButton.ActualHeight / 2), window);
+            Check(Math.Abs(jamEdge.X - recordEdge.X - 6) < 1 && Math.Abs(jamEdge.Y - recordEdge.Y) < 1,
+                "The record icon must sit just to the left of Sing/Jam.");
             Check(window.FindName("SeparateButton") is System.Windows.Controls.Primitives.ToggleButton &&
                   window.FindName("SourceTitle") is TextBlock && window.FindName("SourceButton") is null &&
                   window.FindName("OutputButton") is Button &&
