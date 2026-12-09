@@ -96,7 +96,7 @@ clang -arch arm64 "-mmacosx-version-min=$deployment_target" -O2 -fobjc-arc \
 swiftc -swift-version 5 -target "$swift_target" -O -I engine \
     -import-objc-header "$sources/AudioBridge.h" "$sources/AudioAtomics.swift" \
     "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/MenuBarPanel.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/SplitMark.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/AudioCapturePermission.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/SeparationEngine.swift" "$sources/StemRender.swift" "$sources/MusicalTyping.swift" "$sources/Tour.swift" \
-    "$staging/plugin-host.o" "$staging/process-tap.o" \
+    "$sources/OutputRecording.swift" "$staging/plugin-host.o" "$staging/process-tap.o" \
     "$engine/libsrf_stream.a" "$engine/libsrf_scnet.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \
     "$engine/ggml/src/ggml-blas/libggml-blas.a" "$engine/ggml/src/libggml-cpu.a" \

@@ -183,6 +183,21 @@
    <Button x:Name="PluginButton" Visibility="Collapsed" Content="☷" Width="25" FontSize="14"
     Style="{StaticResource QuietButton}" Click="ShowPlugin" ToolTip="Edit Plug-in" AutomationProperties.Name="Edit Plug-in" />
   </WrapPanel>
+  <StackPanel x:Name="RecordingControls" Visibility="Collapsed" Margin="0,6,0,0">
+   <WrapPanel>
+    <Button x:Name="RecordButton" Content="Record Practice Mix" Click="ToggleRecording" Height="24" Padding="8,0"
+      FontSize="12" Style="{StaticResource QuietButton}" Background="{DynamicResource Circle}"
+      ToolTipService.ShowOnDisabled="True" />
+    <StackPanel x:Name="RecordingTime" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed">
+     <Ellipse Width="7" Height="7" Fill="#E64048" Margin="0,0,5,0" />
+     <TextBlock x:Name="RecordingElapsed" Text="00:00" FontSize="12" Foreground="{DynamicResource Ink}" />
+    </StackPanel>
+    <Button x:Name="DiscardButton" Content="Discard" Click="DiscardRecording" Visibility="Collapsed"
+      Height="24" Padding="8,0" Margin="6,0,0,0" FontSize="12" Style="{StaticResource QuietButton}" />
+   </WrapPanel>
+   <TextBlock x:Name="RecordingNotice" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0"
+      Foreground="{DynamicResource Secondary}" />
+  </StackPanel>
  </StackPanel>
  <Canvas x:Name="TourLayer" Visibility="Collapsed" ClipToBounds="True" />
  </Grid>

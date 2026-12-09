@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using NAudio.Wave;
 
 namespace Separatit;
 
@@ -53,6 +54,51 @@ internal static partial class Program
         Check(left == 0 && right == 0, "Master mute must silence both cable channels.");
         VerifyMicMaster();
         return new { status = "passed", noMic = "silent channel 2", instrument = 1, microphone = 2, stereoMonitor = true };
+    }
+
+    private static object VerifyPracticeRecording(string output)
+    {
+        var recorder = new OutputRecording(AudioMixer.FramesPerBlock * 2);
+        var mix = new float[AudioMixer.FramesPerBlock * 2];
+        for (int frame = 0; frame < AudioMixer.FramesPerBlock; frame++)
+        {
+            mix[frame * 2] = .375f;
+            mix[frame * 2 + 1] = .25f;
+        }
+        Check(recorder.Append(mix, splitVirtualTracks: false), "Could not enqueue the stereo mix.");
+        Check(recorder.Append(mix, splitVirtualTracks: true), "Could not enqueue the folded mic and backing.");
+        var take = recorder.Finish().GetAwaiter().GetResult() ?? throw new InvalidOperationException("No completed take.");
+        string destination = Path.Combine(Path.GetFullPath(output), "User chosen practice mix.wav");
+        try
+        {
+            try
+            {
+                take.Save(Path.Combine(Path.GetFullPath(output), Guid.NewGuid().ToString("N"), "missing.wav"));
+                throw new InvalidOperationException("Saving to a missing directory must fail.");
+            }
+            catch (IOException) { Check(File.Exists(take.Path), "A failed save must retain the take."); }
+            take.Save(destination);
+            Check(!File.Exists(take.Path), "A successful save must remove the temporary take.");
+            using var wave = new WaveFileReader(destination);
+            Check(wave.WaveFormat.SampleRate == Rate && wave.WaveFormat.Channels == 2 &&
+                wave.SampleCount == AudioMixer.FramesPerBlock * 2, "The saved WAV has the wrong format or length.");
+            Check(wave.ReadNextSampleFrame().SequenceEqual(new[] { .375f, .25f }), "Ordinary stereo must stay stereo.");
+            wave.Position = AudioMixer.FramesPerBlock * AudioMixer.MixFormat.BlockAlign;
+            Check(wave.ReadNextSampleFrame().SequenceEqual(new[] { .625f, .625f }), "The virtual output must contain one mix.");
+        }
+        finally
+        {
+            take.Discard();
+            File.Delete(destination);
+        }
+        var discarded = new OutputRecording(mix.Length);
+        Check(discarded.Append(mix, false), "Could not start a second take.");
+        var unsaved = discarded.Finish().GetAwaiter().GetResult() ?? throw new InvalidOperationException("No unsaved take.");
+        unsaved.Discard();
+        Check(!File.Exists(unsaved.Path), "Discard must delete the temporary take.");
+        var empty = new OutputRecording(mix.Length);
+        Check(empty.Finish().GetAwaiter().GetResult() is null, "An empty take must not offer an export.");
+        return new { status = "passed", stereo = true, singleMix = true, saveRetry = true, discarded = true };
     }
 
     private static IEnumerable<T> Children<T>(DependencyObject parent) where T : DependencyObject

@@ -40,8 +40,10 @@ import SwiftUI
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        menuBar.prepareToQuit()
-        mixer.shutdown { sender.reply(toApplicationShouldTerminate: true) }
+        mixer.shutdown { allowed in
+            if allowed { self.menuBar.prepareToQuit() }
+            sender.reply(toApplicationShouldTerminate: allowed)
+        }
         return .terminateLater
     }
 }
@@ -86,6 +88,11 @@ private struct MixerCommands: Commands {
                 .keyboardShortcut(.return, modifiers: [.command])
             Button(language.practiceText("musicalTyping"), action: model.openMusicalTyping)
                 .keyboardShortcut("k", modifiers: [.command])
+            if model.practiceEnabled || model.recordingState != .idle {
+                Button(language.practiceText(model.recordingState.actionKey), action: model.toggleRecording)
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(!model.canToggleRecording)
+            }
             Divider()
             ForEach(Stem.allCases) { stem in
                 let name = strings.name(stem)

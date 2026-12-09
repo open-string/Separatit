@@ -102,6 +102,7 @@ internal static partial class Program
         });
         Stage("preparedModel", VerifyPreparedModel);
         Stage("outputChannels", VerifyOutputChannels);
+        Stage("practiceRecording", () => VerifyPracticeRecording(args[1]));
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
         if (args.Length == 4)
@@ -351,7 +352,8 @@ internal static partial class Program
             Check(window.IsLoaded && window.Title == "Separatit", "The native window did not load.");
             var tracks = window.FindName("Tracks") as StackPanel;
             Check(tracks?.Children.OfType<Grid>().Count(item => item.IsVisible) == 4, "Four stem rows must be visible at startup.");
-            Check(window.FindName("RecordButton") is null, "The removed recording control must not appear.");
+            Check(window.FindName("RecordButton") is Button { IsVisible: false, IsEnabled: false },
+                "Practice recording must be unavailable outside Sing/Jam.");
             Check(window.FindName("SeparateButton") is System.Windows.Controls.Primitives.ToggleButton &&
                   window.FindName("SourceButton") is Button && window.FindName("OutputButton") is Button &&
                   window.FindName("JamButton") is Button, "One or more primary controls are missing.");

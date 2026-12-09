@@ -16,8 +16,8 @@ public partial class MixerWindow
     private MixerTrack? trayMaster;
     private TextBlock? trayStatus;
     private ToggleButton? traySwitch;
-    private Button? openMixer;
-    private Drawing.Icon? idleIcon, activeIcon;
+    private Button? openMixer, trayRecord;
+    private Drawing.Icon? idleIcon, activeIcon, recordingIcon;
     private long dismissedTrayAt = -1000;
 
     private void ConfigureTray()
@@ -34,7 +34,8 @@ public partial class MixerWindow
             using var image = Application.GetResourceStream(new Uri("/Separatit;component/Assets/Separatit.ico", UriKind.Relative))!.Stream;
             using var original = new Drawing.Icon(image, 32, 32);
             idleIcon = (Drawing.Icon)original.Clone();
-            activeIcon = RunningIcon(original);
+            activeIcon = RunningIcon(original, Drawing.Color.FromArgb(55, 211, 105));
+            recordingIcon = RunningIcon(original, Drawing.Color.FromArgb(230, 64, 72));
             notification = new Forms.NotifyIcon { Icon = idleIcon, Text = "Separatit", Visible = true };
             notification.MouseClick += (_, args) =>
             {
@@ -52,16 +53,16 @@ public partial class MixerWindow
         previous?.Dispose();
     }
 
-    private static Drawing.Icon RunningIcon(Drawing.Icon original)
+    private static Drawing.Icon RunningIcon(Drawing.Icon original, Drawing.Color color)
     {
         using var bitmap = original.ToBitmap();
         using (var graphics = Drawing.Graphics.FromImage(bitmap))
         {
             graphics.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
             float size = bitmap.Width * .32f, y = bitmap.Height - size - 1;
-            using var green = new Drawing.SolidBrush(Drawing.Color.FromArgb(55, 211, 105));
+            using var dot = new Drawing.SolidBrush(color);
             graphics.FillEllipse(Drawing.Brushes.Black, 0, y - 1, size + 2, size + 2);
-            graphics.FillEllipse(green, 1, y, size, size);
+            graphics.FillEllipse(dot, 1, y, size, size);
         }
         IntPtr handle = bitmap.GetHicon();
         try { using var icon = Drawing.Icon.FromHandle(handle); return (Drawing.Icon)icon.Clone(); }
@@ -72,18 +73,22 @@ public partial class MixerWindow
     {
         if (notification is not null)
         {
-            var icon = running ? activeIcon : idleIcon;
+            var icon = recording is not null ? recordingIcon : running ? activeIcon : idleIcon;
             if (notification.Icon != icon) notification.Icon = icon;
-            string tip = "Separatit · " + status;
+            string tip = "Separatit · " + (recording is not null ? Text("recordingStatus") : status);
             notification.Text = tip.Length <= 63 ? tip : tip[..62] + "…";
         }
         if (trayPanel is null) return;
-        trayStatus!.Text = status == Text("waiting") ? status : status + " · " + (sourceTitle ?? Text("systemAudio"));
+        trayStatus!.Text = recording is not null ? Text("recordingStatus") :
+            status == Text("waiting") ? status : status + " · " + (sourceTitle ?? Text("systemAudio"));
         trayStatus.ToolTip = trayStatus.Text;
         traySwitch!.ToolTip = Text(separate ? "stop" : "start");
         System.Windows.Automation.AutomationProperties.SetName(traySwitch, (string)traySwitch.ToolTip);
         traySwitch.IsEnabled = !changing;
         openMixer!.Content = Text("openMixer");
+        trayRecord!.Visibility = recording is not null || pendingRecording is not null ? Visibility.Visible : Visibility.Collapsed;
+        trayRecord.Content = RecordingAction;
+        trayRecord.IsEnabled = !recordingBusy;
         trayTracks![4].Row.Visibility = jam ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -142,6 +147,14 @@ public partial class MixerWindow
         foreach (var track in trayTracks) body.Children.Add(track.Row);
         trayMaster = new MixerTrack(this, Text("masterVolume"), null, masterLevel, compact: true);
         body.Children.Add(trayMaster.Row);
+        trayRecord = new Button { Style = (Style)FindResource("QuietButton"), HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(0, 4, 8, 4) };
+        trayRecord.Click += (_, _) =>
+        {
+            RestoreWindow();
+            ToggleRecording(null, null);
+        };
+        body.Children.Add(trayRecord);
         openMixer = new Button { Style = (Style)FindResource("QuietButton"), HorizontalAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(0, 4, 8, 4) };
         openMixer.Click += (_, _) => RestoreWindow();
@@ -196,8 +209,8 @@ public partial class MixerWindow
         notification.ContextMenuStrip?.Dispose();
         notification.Dispose();
         notification = null;
-        idleIcon?.Dispose(); activeIcon?.Dispose();
-        idleIcon = activeIcon = null;
+        idleIcon?.Dispose(); activeIcon?.Dispose(); recordingIcon?.Dispose();
+        idleIcon = activeIcon = recordingIcon = null;
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct ScreenRect { public int Left, Top, Right, Bottom; }

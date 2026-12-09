@@ -1,6 +1,7 @@
 import CoreAudio
 import CoreMIDI
 import Foundation
+import os
 import CFeedbackCanceller
 
 /// What went wrong, without wording. `Strings` describes it in the language on screen.
@@ -154,6 +155,10 @@ final class AudioRoute {
     private let controls: MixControls
     private let meters: MixMeters
     private var jamGain: JamGain
+    private var outputRate: Double = 0
+    private let recording = OSAllocatedUnfairLock<OutputRecording?>(initialState: nil)
+    private let recordingArmed = AtomicFlag()
+    private let recordingError = AtomicFlag()
 
     init(request: RouteRequest, controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes,
          models: SeparationModelCache, stillCurrent: () -> Bool) throws {
@@ -251,6 +256,7 @@ final class AudioRoute {
             try validateFormat(outputScope)
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
+            outputRate = rate
             if request.practice?.midiInstrument != nil { configureMIDIBuffer(rate: rate) }
             jamGain = JamGain(level: controls.jamTarget, rate: rate)
             if case .audio(let input, _) = request.practice, !input.loopback, !output.loopback {
@@ -306,6 +312,26 @@ final class AudioRoute {
     var hasSignal: Bool { renderer?.hasSignal.load() ?? false }
     var hasFailed: Bool { renderer?.workerFailed == true }
     var missedFrames: Int64 { renderer?.missedFrames ?? 0 }
+    var recordingFailed: Bool { recordingError.load() }
+
+    func startRecording() throws {
+        guard proc != nil, renderer != nil, instrumentChannel != nil || midiMonitor != nil,
+              !recordingArmed.load() else { throw OutputRecording.Failure.unavailable }
+        let take = try OutputRecording(rate: outputRate, stereo: rightChannel != nil)
+        recording.withLock { $0 = take }
+        recordingError.store(false)
+        recordingArmed.store(true)
+    }
+
+    func finishRecording(interrupted: Bool) throws -> RecordingTake? {
+        recordingArmed.store(false)
+        let take = recording.withLock { active in
+            let take = active
+            active = nil
+            return take
+        }
+        return try take?.finish(interrupted: interrupted)
+    }
 
     func stop() {
         legacyOutput?.stop()
@@ -397,6 +423,13 @@ final class AudioRoute {
             jamPeak = midiMonitor.mix(into: outputL, right: mixRight, gain: &jamGain)
         }
         meters.recordJam(jamPeak)
+        if recordingArmed.load() {
+            recording.withLockIfAvailableUnchecked { take in
+                guard let take else { return }
+                take.append(outputL, outputR, splitVirtualTracks: splitVirtualTracks)
+                if take.writeError != noErr { recordingError.store(true) }
+            }
+        }
     }
 
     private func check(_ status: OSStatus, _ step: RouteError.Step, permission: Bool = false) throws {

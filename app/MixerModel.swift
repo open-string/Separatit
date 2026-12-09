@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Combine
 import CoreAudio
+import UniformTypeIdentifiers
 
 struct AudioApplication: Identifiable {
     let id: pid_t
@@ -116,6 +117,7 @@ private final class RouteWorker: @unchecked Sendable {
     private let keyboardNotes: MIDINotes
     let models = SeparationModelCache()
     private var route: AudioRoute?
+    private var recordingFinished: (@MainActor (Result<RecordingTake?, Error>) -> Void)?
     private var reportedMissedFrames: Int64 = 0
     private var lastDropoutReport = ContinuousClock.now
 
@@ -129,6 +131,7 @@ private final class RouteWorker: @unchecked Sendable {
         let revision = generation.wrappingIncrement()
         queue.async {
             guard self.generation.load() == revision else { return }
+            self.finishRecording(interrupted: true)
             self.route = nil
             self.reportedMissedFrames = 0
             self.lastDropoutReport = .now
@@ -151,6 +154,30 @@ private final class RouteWorker: @unchecked Sendable {
         }
     }
 
+    func startRecording(started: @escaping @MainActor (Result<Void, Error>) -> Void,
+                        finished: @escaping @MainActor (Result<RecordingTake?, Error>) -> Void) {
+        let revision = generation.load()
+        queue.async {
+            let result = Result {
+                guard self.generation.load() == revision, self.recordingFinished == nil, let route = self.route else {
+                    throw OutputRecording.Failure.unavailable
+                }
+                try route.startRecording()
+                self.recordingFinished = finished
+            }
+            DispatchQueue.main.async { started(result) }
+        }
+    }
+
+    func stopRecording() { queue.async { self.finishRecording(interrupted: false) } }
+
+    private func finishRecording(interrupted: Bool) {
+        guard let completion = recordingFinished else { return }
+        recordingFinished = nil
+        let result = Result { try route?.finishRecording(interrupted: interrupted) }
+        DispatchQueue.main.async { completion(result) }
+    }
+
     func editInstrument(_ completion: @escaping @MainActor (MIDIPracticeMonitor) -> Void) {
         let revision = generation.load()
         queue.async {
@@ -166,6 +193,7 @@ private final class RouteWorker: @unchecked Sendable {
         let revision = generation.load()
         queue.async {
             guard let route = self.route else { return }
+            if route.recordingFailed { self.finishRecording(interrupted: true) }
             let missed = route.missedFrames
             if missed > self.reportedMissedFrames, self.lastDropoutReport.duration(to: .now) >= .seconds(5) {
                 NSLog("Separatit: %lld separated frames missed their playback deadline (48 kHz, %d ms delay)",
@@ -184,6 +212,7 @@ private final class RouteWorker: @unchecked Sendable {
     func shutdown(_ completion: @escaping @MainActor () -> Void) {
         generation.wrappingIncrement()
         queue.async {
+            self.finishRecording(interrupted: true)
             self.route = nil
             self.models.close()
             DispatchQueue.main.async { completion() }
@@ -216,6 +245,9 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var jamLevel = StemLevel()
     @Published private(set) var enabled = false
     @Published private(set) var separationRunning = false
+    @Published private(set) var recordingState: RecordingState = .idle
+    @Published private(set) var recordingIssue: RecordingIssue?
+    private(set) var recordingStarted: Date?
 
     private let controls = MixControls()
     private let meters = MixMeters()
@@ -235,6 +267,24 @@ private final class RouteWorker: @unchecked Sendable {
     private var hasDeviceInventory = false
     private var requestingInputPermission = false
     private var didScanInstruments = false
+    private var recordingTake: RecordingTake?
+    private var quitAfterRecording: (@MainActor (Bool) -> Void)?
+
+    enum RecordingState {
+        case idle, starting, recording, stopping, unsaved, saving
+
+        var capturesAudio: Bool { self == .starting || self == .recording || self == .stopping }
+
+        var actionKey: String {
+            switch self {
+            case .idle, .starting: "recordOutput"
+            case .recording, .stopping: "stopRecording"
+            case .unsaved, .saving: "saveRecording"
+            }
+        }
+    }
+
+    enum RecordingIssue: String { case recordFailed, recordingInterrupted, saveFailed, discardFailed }
 
     enum PracticeIssue: String {
         case inputLost, inputPermission
@@ -267,6 +317,14 @@ private final class RouteWorker: @unchecked Sendable {
     var practiceAudioInputs: [AudioEndpoint] { endpoints.filter { $0.inputs > 0 && !$0.loopback } }
     var monitoringInstrument: Bool { activeRequest?.practice != nil }
     var midiInstrument: MIDIInstrument { midiInstruments.first(where: { $0.id == midiInstrumentID }) ?? .synthDrums }
+
+    var canToggleRecording: Bool {
+        switch recordingState {
+        case .idle: practiceEnabled && separationRunning && monitoringInstrument
+        case .recording, .unsaved: true
+        case .starting, .stopping, .saving: false
+        }
+    }
 
     func confirmHeadphones() {
         showsHeadphonePrompt = false
@@ -412,6 +470,129 @@ private final class RouteWorker: @unchecked Sendable {
 
     func toggle() { enabled ? stop() : start() }
 
+    func toggleRecording() {
+        guard canToggleRecording else { return }
+        switch recordingState {
+        case .idle:
+            recordingIssue = nil
+            recordingStarted = .now
+            recordingState = .starting
+            worker.startRecording { [weak self] result in
+                guard let self else { return }
+                switch result {
+                case .success:
+                    if self.recordingState == .starting { self.recordingState = .recording }
+                case .failure(let error):
+                    self.recordingFailed(error)
+                }
+            } finished: { [weak self] result in
+                guard let self else {
+                    if case .success(let take) = result { try? take?.discard() }
+                    return
+                }
+                self.finishRecording(result)
+            }
+        case .recording: stopRecording()
+        case .unsaved: saveRecording()
+        case .starting, .stopping, .saving: break
+        }
+    }
+
+    private func stopRecording() {
+        recordingState = .stopping
+        worker.stopRecording()
+    }
+
+    private func finishRecording(_ result: Result<RecordingTake?, Error>) {
+        recordingStarted = nil
+        switch result {
+        case .success(let take?):
+            recordingTake = take
+            recordingIssue = take.interrupted ? .recordingInterrupted : nil
+            recordingState = .unsaved
+            if quitAfterRecording != nil { confirmQuitWithRecording() }
+            else if !take.interrupted { saveRecording() }
+        case .success(nil):
+            recordingState = .idle
+            recordingIssue = .recordFailed
+            resolveRecordingQuit(proceed: true)
+        case .failure(let error):
+            recordingFailed(error)
+        }
+    }
+
+    private func recordingFailed(_ error: Error) {
+        NSLog("Separatit practice recording: %@", String(describing: error))
+        recordingStarted = nil
+        recordingState = .idle
+        recordingIssue = .recordFailed
+        resolveRecordingQuit(proceed: false)
+    }
+
+    private func saveRecording() {
+        guard recordingState == .unsaved, let take = recordingTake else { return }
+        recordingState = .saving
+        let panel = NSSavePanel()
+        panel.title = AppLanguage.saved.practiceText("saveRecording")
+        panel.directoryURL = FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
+        panel.allowedContentTypes = [.wav]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = ""
+        NSApp.activate()
+        panel.begin { [weak self] response in
+            guard let self else { return }
+            guard response == .OK, let destination = panel.url else {
+                self.recordingState = .unsaved
+                self.resolveRecordingQuit(proceed: false)
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result = Result { try take.save(to: destination) }
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success:
+                        self.clearRecording()
+                        self.resolveRecordingQuit(proceed: true)
+                    case .failure(let error):
+                        NSLog("Separatit save recording: %@", error.localizedDescription)
+                        self.recordingState = .unsaved
+                        self.recordingIssue = .saveFailed
+                        self.resolveRecordingQuit(proceed: false)
+                    }
+                }
+            }
+        }
+    }
+
+    func discardRecording() {
+        guard recordingState == .unsaved else { return }
+        let language = AppLanguage.saved
+        let alert = NSAlert()
+        alert.messageText = language.practiceText("discardRecordingQuestion")
+        alert.addButton(withTitle: language.practiceText("keepRecording")).keyEquivalent = "\r"
+        alert.addButton(withTitle: language.practiceText("discardRecording"))
+        NSApp.activate()
+        if alert.runModal() == .alertSecondButtonReturn { _ = deleteRecording() }
+    }
+
+    private func deleteRecording() -> Bool {
+        do {
+            try recordingTake?.discard()
+            clearRecording()
+            return true
+        } catch {
+            NSLog("Separatit discard recording: %@", error.localizedDescription)
+            recordingIssue = .discardFailed
+            return false
+        }
+    }
+
+    private func clearRecording() {
+        recordingTake = nil
+        recordingIssue = nil
+        recordingState = .idle
+    }
+
     func preloadModel() { worker.models.preload(.saved) }
 
     func performanceChanged() {
@@ -556,13 +737,45 @@ private final class RouteWorker: @unchecked Sendable {
         publishJamGain()
     }
 
-    func shutdown(_ completion: @escaping @MainActor () -> Void) {
-        guard !shuttingDown else { return }
+    func shutdown(_ completion: @escaping @MainActor (Bool) -> Void) {
+        guard !shuttingDown, quitAfterRecording == nil else { return }
+        if recordingState == .idle { finishShutdown(completion); return }
+        quitAfterRecording = completion
+        switch recordingState {
+        case .starting, .recording: stopRecording()
+        case .unsaved: DispatchQueue.main.async { self.confirmQuitWithRecording() }
+        case .idle, .stopping, .saving: break
+        }
+    }
+
+    private func confirmQuitWithRecording() {
+        let language = AppLanguage.saved
+        let alert = NSAlert()
+        alert.messageText = language.practiceText("quitUnsavedQuestion")
+        alert.informativeText = language.practiceText("quitUnsavedNote")
+        alert.addButton(withTitle: language.practiceText("saveRecording")).keyEquivalent = "\r"
+        alert.addButton(withTitle: language.practiceText("cancel")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: language.practiceText("dontSave"))
+        NSApp.activate()
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: saveRecording()
+        case .alertThirdButtonReturn: resolveRecordingQuit(proceed: deleteRecording())
+        default: resolveRecordingQuit(proceed: false)
+        }
+    }
+
+    private func resolveRecordingQuit(proceed: Bool) {
+        guard let completion = quitAfterRecording else { return }
+        quitAfterRecording = nil
+        if proceed { finishShutdown(completion) } else { completion(false) }
+    }
+
+    private func finishShutdown(_ completion: @escaping @MainActor (Bool) -> Void) {
         shuttingDown = true
         separationRunning = false
         instrumentEditor.close()
         musicalTyping.disable()
-        worker.shutdown(completion)
+        worker.shutdown { completion(true) }
     }
 
     private func publishGains() {

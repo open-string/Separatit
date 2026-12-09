@@ -22,6 +22,10 @@ struct MenuBarPanel: View {
                 if model.practiceEnabled { TrackRow(jamOf: model, language: language) }
             }
             .padding(.top, 10)
+            if model.recordingState != .idle {
+                RecordingControls(model: model, language: language)
+                    .padding(.top, 8)
+            }
             footer
                 .padding(.top, 6)
         }

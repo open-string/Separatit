@@ -49,7 +49,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     internal const int Rate = 48000;
     internal static readonly WaveFormat MixFormat = WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2);
     internal static readonly string[] Names = ["Vocals", "Bass", "Drums", "Other", "Sing/Jam"];
-    private const int Block = 256;
+    internal const int FramesPerBlock = 256;
+    private const int Block = FramesPerBlock;
     private readonly int[] volumes = [100, 100, 100, 100, 100];
     private readonly int[] muted = new int[5];
     private int masterVolume = 100;
@@ -59,6 +60,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     private CancellationTokenSource? cancellation;
     private Task? worker;
     private Route? applied;
+    private OutputRecording? recording;
 
     private readonly PreparedSeparator models = new();
     internal volatile bool SeparationRunning;
@@ -67,8 +69,11 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     internal Task Preload(EngineMode mode) => models.Preload(mode);
 
     internal event Action<Route, Exception>? Failed;
+    internal event Action<OutputRecording>? RecordingInterrupted;
     internal string? ActiveDevice { get; private set; }
     internal int LatencyMilliseconds { get; private set; }
+    internal bool CanRecord => SeparationRunning && applied is { Jam: true } route &&
+        (route.Input is not null || route.ComputerKeys || route.MidiDevice >= 0);
 
     internal void SetTrack(int index, int volume, bool mute)
     {
@@ -81,6 +86,27 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     internal void Note(int note, int velocity) =>
         midi.Enqueue(((uint)(velocity == 0 ? 0x80 : 0x90) << 16) | ((uint)note << 8) | (uint)velocity);
     internal void Midi(uint message) => midi.Enqueue(message);
+
+    internal OutputRecording StartRecording()
+    {
+        if (!CanRecord || Volatile.Read(ref recording) is not null)
+            throw new InvalidOperationException("The practice mix is unavailable.");
+        var take = new OutputRecording(Block * 2);
+        Volatile.Write(ref recording, take);
+        if (!CanRecord) InterruptRecording(take);
+        return take;
+    }
+
+    internal Task<RecordingTake?> FinishRecording(OutputRecording take)
+    {
+        Interlocked.CompareExchange(ref recording, null, take);
+        return take.Finish();
+    }
+
+    private void InterruptRecording(OutputRecording? take)
+    {
+        if (take?.Stop() == true) RecordingInterrupted?.Invoke(take);
+    }
 
     internal async Task Configure(Route route)
     {
@@ -222,6 +248,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         finally
         {
             SeparationRunning = false;
+            InterruptRecording(Volatile.Read(ref recording));
             ActiveDevice = null;
             if (afc != IntPtr.Zero) NativeAudio.sep_afc_close(afc);
             if (drums != IntPtr.Zero) NativeAudio.sep_drums_close(drums);
@@ -337,6 +364,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             for (var i = 0; i < peak.Length; i++)
                 Volatile.Write(ref peaks[i], Math.Max(peak[i], Volatile.Read(ref peaks[i]) * .90f));
 
+            if (Volatile.Read(ref recording) is { } take && !take.Append(mix, twoTrack))
+                InterruptRecording(take);
             if (playback is not null)
             {
                 Buffer.BlockCopy(mix, 0, bytes, 0, bytes.Length);
@@ -367,9 +396,18 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
 
     public void Dispose()
     {
+        var abandoned = Interlocked.Exchange(ref recording, null);
         cancellation?.Cancel();
         try { worker?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
         cancellation?.Dispose();
+        if (abandoned is not null)
+        {
+            try
+            {
+                if (abandoned.Finish().GetAwaiter().GetResult() is { } take) RecordingTake.TryDelete(take.Path);
+            }
+            catch (Exception error) { Debug.WriteLine(error); }
+        }
         changes.Dispose();
         models.Dispose();
     }

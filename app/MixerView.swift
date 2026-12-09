@@ -81,6 +81,10 @@ struct MixerView: View {
                 practiceControls
                     .padding(.top, 4)
             }
+            if model.practiceEnabled || model.recordingState != .idle || model.recordingIssue != nil {
+                RecordingControls(model: model, language: language)
+                    .padding(.top, 6)
+            }
         }
         .padding(EdgeInsets(top: 12, leading: 36, bottom: 18, trailing: 24))
         .frame(width: 488)
@@ -489,6 +493,51 @@ struct MixerView: View {
 
     /// Numbered symbols stop at 50.
     private func channelSymbol(_ index: Int) -> String { index < 50 ? "\(index + 1).circle" : "number.circle" }
+}
+
+struct RecordingControls: View {
+    @ObservedObject var model: MixerModel
+    let language: AppLanguage
+
+    var body: some View {
+        let state = model.recordingState
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Button(action: model.toggleRecording) {
+                    Label {
+                        Text(language.practiceText(state.actionKey))
+                    } icon: {
+                        Image(systemName: state.capturesAudio ? "stop.fill" : state == .idle ? "record.circle" : "arrow.down.to.line")
+                            .foregroundStyle(state.capturesAudio ? Color.red : Color(Palette.secondary))
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(!model.canToggleRecording)
+                .help(language.practiceText(state == .idle && !model.canToggleRecording ? "recordingUnavailable" : state.actionKey))
+                if state.capturesAudio, let started = model.recordingStarted {
+                    TimelineView(.periodic(from: started, by: 1)) { timeline in
+                        let seconds = max(0, Int(timeline.date.timeIntervalSince(started)))
+                        Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
+                            .monospacedDigit()
+                            .foregroundStyle(.red)
+                            .accessibilityLabel(language.practiceText("recordingStatus"))
+                    }
+                }
+                if state == .unsaved {
+                    Button(language.practiceText("discardRecording"), action: model.discardRecording)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
+            }
+            if let notice = model.recordingIssue?.rawValue ?? (state == .unsaved ? "unsavedRecording" : nil) {
+                Text(language.practiceText(notice))
+                    .foregroundStyle(Color(Palette.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.system(size: 12))
+    }
 }
 
 /// A track's name, volume slider over its level meter, volume and mute button. The window and the menu bar panel share it.

@@ -89,10 +89,13 @@ public partial class MixerWindow : Window
         {
             if (route == CurrentRoute()) await ReportAudioFailure(error);
         });
+        audio.RecordingInterrupted += take => Dispatcher.InvokeAsync(async () =>
+            await FinishRecording(take, interrupted: true, save: false));
         meters = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         meters.Tick += (_, _) =>
         {
             UpdateStatus();
+            UpdateRecordingTime();
             for (int i = 0; i < tracks.Length; i++)
             {
                 float peak = audio.Peak(i);
@@ -131,11 +134,7 @@ public partial class MixerWindow : Window
         Application.Current.Deactivated += (_, _) => typing.Release();
         Application.Current.SessionEnding += EndingSession;
         SystemEvents.UserPreferenceChanged += SystemPreferenceChanged;
-        Closing += (_, e) =>
-        {
-            if (showInTray && !quitting) { e.Cancel = true; HideMixer(); }
-            else if (changing) { e.Cancel = true; quitting = true; }
-        };
+        Closing += BeforeClose;
         Closed += (_, _) =>
         {
             quitting = true;
@@ -147,6 +146,7 @@ public partial class MixerWindow : Window
             meters.Stop();
             typing.Close(); pluginWindow?.Close(); trayPanel?.Close();
             audio.Dispose(); plugin?.Dispose(); DisposeTray();
+            if (pendingRecording is { } take) RecordingTake.TryDelete(take.Path);
         };
     }
 
@@ -171,7 +171,7 @@ public partial class MixerWindow : Window
     private void UpdateMeterTimer()
     {
         bool visible = IsVisible || trayPanel?.IsVisible == true;
-        meters.IsEnabled = visible && (audio.SeparationRunning || jam);
+        meters.IsEnabled = visible && (audio.SeparationRunning || jam || recording is not null);
         if (!meters.IsEnabled && visible)
             foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Update(0);
     }
@@ -284,6 +284,7 @@ public partial class MixerWindow : Window
         InstrumentButton.ToolTip = InstrumentButton.Content;
         InputButton.ToolTip = InputButton.Content;
         PluginButton.Visibility = showsInstrument && plugin is not null ? Visibility.Visible : Visibility.Collapsed;
+        RefreshRecordingControls();
     }
 
     private void SyncSwitches()
@@ -885,6 +886,12 @@ public partial class MixerWindow : Window
     {
         if (e.Key == Key.F1) { if (!e.IsRepeat) ShowTour(); e.Handled = true; return; }
         if (HandleTourKey(e)) return;
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.R)
+        {
+            if (!e.IsRepeat) ToggleRecording(null, null);
+            e.Handled = true;
+            return;
+        }
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && (e.Key == Key.E || e.SystemKey == Key.E))
         {
             if (!e.IsRepeat && jam && plugin is not null) ShowPlugin(this, new RoutedEventArgs());

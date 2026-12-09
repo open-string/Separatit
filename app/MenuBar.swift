@@ -19,7 +19,7 @@ import SwiftUI
     private var windowClosed = false
     private var reopenMixer: (() -> Void)?
     private var item: NSStatusItem?
-    private var runningDot: NSView?
+    private var runningDot: RunningDot?
     private var quitting = false
     private var activity: NSObjectProtocol?
     private var subscriptions: Set<AnyCancellable> = []
@@ -49,8 +49,9 @@ import SwiftUI
             .removeDuplicates()
             .sink { [weak self] in self?.keepAwake($0) }
             .store(in: &subscriptions)
-        mixer.$separationRunning.removeDuplicates().sink { [weak self] running in
-            self?.updateIndicator(running)
+        mixer.$separationRunning.combineLatest(mixer.$recordingState)
+            .sink { [weak self] running, recording in
+                self?.updateIndicator(running, recording: recording.capturesAudio)
         }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification).sink { [weak self] in
             // Double-clicking the title bar can minimize without using the button.
@@ -102,16 +103,18 @@ import SwiftUI
                     dot.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: 6)
                 ])
                 runningDot = dot
-                updateIndicator(mixer.separationRunning)
+                updateIndicator(mixer.separationRunning, recording: mixer.recordingState.capturesAudio)
             }
         }
     }
 
-    private func updateIndicator(_ running: Bool) {
-        runningDot?.isHidden = !running
-        let status = running ? AppLanguage.saved.strings.separating : ""
+    private func updateIndicator(_ running: Bool, recording: Bool) {
+        runningDot?.isHidden = !running && !recording
+        runningDot?.isRecording = recording
+        let language = AppLanguage.saved
+        let status = recording ? language.practiceText("recordingStatus") : running ? language.strings.separating : ""
         item?.button?.setAccessibilityValue(status)
-        item?.button?.toolTip = running ? "Separatit · " + status : "Separatit"
+        item?.button?.toolTip = status.isEmpty ? "Separatit" : "Separatit · " + status
     }
 
     func prepareToQuit() { quitting = true }
@@ -254,9 +257,10 @@ import SwiftUI
 
 /// Keep the waveform templated for both menu-bar appearances and draw the dot in color.
 private final class RunningDot: NSView {
+    var isRecording = false { didSet { needsDisplay = true } }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.systemGreen.setFill()
+        (isRecording ? NSColor.systemRed : .systemGreen).setFill()
         NSBezierPath(ovalIn: bounds).fill()
     }
 }
