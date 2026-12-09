@@ -99,6 +99,19 @@ Useful switches:
 
 The standard path asks for fp32 accumulation in every matrix multiply, because this network's activations exceed the fp16 range. Keep that when you optimize.
 
+### Scoring separation against reference stems
+
+The backend comparison measures agreement between two engine runs. To measure separation quality against known stems, run `srf_compare` on their mixture and score the result with the SubRoformer SDR method. [Upstream evaluation protocol](https://github.com/ArchiMickey/SubRoformer/blob/bf4e35aff7905c8cd43b8d7365ffd1bcc7d1df02/subroformer/training/README.md#published-test-results)
+
+```sh
+build/engine-tools/srf_compare run models/sprime_v2_f16.gguf mixture.f32 cpu estimated.f32 12
+uv run --script engine/tools/score_stems.py estimated.f32 reference-stems/
+```
+
+Use the mixture conversion from the backend comparison above. The reference directory must contain `vocals.wav`, `bass.wav`, `drums.wav`, and `other.wav`, all non-silent stereo 48 kHz files with the same frame count and alignment as the mixture. If you resample the mixture, apply the same resampling to the references. Use a run with zero starved samples to evaluate the model's separation quality.
+
+The report gives the median window SDR for each stem and their mean and median for this track. A dataset result requires scoring multiple tracks and aggregating across those tracks.
+
 ## Translations
 
 The interface is available in eight languages. A new or changed string goes in every language:

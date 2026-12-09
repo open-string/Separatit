@@ -13,3 +13,5 @@ The Separatit application source code is covered by the [MIT License](LICENSE), 
 | [VB-CABLE](https://vb-audio.com/Cable/), VB-Audio Software | Windows package, `drivers/VB-CABLE.zip` (downloaded during the build, not stored in this repository) | Donationware; see [VB-Audio licensing](https://vb-audio.com/Services/licensing.htm) and [windows/VBCable-NOTICE.txt](windows/VBCable-NOTICE.txt) |
 
 The Windows app loads the Vulkan runtime (`vulkan-1.dll`) installed with the graphics driver; it is not distributed with Separatit.
+
+The optional source-tree SDR tool uses scoring and report functions from [SubRoformer](https://github.com/ArchiMickey/SubRoformer), © 2026 ArchiMickey, under the [MIT License](engine/tools/subroformer_eval/LICENSE).
