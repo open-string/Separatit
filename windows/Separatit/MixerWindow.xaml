@@ -326,7 +326,7 @@
     <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="40" />
    </Grid.ColumnDefinitions>
    <DockPanel LastChildFill="True" HorizontalAlignment="Left" VerticalAlignment="Center">
-    <local:VolumeLight x:Name="InputLight" DockPanel.Dock="Right" Width="8" Height="8" Margin="10,0,0,0"
+    <local:VolumeLight x:Name="InputLight" DockPanel.Dock="Right" Width="6" Height="6" Margin="10,0,0,0"
       VerticalAlignment="Center" IsHitTestVisible="False" />
     <TextBlock x:Name="SourceTitle" Text="System Audio" FontSize="18" FontWeight="SemiBold"
       Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />

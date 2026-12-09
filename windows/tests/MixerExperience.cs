@@ -205,14 +205,15 @@ internal static partial class Program
         var switchCenter = separation.TranslatePoint(new Point(0, separation.ActualHeight / 2), window).Y;
         Check(lightStart.X > titleEnd.X && Math.Abs(lightStart.Y - titleEnd.Y) < 1 &&
             Math.Abs(switchCenter - titleEnd.Y) < 1 && window.FindName("InputMeter") is null &&
-            window.InputLight.ActualHeight == 8 && window.InputLight.ActualWidth == 8 &&
+            window.InputLight.ActualHeight == 6 && window.InputLight.ActualWidth == 6 &&
             window.InputLight.Idle == window.BrushFor("Rail") &&
             window.InputLight.Lit == ((SolidColorBrush)window.BrushFor("Accent")).Color,
             "The green volume light should sit beside System Audio.");
-        // The light follows the level in decibels, and only loud sound blooms.
-        Check(VolumeLight.Next(0, 1, 10) > .99 && VolumeLight.Next(0, .0039f, 10) < .01 &&
-            Math.Abs(VolumeLight.Next(0, .0631f, 10) - .5) < .01 &&
-            VolumeLight.Glow(.5) == 0 && VolumeLight.Glow(1) == 1 &&
+        // The light follows the level in decibels and reaches its maximum at a 20% input peak.
+        double full = VolumeLight.Next(0, .2f, 10);
+        Check(full == 1 && VolumeLight.Next(0, 1, 10) == full && VolumeLight.Next(0, .1f, 10) < full &&
+            VolumeLight.Next(0, .0039f, 10) < .01 && Math.Abs(VolumeLight.Next(0, .0282f, 10) - .5) < .01 &&
+            VolumeLight.Glow(.5) == 0 && VolumeLight.Glow(full) == 1 && VolumeLight.Brightness(full) == 1 &&
             VolumeLight.Brightness(.25) > .25 && VolumeLight.Next(1, 0, .35) > .3,
             "The volume light's response changed.");
         Picture(window, Path.Combine(output, "mixer-dark-zh.png"));
