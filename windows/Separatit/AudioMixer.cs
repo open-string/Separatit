@@ -15,6 +15,8 @@ internal record Route(uint Process, string? IsolationEndpoint, string? Output, b
     bool SynthDrums = false, EngineMode Engine = EngineMode.Automatic, bool RedirectPlayer = false)
 {
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
+    internal bool CaptureEndpoint(bool processLoopback) =>
+        IsolationEndpoint is not null && (Process == 0 || !processLoopback);
 }
 
 internal sealed class SeparationOverload(string device, double missingMs, double p95, double budget) : IOException
@@ -130,8 +132,11 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             using var devices = new MMDeviceEnumerator();
             if (route.SendToCable && route.Output is { } cable && VBCable.SendConflicts(devices, cable, route.IsolationEndpoint))
                 throw new InvalidOperationException("Use speakers as the Windows default and free VB-CABLE from Audio routing before sending the mix to it.");
-            using var virtualSource = route.IsolationEndpoint is not null && route.Process == 0
-                ? new CapturedInput(devices.GetDevice(route.IsolationEndpoint), true, -1) : null;
+            bool processLoopback = ProcessAudio.IsSupported;
+            if (!processLoopback && route.Separate && route.IsolationEndpoint is null)
+                throw new PlayerRoutingException("olderWindowsCapture");
+            using var virtualSource = route.CaptureEndpoint(processLoopback)
+                ? new CapturedInput(devices.GetDevice(route.IsolationEndpoint!), true, -1) : null;
             using var input = route.Jam && route.Input is not null
                 ? new CapturedInput(devices.GetDevice(route.Input), false, route.InputChannel) : null;
             using var keyboard = route.Jam && route.MidiDevice >= 0 ? new MidiIn(route.MidiDevice) : null;
@@ -189,7 +194,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             using var player = route.Process != 0 && route.IsolationEndpoint is { } isolated && !route.SendToCable
                 ? new PlayerRouting.MonitorRoute(playerRouting, route.Process, isolated, route.RedirectPlayer) : null;
             player?.WaitUntilReady(cancellationToken);
-            using var process = route.HasMonitor && virtualSource is null ? new ProcessAudio(route.Process) : null;
+            using var process = processLoopback && route.HasMonitor && virtualSource is null
+                ? new ProcessAudio(route.Process) : null;
             ISampleProvider? backing = process is null ? virtualSource?.Source : AtMixRate(process);
             Exception? playbackError = null;
             void OutputStopped(object? sender, StoppedEventArgs e) =>

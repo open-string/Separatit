@@ -309,14 +309,14 @@ public partial class MixerWindow : Window
     {
         if (changing || installingCable) return;
         bool previous = separate;
-        if (!separate && !sendToCable)
+        if (!separate)
         {
-            if (source == 0)
+            if (source == 0 && (!sendToCable || !ProcessAudio.IsSupported))
             {
                 if (isolation is null) { if (!IsVisible) RestoreWindow(); await PickIsolation(); }
                 if (isolation is null || !HasIndependentOutput(headphoneOutput ?? output, isolation)) return;
             }
-            else if (PrimaryCable(Endpoints(DataFlow.Render)) is null)
+            else if (source != 0 && !sendToCable && PrimaryCable(Endpoints(DataFlow.Render)) is null)
             {
                 if (!IsVisible) RestoreWindow();
                 if (MessageBox.Show(this, Text("playerNeedsCable"), "Separatit", MessageBoxButton.OKCancel,
@@ -482,6 +482,11 @@ public partial class MixerWindow : Window
 
     private async Task SetSource(uint id, string title)
     {
+        if (!ProcessAudio.IsSupported && sendToCable && id != 0)
+        {
+            ShowNotice(Text("olderWindowsCapture"));
+            return;
+        }
         uint previous = source;
         await EditRoute(() =>
         {
@@ -545,6 +550,11 @@ public partial class MixerWindow : Window
         if (changing) return;
         if (send && id is not null)
         {
+            if (!ProcessAudio.IsSupported && (source != 0 || (separate && isolation is null)))
+            {
+                ShowNotice(Text("olderWindowsCapture"));
+                return;
+            }
             try
             {
                 using var devices = new MMDeviceEnumerator();

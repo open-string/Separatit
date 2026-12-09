@@ -1,5 +1,6 @@
 {
   "en": {
+    "olderWindowsCapture": "For VB-CABLE output on this Windows version, select System Audio and a separate capture device in Audio routing.",
     "masterVolume": "Master volume",
     "playerNeedsCable": "Install the VB-CABLE audio driver to connect the player automatically. After installation, restart Windows if requested and turn separation on again.",
     "playerCableLost": "The virtual cable disconnected. Reconnect it and turn separation on again.",
@@ -121,6 +122,7 @@
     "separationOverload": "{0} fell behind. {1:F0} ms of audio missed in 2 s. Step P95 {2:F0} ms, budget {3:F0} ms."
   },
   "zh-Hans": {
+    "olderWindowsCapture": "在此 Windows 版本中，输出到 VB-CABLE 时，请选择「系统音频」，并在「音频路由」中选择独立的采集设备。",
     "masterVolume": "总音量",
     "playerNeedsCable": "安装 VB-CABLE 音频驱动后，Separatit 就能自动连接播放器。安装后请按提示重启 Windows，再打开分离。",
     "playerCableLost": "虚拟音频设备已断开。请重新连接后再次打开分离。",
@@ -242,6 +244,7 @@
     "separationOverload": "{0} 分离速度不足。过去 2 秒缺少 {1:F0} 毫秒音频。单步 P95 为 {2:F0} 毫秒，每步可用 {3:F0} 毫秒。"
   },
   "zh-Hant": {
+    "olderWindowsCapture": "在此 Windows 版本中，輸出到 VB-CABLE 時，請選擇「系統音訊」，並在「音訊路由」中選擇獨立的擷取裝置。",
     "masterVolume": "總音量",
     "playerNeedsCable": "安裝 VB-CABLE 音訊驅動程式後，Separatit 即可自動連接播放器。安裝後請依提示重新啟動 Windows，再開啟分離。",
     "playerCableLost": "虛擬音訊裝置已中斷連線。請重新連接後再開啟分離。",
@@ -363,6 +366,7 @@
     "separationOverload": "{0} 分離速度不足。過去 2 秒缺少 {1:F0} 毫秒音訊。單步 P95 為 {2:F0} 毫秒，每步可用 {3:F0} 毫秒。"
   },
   "ja": {
+    "olderWindowsCapture": "この Windows で VB-CABLE に出力するには、システムオーディオを選び、オーディオルーティングで別のキャプチャデバイスを指定してください。",
     "masterVolume": "マスター音量",
     "playerNeedsCable": "プレーヤーを自動接続するには VB-CABLE ドライバーをインストールしてください。必要に応じて Windows を再起動し、もう一度分離をオンにしてください。",
     "playerCableLost": "仮想ケーブルが切断されました。再接続して分離をオンにしてください。",
@@ -484,6 +488,7 @@
     "separationOverload": "{0} の分離が遅れました。2 秒間に {1:F0} ms の音声が欠落。処理時間 P95 は {2:F0} ms、各ステップの上限は {3:F0} ms です。"
   },
   "ko": {
+    "olderWindowsCapture": "이 Windows 버전에서 VB-CABLE로 출력하려면 시스템 오디오를 선택하고 오디오 라우팅에서 별도의 캡처 장치를 지정하세요.",
     "masterVolume": "전체 음량",
     "playerNeedsCable": "플레이어를 자동 연결하려면 VB-CABLE 드라이버를 설치하세요. 안내에 따라 Windows를 다시 시작하고 분리를 켜세요.",
     "playerCableLost": "가상 케이블 연결이 끊겼습니다. 다시 연결하고 분리를 켜세요.",
@@ -605,6 +610,7 @@
     "separationOverload": "{0} 분리가 지연되었습니다. 2초 동안 {1:F0} ms의 오디오가 누락되었습니다. 단계별 P95는 {2:F0} ms, 허용 시간은 {3:F0} ms입니다."
   },
   "es": {
+    "olderWindowsCapture": "Para usar VB-CABLE como salida en esta versión de Windows, selecciona Audio del sistema y un dispositivo de captura distinto en Enrutamiento de audio.",
     "masterVolume": "Volumen general",
     "playerNeedsCable": "Instala el controlador VB-CABLE para conectar el reproductor automáticamente. Si se solicita, reinicia Windows y vuelve a activar la separación.",
     "playerCableLost": "El cable virtual se desconectó. Vuelve a conectarlo y activa la separación.",
@@ -726,6 +732,7 @@
     "separationOverload": "{0} se retrasó. Se perdieron {1:F0} ms de audio en 2 s. P95 por paso: {2:F0} ms, plazo: {3:F0} ms."
   },
   "fr": {
+    "olderWindowsCapture": "Pour utiliser VB-CABLE en sortie sur cette version de Windows, sélectionnez Audio système et un périphérique de capture distinct dans Routage audio.",
     "masterVolume": "Volume général",
     "playerNeedsCable": "Installez le pilote VB-CABLE pour connecter le lecteur automatiquement. Si nécessaire, redémarrez Windows et réactivez la séparation.",
     "playerCableLost": "Le câble virtuel a été déconnecté. Reconnectez-le et réactivez la séparation.",
@@ -847,6 +854,7 @@
     "separationOverload": "{0} a pris du retard. Sur 2 s, {1:F0} ms d’audio ont été perdues. P95 par étape : {2:F0} ms, délai : {3:F0} ms."
   },
   "de": {
+    "olderWindowsCapture": "Für die Ausgabe über VB-CABLE in dieser Windows-Version wähle Systemaudio und ein separates Aufnahmegerät im Audio-Routing.",
     "masterVolume": "Gesamtlautstärke",
     "playerNeedsCable": "Installiere den VB-CABLE-Treiber, um den Player automatisch zu verbinden. Starte Windows bei Aufforderung neu und schalte die Trennung wieder ein.",
     "playerCableLost": "Das virtuelle Kabel wurde getrennt. Verbinde es erneut und schalte die Trennung ein.",

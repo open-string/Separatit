@@ -9,12 +9,12 @@ internal interface IPlayerAudioPolicy
     void Set(uint pid, Role role, string? endpoint);
 }
 
-// Windows 11's per-application output preference (the Volume Mixer setting).
-// The Windows.Media.Internal.AudioPolicyConfig ABI is versioned. Request the
-// exact 21H2+ interface before using its slots. Both calls use owned HSTRINGs.
+// The Windows volume mixer's per-application output preference. The two
+// AudioPolicyConfig interfaces use the same Set/Get slots and separate IIDs.
 internal sealed class PlayerAudioPolicy : IPlayerAudioPolicy, IDisposable
 {
-    private static readonly Guid InterfaceId = new("ab3d4648-e242-459f-b02f-541c70306324");
+    private static readonly Guid CurrentInterfaceId = new("ab3d4648-e242-459f-b02f-541c70306324");
+    private static readonly Guid DownlevelInterfaceId = new("2a59116d-6c4f-45e0-a74f-707e3fef9258");
     private const string RuntimeClass = "Windows.Media.Internal.AudioPolicyConfig";
     private readonly IntPtr factory;
     private readonly GetEndpoint get;
@@ -29,7 +29,10 @@ internal sealed class PlayerAudioPolicy : IPlayerAudioPolicy, IDisposable
         try
         {
             using var name = new HString(RuntimeClass);
-            Marshal.ThrowExceptionForHR(RoGetActivationFactory(name.Handle, in InterfaceId, out factory));
+            var hr = RoGetActivationFactory(name.Handle, in CurrentInterfaceId, out factory);
+            if (hr == unchecked((int)0x80004002)) // E_NOINTERFACE on older builds
+                hr = RoGetActivationFactory(name.Handle, in DownlevelInterfaceId, out factory);
+            Marshal.ThrowExceptionForHR(hr);
             // Six IInspectable slots, then 19 audio-policy methods before Set/Get.
             var table = Marshal.ReadIntPtr(factory);
             set = Marshal.GetDelegateForFunctionPointer<SetEndpoint>(Marshal.ReadIntPtr(table, 25 * IntPtr.Size));

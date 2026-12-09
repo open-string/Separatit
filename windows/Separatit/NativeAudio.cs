@@ -177,6 +177,7 @@ internal static class NativeAudio
 
 internal sealed class ProcessAudio : ISampleProvider, IDisposable
 {
+    internal static bool IsSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348);
     private readonly IntPtr handle;
     private readonly float[] read = new float[8192];
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);

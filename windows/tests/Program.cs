@@ -245,6 +245,11 @@ internal static partial class Program
 
     private static object VerifyLoopback()
     {
+        var playerRoute = new Route(42, "cable", "speakers", true, false, null, 0, -1, false, null, false);
+        Check(playerRoute.CaptureEndpoint(false) && !playerRoute.CaptureEndpoint(true) &&
+              (playerRoute with { Process = 0 }).CaptureEndpoint(true) &&
+              !(playerRoute with { IsolationEndpoint = null }).CaptureEndpoint(false),
+            "Endpoint capture must cover system isolation and the pre-20348 player path.");
         using var enumerator = new MMDeviceEnumerator();
         int outputs = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active).Count;
         int inputs = enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active).Count;
@@ -255,18 +260,27 @@ internal static partial class Program
         var sample = new float[2048];
         double squared = 0;
         int reads = 0;
-        using var source = new ProcessAudio((uint)child.Id);
+        using var endpoint = new CapturedInput(enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia), true, -1);
+        using var source = ProcessAudio.IsSupported ? new ProcessAudio((uint)child.Id) : null;
+        double endpointSquared = 0;
         while (!child.HasExited && reads < 120)
         {
-            source.Read(sample, 0, sample.Length);
-            squared += sample.Sum(value => (double)value * value);
+            endpoint.Source.Read(sample, 0, sample.Length);
+            endpointSquared += sample.Sum(value => (double)value * value);
+            if (source is not null)
+            {
+                source.Read(sample, 0, sample.Length);
+                squared += sample.Sum(value => (double)value * value);
+            }
             reads++;
             Thread.Sleep(28);
         }
         Check(child.WaitForExit(5000) && child.ExitCode == 0, "The tone process could not use the Windows output.");
-        double rms = reads == 0 ? 0 : Math.Sqrt(squared / (reads * sample.Length));
-        Check(rms > .01, "The process capture did not receive the audible tone.");
-        return new { status = "passed", outputs, inputs, knownToneRms = Math.Round(rms, 5) };
+        double Rms(double energy) => reads == 0 ? 0 : Math.Sqrt(energy / (reads * sample.Length));
+        Check(Rms(endpointSquared) > .01, "The endpoint capture did not receive the audible tone.");
+        if (source is not null) Check(Rms(squared) > .01, "The process capture did not receive the audible tone.");
+        return new { status = "passed", outputs, inputs, endpointToneRms = Math.Round(Rms(endpointSquared), 5),
+            processToneRms = source is null ? (double?)null : Math.Round(Rms(squared), 5) };
     }
 
     private static int PlayTone()

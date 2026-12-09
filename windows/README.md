@@ -1,6 +1,6 @@
 # Separatit for Windows (beta)
 
-Separatit for Windows is a native WPF mixer for Windows 11 x64. The Windows x64 beta is available on Openstring. You can build it from this repository. [Download for Windows](https://openstring.fyi/download) · [Build instructions](#building)
+Separatit for Windows is a native WPF mixer for Windows 10 22H2 and Windows 11 on x64. The Windows x64 beta is available on Openstring. You can build it from this repository. [Download for Windows](https://openstring.fyi/download) · [Build instructions](#building)
 
 Builds from this repository include two separation models. **Automatic** tests S′ Balanced on the available discrete Vulkan GPUs. It uses SCNet on the CPU when no discrete Vulkan GPU is available. Choose **Settings → Separation engine → GPU (Vulkan)** to require the discrete GPU, or **SCNet (CPU)** to force the CPU. While separating, the mixer shows the active device beneath the source. On first use it measures full-context stereo steps in the background. The three step budgets are 80, 160 and 240 ms, corresponding to approximately 337, 417 and 497 ms before the output device. It prefers the shortest budget with 20% scheduling headroom. Under heavier load it tries the lowest measured fraction of the budget. An available GPU stays selected even if every preset exceeds its step budget. A saved profile is rechecked when opened. Changing the driver, available adapters, application build, model file or laptop power source invalidates the cache. Windows x64 separation requires AVX2 and FMA. The published beta linked above uses S′ Balanced and requires a discrete GPU. [S′ Balanced weights](../models/sprime_v2_f16.gguf) · [SCNet weights](../models/scnet_plain_t80_f32.gguf) · [Model references](../README.md#model-and-citation)
 
@@ -14,7 +14,7 @@ The audio host uses WASAPI and WinMM MIDI.
 
 Run `Separatit-Windows-x64-Setup.exe` and launch **Separatit** from the Start menu. Setup installs for the current user, includes the Windows desktop runtime and model weights, and adds an entry to **Settings → Apps → Installed apps** for removal. The mixer opens a quick tour on first launch. Open it again from Settings or with **F1**. The mixer supports Windows x64 VST2 and VST3 instruments.
 
-- **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
+- **Source** selects System Audio or a running application. Windows 11 supports process loopback. Windows 10 22H2 captures an independent playback endpoint through WASAPI. For a single player on Windows 10, keep VB-CABLE dedicated to that player and choose speakers or headphones for the mixer output. For System Audio, configure the capture endpoint in **Audio routing**. Sending a separated mix to VB-CABLE on Windows 10 requires System Audio and a separate capture endpoint.
 - **Output** selects the speakers or headphones you hear. Its Audio routing submenu contains the virtual outputs and driver setup.
 - **Master volume** in the mixer and tray changes the final Separatit mix, including Sing/Jam. Both controls share the same level and mute. The mixer remembers them when you quit.
 - **Sing/Jam** accepts an audio-interface input, a MIDI controller or the computer keyboard. The default synth drum kit has ten clickable pads. The instrument menu also offers the built-in piano and installed Windows VST2 or VST3 instruments. The Sing/Jam fader controls live monitoring, and the sliders button opens the selected plug-in editor.
@@ -53,7 +53,7 @@ VB-CABLE is [donationware by VB-Audio](https://vb-audio.com/Cable/). The origina
 
 ## Building
 
-Use Windows 11 x64 and install:
+Use Windows 10 22H2 or Windows 11 x64 and install:
 
 - Visual Studio 2022 or later with the *Desktop development with C++* workload
 - CMake
