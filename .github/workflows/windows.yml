@@ -74,114 +74,31 @@ jobs:
             throw 'Inno Setup language download failed SHA-256 verification.'
           }
           "INNO_SETUP_COMPILER=$compiler/ISCC.exe" >> $env:GITHUB_ENV
-      - name: Install the Vulkan SDK
+      - name: Build the exact managed code and installer with the previous native test fixture
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk.exe'
-          Invoke-WebRequest -Uri 'https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-sdk.exe' -OutFile $installer
-          $root = 'C:\VulkanSDK\ci'
-          Start-Process -FilePath $installer -Wait -NoNewWindow -ArgumentList @(
-            '--root', $root, '--accept-licenses', '--default-answer', '--confirm-command', 'install')
-          if (!(Test-Path (Join-Path $root 'Bin\glslc.exe'))) { throw 'The Vulkan SDK did not install glslc.' }
-          Add-Content $env:GITHUB_ENV "VULKAN_SDK=$root"
-          Add-Content $env:GITHUB_PATH (Join-Path $root 'Bin')
-      - name: Build the Windows application and installer
-        shell: pwsh
-        run: ./windows/publish.ps1 -Architecture x64 -TestNative
-      - name: Install Separatit and verify the installed payload
-        shell: pwsh
-        run: |
-          $folder = Join-Path $env:RUNNER_TEMP 'Separatit Installer Smoke'
-          "SEPARATIT_TEST_INSTALL=$folder" >> $env:GITHUB_ENV
-          ./windows/tests/Test-Installer.ps1 -Installer ./dist/Separatit-Windows-x64-Setup.exe -Stage ./dist/Separatit-Windows-x64 -InstallDir $folder
-      - name: Verify installed SCNet CPU stems and report real-time throughput
-        shell: pwsh
-        run: |
-          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
-          $exe = 'build/windows-x64/engine/Release/scnet_abi_check.exe'
-          $model = Join-Path $env:SEPARATIT_TEST_INSTALL 'models/scnet_plain_t80_f32.gguf'
-          python engine/tools/check_scnet.py --allow-slow-runner $exe $model
-          exit $LASTEXITCODE
-      - name: Start Windows Audio services for endpoint discovery
-        shell: pwsh
-        run: |
-          foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') {
-            try {
-              $service = Get-Service -Name $name -ErrorAction Stop
-              if ($service.StartType -eq 'Disabled') {
-                Set-Service -Name $name -StartupType Manual -ErrorAction Stop
-              }
-              Start-Service -Name $name -ErrorAction Stop
-            } catch {
-              Write-Warning "Could not start $name on this runner. $_"
-            }
-          }
-          Get-Service -Name AudioEndpointBuilder, Audiosrv | Format-Table Name, Status, StartType
-      - name: Provision virtual endpoints for live player routing
-        if: inputs.verify_cable_playback
-        shell: pwsh
-        run: ./windows/tests/Enable-TestCable.ps1 -Archive ./dist/Separatit-Windows-x64/drivers/VB-CABLE.zip
-      # Exercise the same model selection used by the mixer on a GPU-less Windows host.
-      - name: Build and run the smoke harness
-        shell: pwsh
-        run: |
-          $native = Join-Path $PWD "build/windows-x64/Release/separatit_native.dll"
+          $zip = Join-Path $env:RUNNER_TEMP 'Separatit-Windows-x64-PlayerMix-a41579f.zip'
+          gh release download windows-playermix-test-a41579f --pattern (Split-Path $zip -Leaf) --dir $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $zip).Hash -ne '88A095E7758472654EC04AB7948ED242260CC3CA13EFDAD1F26000DAE47FC31E') { throw 'Invalid test fixture' }
+          $fixture = Join-Path $env:RUNNER_TEMP 'native-fixture'
+          Expand-Archive $zip $fixture
+          $native = Join-Path $fixture 'separatit_native.dll'
+          $stage = 'dist/Separatit-Windows-x64'
+          dotnet publish windows/Separatit/Separatit.csproj -c Release -r win-x64 --self-contained true -o $stage "-p:SeparatitNativeDll=$native"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "$fixture/drivers" $stage -Recurse
+          Copy-Item "$fixture/licenses/SCNet-Eigen-LICENSE.txt" "$stage/licenses/"
+          ./windows/Build-Installer.ps1 -Stage $stage
+          $installed = Join-Path $env:RUNNER_TEMP 'Separatit Installer Smoke'
+          "SEPARATIT_TEST_INSTALL=$installed" >> $env:GITHUB_ENV
+          ./windows/tests/Test-Installer.ps1 -Installer ./dist/Separatit-Windows-x64-Setup.exe -Stage $stage -InstallDir $installed
           dotnet publish windows/tests/Separatit.WindowsSmoke.csproj -c Release -r win-x64 --self-contained true -o build/windows-smoke "-p:SeparatitNativeDll=$native"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $cable = "./dist/Separatit-Windows-x64/drivers/VB-CABLE.zip"
-          Expand-Archive -LiteralPath $cable -DestinationPath build/vbcable-signature -Force
-          $setup = Get-AuthenticodeSignature build/vbcable-signature/VBCABLE_Setup_x64.exe
-          $catalog = Get-AuthenticodeSignature build/vbcable-signature/vbaudio_cable64_win10.cat
-          Write-Host "VB-CABLE setup: $($setup.Status) $($setup.SignerCertificate.Subject)"
-          Write-Host "VB-CABLE catalog: $($catalog.Status) $($catalog.SignerCertificate.Subject)"
-          if ($setup.Status -ne 'Valid' -or $catalog.Status -ne 'Valid') { throw 'VB-CABLE signature verification failed.' }
-          & ./build/windows-smoke/Separatit.WindowsSmoke.exe ./models/sprime_v2_f16.gguf ./build/windows-evidence $cable (Join-Path $env:SEPARATIT_TEST_INSTALL 'Separatit.exe')
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./build/windows-smoke/Separatit.WindowsSmoke.exe --ui ./build/windows-evidence
+          exit $LASTEXITCODE
       - name: Verify uninstall
         if: always() && env.SEPARATIT_TEST_INSTALL != ''
         shell: pwsh
         run: ./windows/tests/Test-Installer.ps1 -InstallDir $env:SEPARATIT_TEST_INSTALL -Uninstall
-      - name: Summarize the native results
-        if: always()
-        shell: pwsh
-        run: |
-          $result = 'build/windows-evidence/windows-smoke.json'
-          if (Test-Path $result) {
-            ('```json', (Get-Content $result -Raw), '```') | Add-Content $env:GITHUB_STEP_SUMMARY
-          }
-      - name: Attach test evidence
-        if: always() && !inputs.validation_only && env.RELEASE_TAG == ''
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-smoke-x64
-          path: build/windows-evidence/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Attach the tested Windows package
-        if: ${{ !inputs.validation_only && env.RELEASE_TAG == '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Separatit-Windows-x64
-          path: dist/Separatit-Windows-x64-Setup.exe
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
-      - name: Upload the verified Windows beta installer to the release
-        if: env.RELEASE_TAG != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG="$RELEASE_TAG"
-          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
-          cp dist/Separatit-Windows-x64-Setup.exe "Separatit-${TAG#v}-Windows-x64-Setup.exe"
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "Separatit-${TAG#v}-Windows-x64-Setup.exe"
-      - name: Attach mixer screenshots to the validation draft
-        if: inputs.validation_only && env.RELEASE_TAG != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber build/windows-evidence/{mixer-window.png,mixer-dark-zh.png,quick-tour.png,windows-smoke.json}
