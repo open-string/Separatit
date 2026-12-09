@@ -13,8 +13,9 @@ namespace Separatit;
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
     bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable,
     bool SynthDrums = false, EngineMode Engine = EngineMode.Automatic, bool RedirectPlayer = false,
-    SeparationTier Tier = SeparationTier.Automatic)
+    SeparationTier Tier = SeparationTier.Automatic, bool RecordInputOnly = false)
 {
+    internal bool HardwareMonitoredInput => RecordInputOnly && Jam && Input is not null && !SendToCable;
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
     internal bool RendersAudio => Separate || HasMonitor ||
         (Jam && (Input is not null || ComputerKeys || MidiDevice >= 0));
@@ -113,7 +114,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     {
         if (Volatile.Read(ref recording) is not null)
             throw new InvalidOperationException("A practice recording is already active.");
-        var take = new OutputRecording(Block * 2);
+        var take = new OutputRecording();
         Volatile.Write(ref recording, take);
         try
         {
@@ -140,6 +141,12 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     private void InterruptRecording(OutputRecording? take)
     {
         if (take?.Stop() == true) RecordingInterrupted?.Invoke(take);
+    }
+
+    private void RecordSamples(ReadOnlySpan<float> samples, bool splitVirtualTracks)
+    {
+        if (Volatile.Read(ref recording) is { } take && !take.Append(samples, splitVirtualTracks))
+            InterruptRecording(take);
     }
 
     internal async Task Configure(Route route)
@@ -283,26 +290,20 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             using var output = device is null ? null : new WasapiOut(device, AudioClientShareMode.Shared, true, 25);
             if (playConnectionCue && split != IntPtr.Zero && device is not null && !route.SendToCable && !VBCable.IsBasicAdapter(device))
                 cue = NativeAudio.sep_connection_cue_open(NativeAudio.sep_split_delay(split));
-            var playback = new BufferedWaveProvider(MixFormat)
-            {
-                BufferDuration = TimeSpan.FromMilliseconds(150),
-                DiscardOnBufferOverflow = true,
-                ReadFully = true
-            };
             bool twoTrack = false;
+            RenderBuffer? playback = null;
             if (output is not null && device is not null)
             {
-                IWaveProvider provider = playback;
                 bool monoEndpoint = device.AudioClient.MixFormat.Channels == 1;
                 twoTrack = route.SendToCable && !monoEndpoint;
+                playback = new RenderBuffer(route.HardwareMonitoredInput,
+                    (samples, offset, count) => RecordSamples(samples.AsSpan(offset, count), twoTrack));
+                ISampleProvider provider = playback;
                 if (monoEndpoint)
-                {
-                    var mono = new StereoToMonoSampleProvider(playback.ToSampleProvider()) { LeftVolume = .5f, RightVolume = .5f };
-                    provider = new SampleToWaveProvider(mono);
-                }
-                output.Init(provider);
+                    provider = new StereoToMonoSampleProvider(playback) { LeftVolume = .5f, RightVolume = .5f };
+                output.Init(new SampleToWaveProvider(provider));
                 if (input is { UsesVirtualCable: false } && !route.ComputerKeys && route.MidiDevice < 0 &&
-                    !route.SendToCable && !VBCable.IsBasicAdapter(device))
+                    !route.HardwareMonitoredInput && !route.SendToCable && !VBCable.IsBasicAdapter(device))
                     afc = NativeAudio.sep_afc_open(Rate, monoEndpoint ? 0 : 1);
             }
             using var player = route.Process != 0 && route.IsolationEndpoint is { } isolated && !route.SendToCable
@@ -325,7 +326,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                 }
                 SeparationRunning = split != IntPtr.Zero;
                 ready.TrySetResult();
-                Mix(route, split, cue, afc, drums, backing, input?.Source, output is null ? null : playback, twoTrack, player,
+                Mix(route, split, cue, afc, drums, backing, input?.Source, playback, twoTrack, player,
                     () => Volatile.Read(ref playbackError), cancellationToken);
             }
             finally
@@ -362,7 +363,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     private static readonly float StemTrim = MathF.Pow(10, -2f / 20);
 
     private void Mix(Route route, IntPtr split, IntPtr cue, IntPtr afc, IntPtr drums, ISampleProvider? backing,
-        ISampleProvider? input, BufferedWaveProvider? playback, bool twoTrack, PlayerRouting.MonitorRoute? player,
+        ISampleProvider? input, RenderBuffer? playback, bool twoTrack, PlayerRouting.MonitorRoute? player,
         Func<Exception?> playbackError, CancellationToken token)
     {
         var dry = new float[Block * 2];
@@ -375,7 +376,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         int fadeRemaining = fadeLength;
         var jam = new float[Block * 2];
         var mix = new float[Block * 2];
-        var bytes = new byte[Block * 2 * sizeof(float)];
+        var recordMix = route.HardwareMonitoredInput ? new float[Block * 2] : null;
         var gain = new float[5];
         var masterEnvelope = new float[Block];
         float master = Volatile.Read(ref masterVolume) / 100f;
@@ -397,7 +398,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             player?.Check();
             if (playbackError() is { } error) throw error;
             bool bufferReady = playback is not null
-                ? playback.BufferedBytes < bytes.Length * 4
+                ? playback.QueuedFrames < Block * 4
                 : elapsedFrames < clock.Elapsed.TotalSeconds * Rate;
             if (!bufferReady) { token.WaitHandle.WaitOne(2); continue; }
             elapsedFrames += Block;
@@ -424,8 +425,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                     throw new IOException($"{ActiveDevice} — {NativeAudio.StreamError(split)}");
                 if (cueRunning)
                 {
-                    bool canMonitor = Volatile.Read(ref recording) is null;
-                    int result = NativeAudio.sep_connection_cue_render(cue, Block, canMonitor ? 1 : 0, cueOutput);
+                    int result = NativeAudio.sep_connection_cue_render(cue, Block, 1, cueOutput);
                     useCue = result > 0;
                     cueRunning = result >= 0;
                 }
@@ -488,6 +488,13 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                     jamRight = (jam[index + 1] + (bufferedInstrument ? instrumentRight[frame] : note)) * level;
                     peak[4] = Math.Max(peak[4], Math.Max(Math.Abs(jamLeft), Math.Abs(jamRight)));
                 }
+                if (recordMix is not null)
+                {
+                    recordMix[index] = mix[index];
+                    recordMix[index + 1] = mix[index + 1];
+                    MixOutputFrame(ref recordMix[index], ref recordMix[index + 1], jamLeft, jamRight, false, true, master);
+                    jamLeft = jamRight = 0;
+                }
                 MixOutputFrame(ref mix[index], ref mix[index + 1], jamLeft, jamRight, twoTrack, input is not null, master);
             }
             if (afc != IntPtr.Zero)
@@ -495,8 +502,6 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             for (var i = 0; i < peak.Length; i++)
                 Volatile.Write(ref peaks[i], Math.Max(peak[i], Volatile.Read(ref peaks[i]) * .90f));
 
-            if (Volatile.Read(ref recording) is { } take && !take.Append(mix, twoTrack))
-                InterruptRecording(take);
             if (playback is not null)
             {
                 var fade = Volatile.Read(ref monitorFadeOut);
@@ -508,12 +513,17 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                         float scale = (float)fadeRemaining / fadeLength;
                         mix[2 * frame] *= scale;
                         mix[2 * frame + 1] *= scale;
+                        if (recordMix is not null)
+                        {
+                            recordMix[2 * frame] *= scale;
+                            recordMix[2 * frame + 1] *= scale;
+                        }
                     }
                 }
-                Buffer.BlockCopy(mix, 0, bytes, 0, bytes.Length);
-                playback.AddSamples(bytes, 0, bytes.Length);
+                playback.Write(mix, recordMix);
                 if (fadeRemaining == 0) fade?.TrySetResult();
             }
+            else RecordSamples(recordMix ?? mix, twoTrack);
         }
     }
 
@@ -574,10 +584,13 @@ internal sealed class CapturedInput : IDisposable
         {
             UsesVirtualCable = !loopback && VBCable.IsBasicAdapter(device);
             var format = capture.WaveFormat;
-            var buffer = new BufferedWaveProvider(format) { DiscardOnBufferOverflow = true, ReadFully = true };
-            capture.DataAvailable += (_, e) => buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
+            // Capture and render clocks can drift. Keep recent data and refill
+            // after starvation so the same gap is not repeated once per packet.
+            var buffer = new CaptureBuffer(format, capacityMs: loopback ? 120 : 60, refillMs: loopback ? 24 : 12);
+            capture.DataAvailable += (_, e) => buffer.Write(e.Buffer, e.BytesRecorded);
             var stereo = new SelectChannels(buffer.ToSampleProvider(), channel);
-            Source = AudioMixer.AtMixRate(stereo);
+            var continuous = new ContinuousCapture(buffer, stereo, format.SampleRate != AudioMixer.Rate);
+            Source = AudioMixer.AtMixRate(continuous);
             capture.StartRecording();
         }
         catch

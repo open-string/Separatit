@@ -105,6 +105,7 @@ internal static partial class Program
         Stage("preparedModel", VerifyPreparedModel);
         Stage("outputChannels", VerifyOutputChannels);
         Stage("practiceRecording", () => VerifyPracticeRecording(args[1]));
+        Stage("recordingTimeline", VerifyRecordingTimeline);
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
         Stage("window", () => VerifyWindow(args[1]));

@@ -61,7 +61,7 @@ internal static partial class Program
 
     private static object VerifyPracticeRecording(string output)
     {
-        var recorder = new OutputRecording(AudioMixer.FramesPerBlock * 2);
+        var recorder = new OutputRecording();
         var mix = new float[AudioMixer.FramesPerBlock * 2];
         for (int frame = 0; frame < AudioMixer.FramesPerBlock; frame++)
         {
@@ -94,12 +94,12 @@ internal static partial class Program
             take.Discard();
             File.Delete(destination);
         }
-        var discarded = new OutputRecording(mix.Length);
+        var discarded = new OutputRecording();
         Check(discarded.Append(mix, false), "Could not start a second take.");
         var unsaved = discarded.Finish().GetAwaiter().GetResult() ?? throw new InvalidOperationException("No unsaved take.");
         unsaved.Discard();
         Check(!File.Exists(unsaved.Path), "Discard must delete the temporary take.");
-        var empty = new OutputRecording(mix.Length);
+        var empty = new OutputRecording();
         Check(empty.Finish().GetAwaiter().GetResult() is null, "An empty take must not offer an export.");
 
         using var idleMixer = new AudioMixer(new PlayerRouting(Path.Combine(output, Guid.NewGuid().ToString("N"), "routes.json")));

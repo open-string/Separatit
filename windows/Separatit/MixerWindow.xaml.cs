@@ -46,6 +46,7 @@ public partial class MixerWindow : Window
     private bool separate, jam, changing;
     private string? output, isolation, input;
     private bool sendToCable, installingCable;
+    private bool recordInputOnly;
     private int channel, midi = -1;
     private bool keyboard;
     private string appearance = "System";
@@ -234,7 +235,7 @@ public partial class MixerWindow : Window
     }
 
     private Route CurrentRoute() => new(0, CaptureEndpoint, headphoneOutput ?? output ?? systemPlaybackOutput?.Id,
-        separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine, Tier: Tier);
+        separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine, Tier: Tier, RecordInputOnly: recordInputOnly);
 
     private async Task ApplyRoute()
     {
@@ -513,6 +514,14 @@ public partial class MixerWindow : Window
     private void ShowInput(object sender, RoutedEventArgs e)
     {
         var menu = Menu((Button)sender);
+        if (input is not null && !sendToCable)
+        {
+            var monitoring = Add(menu, Text("monitorInstrumentInput"), ToggleInputMonitoring, !recordInputOnly);
+            monitoring.IsCheckable = true;
+            monitoring.ToolTip = Text("monitorInstrumentInputHelp");
+            AutomationProperties.SetHelpText(monitoring, Text("monitorInstrumentInputHelp"));
+            menu.Items.Add(new Separator());
+        }
         Add(menu, Text("noInput"), () => SetInput(null, 0, -1, Text("chooseInput")), input is null && midi < 0 && !keyboard);
         menu.Items.Add(new Separator());
         foreach (var item in Endpoints(DataFlow.Capture).Where(item => !item.IsCable))
@@ -540,6 +549,13 @@ public partial class MixerWindow : Window
             Add(menu, name, () => SetInput(null, 0, number, name), midi == number);
         }
         menu.IsOpen = true;
+    }
+
+    private async Task ToggleInputMonitoring()
+    {
+        if (changing) return;
+        await EditRoute(() => recordInputOnly = !recordInputOnly);
+        SaveSettings();
     }
 
     private async Task SetInput(string? endpoint, int selectedChannel, int midiDevice, string name)
@@ -919,7 +935,7 @@ public partial class MixerWindow : Window
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
     private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray,
         bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false, string? Engine = null,
-        int? MasterVolume = null, bool MasterMuted = false, bool KeepOnTop = false, string? Tier = null);
+        int? MasterVolume = null, bool MasterMuted = false, bool KeepOnTop = false, string? Tier = null, bool RecordInputOnly = false);
 
     internal static string? SavedLanguage()
     {
@@ -945,6 +961,7 @@ public partial class MixerWindow : Window
             labels.Code = data.Language ?? Labels.SystemLanguage();
             finishedTour = data.FinishedTour;
             showInTray = data.Tray ?? true;
+            recordInputOnly = data.RecordInputOnly;
             PinButton.IsChecked = data.KeepOnTop;
             Engine = data.Engine switch
             {
@@ -978,7 +995,7 @@ public partial class MixerWindow : Window
             try
             {
                 var preferences = new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit,
-                    Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted, Topmost, Tier.ToString());
+                    Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted, Topmost, Tier.ToString(), recordInputOnly);
                 File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(preferences));
                 File.Move(temp, settingsFile, true);
             }

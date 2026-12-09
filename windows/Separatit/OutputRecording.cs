@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using NAudio.Wave;
 
@@ -35,8 +36,8 @@ internal sealed class RecordingTake(string path)
 
 internal sealed class OutputRecording
 {
-    private readonly int samplesPerBlock;
-    private readonly Channel<float[]> blocks = Channel.CreateBounded<float[]>(new BoundedChannelOptions(512)
+    private readonly record struct Block(byte[] Bytes, int Length);
+    private readonly Channel<Block> blocks = Channel.CreateBounded<Block>(new BoundedChannelOptions(512)
     {
         SingleReader = true,
         FullMode = BoundedChannelFullMode.Wait
@@ -44,9 +45,8 @@ internal sealed class OutputRecording
     private readonly Task<RecordingTake?> completed;
     private int stopRequested;
 
-    internal OutputRecording(int samplesPerBlock)
+    internal OutputRecording()
     {
-        this.samplesPerBlock = samplesPerBlock;
         string path = Path.Combine(Path.GetTempPath(), $"Separatit-{Guid.NewGuid():N}.wav");
         WaveFileWriter writer;
         try { writer = new WaveFileWriter(path, AudioMixer.MixFormat); }
@@ -55,19 +55,22 @@ internal sealed class OutputRecording
     }
 
     // No disk access on the mixer thread. Stop the take if storage cannot keep up.
-    internal bool Append(float[] mix, bool splitVirtualTracks)
+    internal bool Append(ReadOnlySpan<float> mix, bool splitVirtualTracks)
     {
         if (Volatile.Read(ref stopRequested) != 0) return false;
-        var block = ArrayPool<float>.Shared.Rent(samplesPerBlock);
+        if (mix.IsEmpty) return true;
+        int length = mix.Length * sizeof(float);
+        var bytes = ArrayPool<byte>.Shared.Rent(length);
         if (splitVirtualTracks)
         {
             // The virtual output can carry the mic and backing on separate channels.
-            for (int i = 0; i < samplesPerBlock; i += 2)
-                block[i] = block[i + 1] = Math.Clamp(mix[i] + mix[i + 1], -1, 1);
+            var stereo = MemoryMarshal.Cast<byte, float>(bytes.AsSpan(0, length));
+            for (int i = 0; i < mix.Length; i += 2)
+                stereo[i] = stereo[i + 1] = Math.Clamp(mix[i] + mix[i + 1], -1, 1);
         }
-        else mix.AsSpan().CopyTo(block);
-        if (blocks.Writer.TryWrite(block)) return true;
-        ArrayPool<float>.Shared.Return(block);
+        else MemoryMarshal.AsBytes(mix).CopyTo(bytes);
+        if (blocks.Writer.TryWrite(new Block(bytes, length))) return true;
+        ArrayPool<byte>.Shared.Return(bytes);
         return false;
     }
 
@@ -96,10 +99,10 @@ internal sealed class OutputRecording
                 {
                     try
                     {
-                        writer.WriteSamples(block, 0, samplesPerBlock);
+                        writer.Write(block.Bytes, 0, block.Length);
                         wroteAudio = true;
                     }
-                    finally { ArrayPool<float>.Shared.Return(block); }
+                    finally { ArrayPool<byte>.Shared.Return(block.Bytes); }
                 }
             }
             keep = wroteAudio;
@@ -108,7 +111,7 @@ internal sealed class OutputRecording
         finally
         {
             blocks.Writer.TryComplete();
-            while (blocks.Reader.TryRead(out var block)) ArrayPool<float>.Shared.Return(block);
+            while (blocks.Reader.TryRead(out var block)) ArrayPool<byte>.Shared.Return(block.Bytes);
             if (!keep) RecordingTake.TryDelete(path);
         }
     }
