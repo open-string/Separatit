@@ -824,7 +824,7 @@ public partial class MixerWindow : Window
         for (int i = 0; i < keys.Length; i++)
             Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])!);
         InputMeter.Idle = BrushFor("MeterIdle");
-        InputMeter.Active = BrushFor("Secondary");
+        InputMeter.Active = BrushFor("Active");
         InputMeter.InvalidateVisual();
         foreach (var track in tracks.Concat(trayTracks ?? [])) track.ApplyTheme();
         masterTrack.ApplyTheme();

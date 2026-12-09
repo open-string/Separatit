@@ -68,10 +68,7 @@ private final class RouteWorker: @unchecked Sendable {
             guard self.generation.load() == revision else { return }
             let reconnecting = self.route?.isSeparating == true && request.map { $0.source != .monitorOnly } == true
             let changingModel = reconnecting && self.route?.separationTier != request?.tier
-            if changingModel, let request {
-                // Finish warming the new tier while the current route still plays.
-                _ = try? self.models.acquire(request.tier)
-                guard self.generation.load() == revision else { return }
+            if changingModel {
                 self.route?.fadeOutMonitor()
                 guard self.generation.load() == revision else {
                     self.route?.cancelMonitorFade()

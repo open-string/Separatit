@@ -180,10 +180,9 @@ final class StemRender {
     private let left: UnsafeMutablePointer<Float>
     private let right: UnsafeMutablePointer<Float>
     private let stems: UnsafeMutablePointer<Float>
-    private let bridge: UnsafeMutablePointer<Float>
-    private let handoff: OpaquePointer?
-    private let connectionCue: Bool
-    private var handoffRunning: Bool
+    private let cue: OpaquePointer?
+    private let cueOutput: UnsafeMutablePointer<Float>
+    private var cueRunning: Bool
     private let fifo: UnsafeMutablePointer<SIMD2<Float>>
     private var writeIndex = 0
     private var readIndex = 0
@@ -205,16 +204,15 @@ final class StemRender {
         ramp = 1 / (0.004 * Float(Self.modelRate))
         let delay = srf_stream_delay_samples(model.handle)
         latencyMilliseconds = Int(delay) * 1000 / Self.modelRate
-        handoff = monitorTransition ? srf_handoff_open(delay) : nil
-        connectionCue = playConnectionCue
-        handoffRunning = handoff != nil
+        cue = monitorTransition && playConnectionCue ? srf_connection_cue_open(delay) : nil
+        cueRunning = cue != nil
         toModel = StereoRateConverter(from: rate, to: Self.modelRate)
         fromModel = StereoRateConverter(from: Self.modelRate, to: rate)
         let capacity = (Self.chunk * Self.modelRate + rate - 1) / rate + 1
         left = .allocate(capacity: capacity)
         right = .allocate(capacity: capacity)
         stems = .allocate(capacity: capacity * 8)
-        bridge = .allocate(capacity: capacity * 3)
+        cueOutput = .allocate(capacity: capacity * 2)
         fifo = .allocate(capacity: Self.fifoSize)
         // Whole-frame rounding between the two converters can temporarily borrow output frames.
         writeIndex = rate == Self.modelRate ? 0 : (rate + Self.modelRate - 1) / Self.modelRate + 1
@@ -228,8 +226,8 @@ final class StemRender {
         left.deallocate()
         right.deallocate()
         stems.deallocate()
-        bridge.deallocate()
-        srf_handoff_close(handoff)
+        cueOutput.deallocate()
+        srf_connection_cue_close(cue)
         fifo.deallocate()
     }
 
@@ -266,15 +264,12 @@ final class StemRender {
                 }
             }
             if modelFrames > 0 {
-                let missedBefore = handoffRunning ? srf_stream_starved(engine) : 0
                 guard srf_stream_process(engine, left, right, Int32(modelFrames), stems) == 0 else { return }
-                var useBridge = false
-                if handoffRunning {
-                    let unity = target == SIMD4<Float>(repeating: 1)
-                    useBridge = srf_handoff_prepare(handoff, left, right, Int32(modelFrames),
-                        monitorTransition && unity ? 1 : 0, monitorTransition && connectionCue ? 1 : 0,
-                        srf_stream_starved(engine) == missedBefore ? 1 : 0, bridge) != 0
-                    handoffRunning = useBridge
+                var useCue = false
+                if cueRunning {
+                    let result = srf_connection_cue_render(cue, Int32(modelFrames), monitorTransition ? 1 : 0, cueOutput)
+                    useCue = result > 0
+                    cueRunning = result >= 0
                 }
                 var nextWrite = writeIndex
                 for frame in 0..<modelFrames {
@@ -290,8 +285,8 @@ final class StemRender {
                         // Nested on purpose: max with three arguments is variadic and can allocate.
                         peaks[stem] = max(peaks[stem], max(abs(mixed.x), abs(mixed.y)))
                     }
-                    if useBridge {
-                        sample = sample * bridge[frame] + SIMD2(bridge[modelFrames + frame], bridge[2 * modelFrames + frame])
+                    if useCue {
+                        sample = sample * cueOutput[frame] + SIMD2(repeating: cueOutput[modelFrames + frame])
                     }
                     fromModel.push(sample) {
                         fifo[nextWrite] = $0

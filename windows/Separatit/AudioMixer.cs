@@ -199,7 +199,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     private void Run(Route route, bool playConnectionCue, CancellationToken cancellationToken, TaskCompletionSource ready)
     {
         IntPtr split = IntPtr.Zero;
-        IntPtr handoff = IntPtr.Zero;
+        IntPtr cue = IntPtr.Zero;
         IntPtr afc = IntPtr.Zero;
         IntPtr drums = IntPtr.Zero;
         var initialized = CoInitializeEx(IntPtr.Zero, 0) >= 0;
@@ -245,8 +245,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             if (device is not null && (device.ID == route.IsolationEndpoint || VBCable.IsSameCable(devices, device, route.IsolationEndpoint)))
                 throw new InvalidOperationException("Choose a different monitor output to prevent an audio loop.");
             using var output = device is null ? null : new WasapiOut(device, AudioClientShareMode.Shared, true, 25);
-            if (split != IntPtr.Zero && device is not null && !route.SendToCable && !VBCable.IsBasicAdapter(device))
-                handoff = NativeAudio.sep_handoff_open(NativeAudio.sep_split_delay(split));
+            if (playConnectionCue && split != IntPtr.Zero && device is not null && !route.SendToCable && !VBCable.IsBasicAdapter(device))
+                cue = NativeAudio.sep_connection_cue_open(NativeAudio.sep_split_delay(split));
             var playback = new BufferedWaveProvider(MixFormat)
             {
                 BufferDuration = TimeSpan.FromMilliseconds(150),
@@ -284,8 +284,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                 output?.Play();
                 SeparationRunning = split != IntPtr.Zero;
                 ready.TrySetResult();
-                Mix(route, split, handoff, afc, drums, backing, input?.Source, output is null ? null : playback, twoTrack, player,
-                    playConnectionCue, () => Volatile.Read(ref playbackError), cancellationToken);
+                Mix(route, split, cue, afc, drums, backing, input?.Source, output is null ? null : playback, twoTrack, player,
+                    () => Volatile.Read(ref playbackError), cancellationToken);
             }
             finally
             {
@@ -303,7 +303,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             SeparationRunning = false;
             if (!cancellationToken.IsCancellationRequested) InterruptRecording(Volatile.Read(ref recording));
             ActiveDevice = null;
-            if (handoff != IntPtr.Zero) NativeAudio.sep_handoff_close(handoff);
+            if (cue != IntPtr.Zero) NativeAudio.sep_connection_cue_close(cue);
             if (afc != IntPtr.Zero) NativeAudio.sep_afc_close(afc);
             if (drums != IntPtr.Zero) NativeAudio.sep_drums_close(drums);
             if (split != IntPtr.Zero) models.Release();
@@ -311,16 +311,16 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         }
     }
 
-    private void Mix(Route route, IntPtr split, IntPtr handoff, IntPtr afc, IntPtr drums, ISampleProvider? backing,
+    private void Mix(Route route, IntPtr split, IntPtr cue, IntPtr afc, IntPtr drums, ISampleProvider? backing,
         ISampleProvider? input, BufferedWaveProvider? playback, bool twoTrack, PlayerRouting.MonitorRoute? player,
-        bool playCue, Func<Exception?> playbackError, CancellationToken token)
+        Func<Exception?> playbackError, CancellationToken token)
     {
         var dry = new float[Block * 2];
         var left = new float[Block];
         var right = new float[Block];
         var stems = new float[Block * 8];
-        var bridge = handoff == IntPtr.Zero ? [] : new float[Block * 3];
-        bool handoffRunning = handoff != IntPtr.Zero;
+        var cueOutput = cue == IntPtr.Zero ? [] : new float[Block * 2];
+        bool cueRunning = cue != IntPtr.Zero;
         const int fadeLength = Rate * 12 / 1000;
         int fadeRemaining = fadeLength;
         var jam = new float[Block * 2];
@@ -358,7 +358,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             if (backing is not null) backing.Read(dry, 0, dry.Length);
             if (player is { CanPlay: false }) Array.Clear(dry);
             float masterTarget = Volatile.Read(ref masterVolume) / 100f;
-            bool useBridge = false;
+            bool useCue = false;
             if (split != IntPtr.Zero)
             {
                 float signal = 0;
@@ -370,17 +370,14 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                 }
                 if (signal > .0001f) Volatile.Write(ref lastInputTick, Environment.TickCount64);
                 Volatile.Write(ref inputPeak, Math.Max(float.IsFinite(signal) ? signal : 0, InputPeak * .90f));
-                long missedBefore = handoffRunning ? NativeAudio.sep_split_starved(split) : 0;
                 if (NativeAudio.sep_split_process(split, left, right, Block, stems) < 0)
                     throw new IOException($"{ActiveDevice} — {NativeAudio.StreamError(split)}");
-                if (handoffRunning)
+                if (cueRunning)
                 {
                     bool canMonitor = Volatile.Read(ref recording) is null;
-                    bool unity = target[0] == 1 && target[1] == 1 && target[2] == 1 && target[3] == 1;
-                    useBridge = NativeAudio.sep_handoff_prepare(handoff, left, right, Block,
-                        canMonitor && unity ? 1 : 0, canMonitor && playCue ? 1 : 0,
-                        NativeAudio.sep_split_starved(split) == missedBefore ? 1 : 0, bridge) != 0;
-                    handoffRunning = useBridge;
+                    int result = NativeAudio.sep_connection_cue_render(cue, Block, canMonitor ? 1 : 0, cueOutput);
+                    useCue = result > 0;
+                    cueRunning = result >= 0;
                 }
                 if (elapsedFrames >= health.NextCheck && health.Overloaded(NativeAudio.sep_split_starved(split)))
                     throw new SeparationOverload(ActiveDevice!, health.MissingFrames * 1000d / Rate,
@@ -417,10 +414,10 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                         peak[track] = Math.Max(peak[track], Math.Max(Math.Abs(l), Math.Abs(r)) * level);
                     }
                 }
-                if (useBridge)
+                if (useCue)
                 {
-                    mix[index] = mix[index] * bridge[frame] + bridge[Block + frame];
-                    mix[index + 1] = mix[index + 1] * bridge[frame] + bridge[2 * Block + frame];
+                    mix[index] = mix[index] * cueOutput[frame] + cueOutput[Block + frame];
+                    mix[index + 1] = mix[index + 1] * cueOutput[frame] + cueOutput[Block + frame];
                 }
 
                 if (afc != IntPtr.Zero) continue; // The native mixer adds the mic, clips, and saves the speaker reference.

@@ -206,8 +206,8 @@ internal static partial class Program
         Check(meterStart.X > titleEnd.X && Math.Abs(meterStart.Y - titleEnd.Y) < 1 &&
             Math.Abs(switchCenter - titleEnd.Y) < 1 && window.FindName("SourceLight") is null &&
             window.InputMeter.ActualHeight == 14 && window.InputMeter.ActualWidth == 3 &&
-            window.InputMeter.Idle == window.BrushFor("MeterIdle") && window.InputMeter.Active == window.BrushFor("Secondary"),
-            "The short input meter should sit beside System Audio and use the track meter colors.");
+            window.InputMeter.Idle == window.BrushFor("MeterIdle") && window.InputMeter.Active == window.BrushFor("Active"),
+            "The short green input meter should sit beside System Audio.");
         Picture(window, Path.Combine(output, "mixer-dark-zh.png"));
         window.Close();
         Check(!window.IsVisible && window.IsLoaded, "Closing with the tray enabled must keep the main window alive.");
