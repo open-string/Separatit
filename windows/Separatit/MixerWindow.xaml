@@ -170,8 +170,7 @@
     <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="40" />
    </Grid.ColumnDefinitions>
    <DockPanel LastChildFill="True" HorizontalAlignment="Left" VerticalAlignment="Center">
-    <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
-    <local:TrackMeter x:Name="InputMeter" DockPanel.Dock="Right" Width="3" Height="18" IsVertical="True" Margin="8,0,0,0"
+    <local:TrackMeter x:Name="InputMeter" DockPanel.Dock="Right" Width="3" Height="14" IsVertical="True" Margin="8,0,0,0"
       VerticalAlignment="Center" IsHitTestVisible="False" />
     <TextBlock x:Name="SourceTitle" Text="System Audio" FontSize="18" FontWeight="SemiBold"
       Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -209,7 +208,7 @@
   </Grid>
   <TextBlock x:Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"
     Foreground="{DynamicResource Secondary}" />
-  <StackPanel x:Name="Tracks" Margin="0,16,0,0" />
+  <StackPanel x:Name="Tracks" Margin="0,8,0,0" />
   <Border Margin="0,8,0,0" BorderBrush="{DynamicResource Rail}" BorderThickness="0,1,0,0" Padding="0,4,0,0" x:Name="MasterRow" />
   <Grid Margin="0,4,0,0">
    <Grid.ColumnDefinitions>

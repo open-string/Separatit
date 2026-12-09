@@ -45,6 +45,9 @@ private final class RouteWorker: @unchecked Sendable {
     private let keyboardNotes: MIDINotes
     let models = SeparationModelCache()
     private var route: AudioRoute?
+    private var playbackTap: SystemPlaybackMeter?
+    private var wantsPlaybackMeter = false
+    private var nextPlaybackTapAttempt = ContinuousClock.now
     private var recording: OutputRecording?
     private var recordingFinished: (@MainActor (Result<RecordingTake?, Error>) -> Void)?
     private var silentRecordingTimer: DispatchSourceTimer?
@@ -64,11 +67,18 @@ private final class RouteWorker: @unchecked Sendable {
         queue.async {
             guard self.generation.load() == revision else { return }
             let reconnecting = self.route?.isSeparating == true && request.map { $0.source != .monitorOnly } == true
-            if reconnecting, let request {
+            let changingModel = reconnecting && self.route?.separationTier != request?.tier
+            if changingModel, let request {
                 // Finish warming the new tier while the current route still plays.
                 _ = try? self.models.acquire(request.tier)
                 guard self.generation.load() == revision else { return }
+                self.route?.fadeOutMonitor()
+                guard self.generation.load() == revision else {
+                    self.route?.cancelMonitorFade()
+                    return
+                }
             }
+            if let request, request.source != .monitorOnly { self.stopPlaybackMeter() }
             self.stopSilentRecording()
             self.route?.detachRecording()
             self.route = nil
@@ -77,7 +87,8 @@ private final class RouteWorker: @unchecked Sendable {
             let result = request.map { request in
                 Result {
                     let route = try AudioRoute(request: request, controls: self.controls, meters: self.meters,
-                                               keyboardNotes: self.keyboardNotes, models: self.models, reconnecting: reconnecting,
+                                               keyboardNotes: self.keyboardNotes, models: self.models,
+                                               playConnectionCue: !reconnecting || changingModel,
                                                stillCurrent: { self.generation.load() == revision })
                     if self.generation.load() == revision { self.route = route }
                     return RouteStart(latency: route.latency, separating: route.isSeparating,
@@ -86,12 +97,39 @@ private final class RouteWorker: @unchecked Sendable {
             }
             guard self.generation.load() == revision else { return }
             self.connectRecording()
+            self.updatePlaybackMeter()
             guard let result else { return }
             DispatchQueue.main.async {
                 guard self.generation.load() == revision else { return }
                 completion(result)
             }
         }
+    }
+
+    func monitorPlayback(_ visible: Bool) {
+        queue.async {
+            self.wantsPlaybackMeter = visible
+            self.updatePlaybackMeter()
+        }
+    }
+
+    private func updatePlaybackMeter() {
+        guard wantsPlaybackMeter, route?.isSeparating != true else {
+            stopPlaybackMeter()
+            return
+        }
+        guard playbackTap == nil else { return }
+        if #available(macOS 14.4, *), AudioCapturePermission.isGranted, ContinuousClock.now >= nextPlaybackTapAttempt {
+            playbackTap = SystemPlaybackMeter(meters: meters)
+            nextPlaybackTapAttempt = .now + .seconds(3)
+        }
+        meters.setPlaybackActivity(playbackTap == nil && hasSystemPlaybackActivity())
+    }
+
+    private func stopPlaybackMeter() {
+        playbackTap = nil
+        nextPlaybackTapAttempt = .now
+        meters.clearPlayback()
     }
 
     func startRecording(output: AudioEndpoint?, started: @escaping @MainActor (Result<Void, Error>) -> Void,
@@ -191,6 +229,7 @@ private final class RouteWorker: @unchecked Sendable {
         generation.wrappingIncrement()
         queue.async {
             self.finishRecording(interrupted: true)
+            self.stopPlaybackMeter()
             self.route = nil
             self.models.close()
             DispatchQueue.main.async { completion() }
@@ -217,8 +256,13 @@ private final class RouteWorker: @unchecked Sendable {
     @Published private(set) var systemAudioInstallStatus: SystemAudioInstallStatus = .idle
     @Published private(set) var levels = Array(repeating: StemLevel(), count: Stem.allCases.count)
     @Published private(set) var jamLevel = StemLevel()
-    @Published private(set) var enabled = false
+    @Published private(set) var enabled = false {
+        didSet {
+            if oldValue != enabled { worker.monitorPlayback(playbackMeterVisible && !enabled) }
+        }
+    }
     @Published private(set) var separationRunning = false
+    @Published private(set) var playbackMeterVisible = false
     @Published private(set) var recordingState: RecordingState = .idle
     @Published private(set) var recordingIssue: RecordingIssue?
 
@@ -584,6 +628,7 @@ private final class RouteWorker: @unchecked Sendable {
 
     /// Poll physical audio and MIDI endpoints off the main thread.
     func poll() async {
+        if playbackMeterVisible && !enabled && !shuttingDown { worker.monitorPlayback(true) }
         let scan = deviceScans
         let (devices, midi) = await Task.detached(priority: .userInitiated) {
             (AudioEndpoint.available(), MIDIEndpoint.available())
@@ -668,7 +713,13 @@ private final class RouteWorker: @unchecked Sendable {
         publishGains()
     }
 
-    func takeInputPeak() -> Float { meters.takeInputPeak() }
+    func setPlaybackMeterVisible(_ visible: Bool) {
+        guard playbackMeterVisible != visible, !shuttingDown else { return }
+        playbackMeterVisible = visible
+        worker.monitorPlayback(visible && !enabled)
+    }
+
+    func takeInputPeak() -> Float { enabled ? meters.takeInputPeak() : meters.takePlaybackPeak() }
 
     func takePeak(_ stem: Stem) -> Float { meters.takePeak(stem) }
 

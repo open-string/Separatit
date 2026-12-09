@@ -64,6 +64,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     private Task? worker;
     private Route? applied;
     private OutputRecording? recording;
+    private TaskCompletionSource? monitorFadeOut;
 
     private readonly PreparedSeparator models = new();
     internal volatile bool SeparationRunning;
@@ -136,7 +137,15 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                 return;
             }
             bool reconnecting = route.Separate && SeparationRunning;
+            bool changingModel = reconnecting && route.Engine != applied?.Engine;
+            if (changingModel && applied?.SendToCable == false)
+            {
+                var fade = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Volatile.Write(ref monitorFadeOut, fade);
+                await Task.WhenAny(fade.Task, Task.Delay(65));
+            }
             await StopRoute();
+            Volatile.Write(ref monitorFadeOut, null);
             applied = route;
             var idleTake = route.RendersAudio ? null : Volatile.Read(ref recording);
             if (!route.RendersAudio && idleTake is null) return;
@@ -145,7 +154,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             var token = cancellation.Token;
             worker = Task.Factory.StartNew(() =>
             {
-                if (idleTake is null) Run(route, reconnecting, token, ready);
+                if (idleTake is null) Run(route, !reconnecting || changingModel, token, ready);
                 else RunSilentRecording(idleTake, token, ready);
             }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             await ready.Task;
@@ -187,7 +196,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         Array.Clear(peaks);
     }
 
-    private void Run(Route route, bool reconnecting, CancellationToken cancellationToken, TaskCompletionSource ready)
+    private void Run(Route route, bool playConnectionCue, CancellationToken cancellationToken, TaskCompletionSource ready)
     {
         IntPtr split = IntPtr.Zero;
         IntPtr handoff = IntPtr.Zero;
@@ -237,7 +246,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                 throw new InvalidOperationException("Choose a different monitor output to prevent an audio loop.");
             using var output = device is null ? null : new WasapiOut(device, AudioClientShareMode.Shared, true, 25);
             if (split != IntPtr.Zero && device is not null && !route.SendToCable && !VBCable.IsBasicAdapter(device))
-                handoff = NativeAudio.sep_handoff_open(NativeAudio.sep_split_delay(split), reconnecting ? 0 : 1);
+                handoff = NativeAudio.sep_handoff_open(NativeAudio.sep_split_delay(split));
             var playback = new BufferedWaveProvider(MixFormat)
             {
                 BufferDuration = TimeSpan.FromMilliseconds(150),
@@ -276,7 +285,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                 SeparationRunning = split != IntPtr.Zero;
                 ready.TrySetResult();
                 Mix(route, split, handoff, afc, drums, backing, input?.Source, output is null ? null : playback, twoTrack, player,
-                    playCue: !reconnecting, () => Volatile.Read(ref playbackError), cancellationToken);
+                    playConnectionCue, () => Volatile.Read(ref playbackError), cancellationToken);
             }
             finally
             {
@@ -312,6 +321,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         var stems = new float[Block * 8];
         var bridge = handoff == IntPtr.Zero ? [] : new float[Block * 3];
         bool handoffRunning = handoff != IntPtr.Zero;
+        const int fadeLength = Rate * 12 / 1000;
+        int fadeRemaining = fadeLength;
         var jam = new float[Block * 2];
         var mix = new float[Block * 2];
         var bytes = new byte[Block * 2 * sizeof(float)];
@@ -433,8 +444,20 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                 InterruptRecording(take);
             if (playback is not null)
             {
+                var fade = Volatile.Read(ref monitorFadeOut);
+                if (fade is not null)
+                {
+                    for (int frame = 0; frame < Block; frame++)
+                    {
+                        fadeRemaining = Math.Max(0, fadeRemaining - 1);
+                        float scale = (float)fadeRemaining / fadeLength;
+                        mix[2 * frame] *= scale;
+                        mix[2 * frame + 1] *= scale;
+                    }
+                }
                 Buffer.BlockCopy(mix, 0, bytes, 0, bytes.Length);
                 playback.AddSamples(bytes, 0, bytes.Length);
+                if (fadeRemaining == 0) fade?.TrySetResult();
             }
         }
     }

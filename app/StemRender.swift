@@ -32,6 +32,8 @@ final class MixControls: Sendable {
 /// The input and each track's highest level since its meter last looked.
 final class MixMeters: Sendable {
     private let input = AtomicUInt64()
+    private let playback = AtomicUInt64()
+    private let playbackActivity = AtomicFlag()
     private let vocals = AtomicUInt64()
     private let bass = AtomicUInt64()
     private let drums = AtomicUInt64()
@@ -43,6 +45,20 @@ final class MixMeters: Sendable {
     func takeInputPeak() -> Float { Float(bitPattern: UInt32(input.exchange(0))) }
 
     func clearInput() { input.store(0) }
+
+    func recordPlayback(_ peak: Float) { playback.formMaximum(Self.bits(peak)) }
+
+    func takePlaybackPeak() -> Float {
+        let peak = Float(bitPattern: UInt32(playback.exchange(0)))
+        return peak >= 0.0003 || playbackActivity.load() ? max(peak, 0.006) : 0
+    }
+
+    func setPlaybackActivity(_ active: Bool) { playbackActivity.store(active) }
+
+    func clearPlayback() {
+        playback.store(0)
+        playbackActivity.store(false)
+    }
 
     func record(_ peaks: SIMD4<Float>) {
         vocals.formMaximum(Self.bits(peaks[Stem.vocals.rawValue]))
@@ -181,7 +197,7 @@ final class StemRender {
     let latencyMilliseconds: Int
 
     init(rate: Int, model: SeparationEngine, controls: MixControls, meters: MixMeters, monitorTransition: Bool,
-         reconnecting: Bool = false) {
+         playConnectionCue: Bool = true) {
         self.model = model
         self.controls = controls
         self.meters = meters
@@ -189,8 +205,8 @@ final class StemRender {
         ramp = 1 / (0.004 * Float(Self.modelRate))
         let delay = srf_stream_delay_samples(model.handle)
         latencyMilliseconds = Int(delay) * 1000 / Self.modelRate
-        handoff = monitorTransition ? srf_handoff_open(delay, reconnecting ? 0 : 1) : nil
-        connectionCue = !reconnecting
+        handoff = monitorTransition ? srf_handoff_open(delay) : nil
+        connectionCue = playConnectionCue
         handoffRunning = handoff != nil
         toModel = StereoRateConverter(from: rate, to: Self.modelRate)
         fromModel = StereoRateConverter(from: Self.modelRate, to: rate)

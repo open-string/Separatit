@@ -202,8 +202,10 @@ internal static partial class Program
         var pinCenter = pin.TranslatePoint(new Point(pin.ActualWidth / 2, 0), window).X;
         var speakerCenter = mute[0].TranslatePoint(new Point(mute[0].ActualWidth / 2, 0), window).X;
         Check(Math.Abs(pinCenter - speakerCenter) < 1, "The pin did not align with the speaker buttons.");
+        var switchCenter = separation.TranslatePoint(new Point(0, separation.ActualHeight / 2), window).Y;
         Check(meterStart.X > titleEnd.X && Math.Abs(meterStart.Y - titleEnd.Y) < 1 &&
-            window.InputMeter.ActualHeight == window.SourceTitle.FontSize && window.InputMeter.ActualWidth == 3 &&
+            Math.Abs(switchCenter - titleEnd.Y) < 1 && window.FindName("SourceLight") is null &&
+            window.InputMeter.ActualHeight == 14 && window.InputMeter.ActualWidth == 3 &&
             window.InputMeter.Idle == window.BrushFor("MeterIdle") && window.InputMeter.Active == window.BrushFor("Secondary"),
             "The short input meter should sit beside System Audio and use the track meter colors.");
         Picture(window, Path.Combine(output, "mixer-dark-zh.png"));

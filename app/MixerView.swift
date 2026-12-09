@@ -68,7 +68,7 @@ struct MixerView: View {
                 }
                 if model.practiceEnabled { jamRow }
             }
-            .padding(.top, 16)
+            .padding(.top, 8)
             footer
                 .padding(.top, 16)
             if model.virtualStatus != .idle {
@@ -101,26 +101,27 @@ struct MixerView: View {
 
     // Keep window controls together on the right of the header.
     private var header: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
                 HStack(spacing: 9) {
                     RouteLabel(name: language.practiceText("systemAudio"), direction: .input, hasMenu: false)
-                    LevelMeter(running: model.separationRunning, takePeak: model.takeInputPeak, vertical: true)
-                        .frame(width: 3, height: 18)
+                        .help(sourceStatus)
+                        .accessibilityHint(sourceStatus)
+                    LevelMeter(running: model.playbackMeterVisible, takePeak: model.takeInputPeak, vertical: true)
+                        .frame(width: 3, height: 14)
                         .accessibilityHidden(true)
-                    separationIndicator
                 }
                 .tourTarget(.source)
-                sourceDetails
+                Spacer(minLength: 16)
+                HStack(spacing: 8) {
+                    SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
+                        .tourTarget(.separate)
+                    pinButton
+                        .frame(width: Column.mute)
+                }
             }
-            Spacer(minLength: 16)
-            HStack(spacing: 8) {
-                SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
-                    .tourTarget(.separate)
-                pinButton
-                    .frame(width: Column.mute)
-            }
-            .frame(height: 40)
+            .frame(height: 32)
+            sourceDetails
         }
     }
 
@@ -166,19 +167,12 @@ struct MixerView: View {
         .foregroundStyle(Color(Palette.secondary))
     }
 
-    private var separationIndicator: some View {
-        let active = model.enabled
+    private var sourceStatus: String {
         let status = strings.status(model.separationStatus(strings))
-        let help = switch model.phase {
-        case .mixing(let latency) where active: "\(status) · \(strings.latency(latency))"
+        return switch model.phase {
+        case .mixing(let latency) where model.enabled: "\(status) · \(strings.latency(latency))"
         default: status
         }
-        return Circle()
-            .fill(Color(active ? .systemGreen : Palette.track))
-            .frame(width: 7, height: 7)
-            .help(help)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(status)
     }
 
     private func stemRow(_ stem: Stem) -> some View {

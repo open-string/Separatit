@@ -58,7 +58,9 @@ final class MeterView: NSView {
         lastTick = nil
         guard window != nil else { return }
         let link = displayLink(target: self, selector: #selector(tick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        link.preferredFrameRateRange = vertical
+            ? CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
+            : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         // Common modes keep the meters moving while a slider is being dragged.
         link.add(to: .main, forMode: .common)
         link.isPaused = !running && level == 0

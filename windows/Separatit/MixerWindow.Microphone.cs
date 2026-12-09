@@ -121,7 +121,9 @@ public partial class MixerWindow
             watchedDevices = new MMDeviceEnumerator();
             deviceNotifications = new DeviceNotifications(() => Dispatcher.BeginInvoke(() =>
             {
-                if (quitting || !jam || input is null) return;
+                if (quitting) return;
+                ResetPlaybackEndpoint();
+                if (!jam || input is null) return;
                 deviceDebounce.Stop(); deviceDebounce.Start();
             }));
             watchedDevices.RegisterEndpointNotificationCallback(deviceNotifications);
@@ -132,6 +134,7 @@ public partial class MixerWindow
     private void StopWatchingDevices()
     {
         deviceDebounce?.Stop();
+        ResetPlaybackEndpoint();
         if (deviceNotifications is not null)
         {
             try { watchedDevices?.UnregisterEndpointNotificationCallback(deviceNotifications); }

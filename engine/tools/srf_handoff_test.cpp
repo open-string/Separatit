@@ -9,121 +9,96 @@
 namespace {
 
 using Handoff = std::unique_ptr<srf_handoff, decltype(&srf_handoff_close)>;
-constexpr int rate = 48000;
 constexpr int block = 157;
 
-bool check_transition(int delay_ms, int budget_ms) {
+bool check_live_signal(int delay_ms, bool late) {
     const int delay = delay_ms * 48;
-    Handoff h(srf_handoff_open(delay, 1), srf_handoff_close);
+    const int ready_at = delay + (late ? 25 * 48 : 0);
+    Handoff h(srf_handoff_open(delay), srf_handoff_close);
     if (!h) return false;
     std::array<float, block> left{}, right{};
-    std::array<float, 3 * block> bridge{};
-    // Constant, different left and right values expose accidental silence,
-    // gain changes or channel swaps throughout every dry and wet crossfade.
-    left.fill(0.31f);
-    right.fill(-0.23f);
-    constexpr int disabled_until = 900;
-    bool used_wet = false, interrupted = false;
-    for (int start = 0; start < budget_ms * 48; start += block) {
-        const bool interrupt = used_wet && !interrupted;
-        const int available = start >= disabled_until * 48 && !interrupt;
-        interrupted |= interrupt;
-        if (!srf_handoff_prepare(h.get(), left.data(), right.data(), block, 1, 0, available, bridge.data()))
-            return used_wet && interrupted;
-        for (int f = 0; f < block; ++f) {
-            const int frame = start + f;
-            const float gain = bridge[f];
-            if (!(gain >= 0 && gain <= 1)) return false;
-            if ((!available || frame < delay) && gain != 0) return false;
-            used_wet |= gain > 0;
-            if (frame < 4 * 48) continue;
-            const float output_l = 0.31f * gain + bridge[block + f];
-            const float output_r = -0.23f * gain + bridge[2 * block + f];
-            if (std::abs(output_l - 0.31f) > 1e-6f || std::abs(output_r + 0.23f) > 1e-6f) return false;
+    std::array<float, block * 3> bridge{};
+    int first_fade = -1, first_wet = -1;
+    for (int start = 0; start < ready_at + 60 * 48; start += block) {
+        const bool ready = start >= ready_at;
+        for (int i = 0; i < block; ++i) {
+            left[i] = 0.34f + 0.2f * std::sin(0.079f * (start + i));
+            right[i] = -0.41f + 0.08f * std::sin(0.113f * (start + i));
+        }
+        if (!srf_handoff_prepare(h.get(), left.data(), right.data(), block, 1, 0, ready, bridge.data()))
+            return first_fade >= ready_at && first_wet > first_fade && first_wet - first_fade <= 10 * 48;
+        for (int i = 0; i < block; ++i) {
+            const int frame = start + i;
+            const float wet = bridge[i], l = bridge[block + i], r = bridge[2 * block + i];
+            if (!(wet >= 0 && wet <= 1) || (!ready && wet != 0)) return false;
+            // The dry contribution is the current sample with one gain applied
+            // to both channels. It cannot overlap the delayed wet contribution.
+            const float dry = l / left[i];
+            if (!(dry >= 0 && dry <= 1) || std::abs(r - right[i] * dry) > 1e-6f ||
+                (wet > 0 && (l != 0 || r != 0))) return false;
+            if (!ready && frame >= 4 * 48 && dry != 1) return false;
+            if (ready && first_fade < 0 && dry < 1) first_fade = frame;
+            if (first_wet < 0 && wet > 0) first_wet = frame;
         }
     }
     return false;
 }
 
-bool check_cue(bool enabled) {
-    Handoff h(srf_handoff_open(577 * 48, 1), srf_handoff_close);
+bool check_cue_and_wet_fade() {
+    constexpr int delay = 417 * 48;
+    Handoff h(srf_handoff_open(delay), srf_handoff_close);
     if (!h) return false;
     std::array<float, block> dry{};
     std::array<float, block * 3> bridge{};
     dry.fill(0.75f);
+    int first_cue = -1;
+    bool wet_fading = false;
     float first_note = 0, second_note = 0;
-    for (int start = 0; start < rate; start += block) {
-        const int active = srf_handoff_prepare(h.get(), dry.data(), dry.data(), block, 0, enabled, 0, bridge.data());
-        if (!active) {
-            return start >= 104 * 48 && (enabled ? first_note > 0.015f && second_note > 0.009f
-                                                  : first_note == 0 && second_note == 0);
-        }
-        for (int f = 0; f < block; ++f) {
-            const int frame = start + f;
-            const float sample = bridge[block + f];
-            if (bridge[f] != 1 || bridge[2 * block + f] != sample || !(std::abs(sample) < 0.06f)) return false;
-            if ((frame == 0 || frame >= 104 * 48) && sample != 0) return false;
-            if (frame < 32 * 48) first_note = std::max(first_note, std::abs(sample));
-            if (frame >= 51 * 48) second_note = std::max(second_note, std::abs(sample));
+    for (int start = 0; start < delay + 145 * 48; start += block) {
+        const bool ready = start >= delay;
+        if (!srf_handoff_prepare(h.get(), dry.data(), dry.data(), block, 0, 1, ready, bridge.data()))
+            return first_cue >= delay && wet_fading && first_note > 0.015f && second_note > 0.009f;
+        for (int i = 0; i < block; ++i) {
+            const float wet = bridge[i], cue = bridge[block + i];
+            if ((!ready && (wet != 0 || cue != 0)) || bridge[2 * block + i] != cue ||
+                !(std::abs(cue) < 0.06f) || !(wet >= 0 && wet <= 1)) return false;
+            wet_fading |= wet > 0 && wet < 1;
+            const int frame = start + i;
+            if (cue != 0 && first_cue < 0) first_cue = frame;
+            if (first_cue < 0) continue;
+            if (frame - first_cue < 32 * 48) first_note = std::max(first_note, std::abs(cue));
+            if (frame - first_cue >= 50 * 48) second_note = std::max(second_note, std::abs(cue));
         }
     }
     return false;
 }
 
-bool check_disable_dry() {
-    Handoff h(srf_handoff_open(577 * 48, 1), srf_handoff_close);
+bool check_bypass_and_starvation() {
+    Handoff h(srf_handoff_open(0), srf_handoff_close);
+    if (!h) return false;
     std::array<float, block> dry{};
     std::array<float, block * 3> bridge{};
-    dry.fill(0.75f);
-    if (!srf_handoff_prepare(h.get(), dry.data(), dry.data(), block, 1, 0, 0, bridge.data())) return false;
-    if (!srf_handoff_prepare(h.get(), dry.data(), dry.data(), block, 0, 0, 0, bridge.data())) return false;
+    dry.fill(0.5f);
+    // Wet becomes unavailable just after the dry fade has begun.
+    for (int i = 0; i < 3; ++i)
+        if (!srf_handoff_prepare(h.get(), dry.data(), dry.data(), block, 1, 0, 1, bridge.data())) return false;
     if (!srf_handoff_prepare(h.get(), dry.data(), dry.data(), block, 1, 0, 0, bridge.data())) return false;
     for (int i = 0; i < block; ++i)
-        if (bridge[i] != 1 || bridge[block + i] != 0 || bridge[2 * block + i] != 0) return false;
-    return true;
-}
-
-bool check_live_reconnect(int delay_ms) {
-    const int delay = delay_ms * 48;
-    Handoff h(srf_handoff_open(delay, 0), srf_handoff_close);
-    if (!h) return false;
-    std::array<float, block> left{}, right{};
-    std::array<float, 3 * block> bridge{};
-    const int wet_after = delay + 25 * 48;
-    bool used_wet = false;
-    for (int start = 0; start < wet_after + 60 * 48; start += block) {
-        const bool available = start >= wet_after;
-        for (int i = 0; i < block; ++i) {
-            left[i] = 0.65f * std::sin(0.079f * (start + i));
-            right[i] = 0.35f * std::sin(0.113f * (start + i));
-        }
-        if (!srf_handoff_prepare(h.get(), left.data(), right.data(), block, 1, 0, available, bridge.data()))
-            return used_wet;
-        for (int i = 0; i < block; ++i) {
-            const float wet = bridge[i];
-            if ((!available && wet != 0) || !(wet >= 0 && wet <= 1)) return false;
-            used_wet |= wet > 0;
-            if (start + i < 4 * 48) continue;
-            // Music at every sample must come from that input position, even
-            // for a long delay and when the first wet block arrives late.
-            if (bridge[block + i] != left[i] * (1 - wet) ||
-                bridge[2 * block + i] != right[i] * (1 - wet)) return false;
-        }
-    }
-    return false;
+        if (bridge[i] != 0 || !(bridge[block + i] > 0 && bridge[block + i] <= 0.5f)) return false;
+    return srf_handoff_prepare(h.get(), dry.data(), dry.data(), block, 0, 0, 0, bridge.data()) == 0;
 }
 
 } // namespace
 
 int main() {
     for (int delay : {337, 417, 577, 1157}) {
-        if (!check_transition(delay, 4000) || !check_live_reconnect(delay)) {
-            std::fprintf(stderr, "Handoff failed for %d ms delay\n", delay);
+        if (!check_live_signal(delay, false) || !check_live_signal(delay, true)) {
+            std::fprintf(stderr, "Overlapping or altered source samples during the %d ms handoff\n", delay);
             return 1;
         }
     }
-    if (!check_cue(true) || !check_cue(false) || !check_disable_dry()) {
-        std::fprintf(stderr, "Cue or dry bypass check failed\n");
+    if (!check_cue_and_wet_fade() || !check_bypass_and_starvation()) {
+        std::fprintf(stderr, "Cue, wet fade, or bypass check failed\n");
         return 1;
     }
     return 0;

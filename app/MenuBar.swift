@@ -67,12 +67,17 @@ import SwiftUI
             self.windowClosed = true
             self.enterMenuBar(leaving: window)
         }.store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification).sink { [weak self] in
+            guard let self, let window, $0.object as? NSWindow === window else { return }
+            self.mixer.setPlaybackMeterVisible(!self.windowClosed && window.occlusionState.contains(.visible))
+        }.store(in: &subscriptions)
     }
 
     /// Takes over the minimize button, which ⌘M also uses.
     func attach(_ window: NSWindow, reopen: @escaping () -> Void) {
         self.window = window
         reopenMixer = reopen
+        mixer.setPlaybackMeterVisible(window.occlusionState.contains(.visible))
         let button = window.standardWindowButton(.miniaturizeButton)
         button?.target = self
         button?.action = #selector(minimize)
@@ -141,6 +146,7 @@ import SwiftUI
 
     private func enterMenuBar(leaving window: NSWindow) {
         holdsWindow = true
+        mixer.setPlaybackMeterVisible(false)
         setVisible(true)
         mixer.closeAuxiliaryWindows()
         for other in NSApp.windows where other !== window && other.isVisible && other.styleMask.contains(.titled) {

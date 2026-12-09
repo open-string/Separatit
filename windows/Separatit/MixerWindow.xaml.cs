@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -37,6 +38,8 @@ public partial class MixerWindow : Window
     private bool finishedTour;
     private string? outputTitle;
     private readonly DispatcherTimer meters;
+    private MMDevice? playbackEndpoint;
+    private long nextPlaybackProbe;
     private readonly Typing typing;
     private bool separate, jam, changing;
     private string? output, isolation, input;
@@ -91,11 +94,17 @@ public partial class MixerWindow : Window
         meters.Tick += (_, _) =>
         {
             UpdateStatus();
-            if (IsVisible) InputMeter.Update(audio.InputPeak);
+            bool windowVisible = IsVisible && WindowState != WindowState.Minimized;
+            if (windowVisible)
+            {
+                float peak = audio.SeparationRunning ? audio.InputPeak : ReadSystemPlaybackPeak();
+                InputMeter.Update(peak >= .0003f ? Math.Max(peak, .006f) : 0);
+            }
+            if (!audio.SeparationRunning && !jam) return;
             for (int i = 0; i < tracks.Length; i++)
             {
                 float peak = audio.Peak(i);
-                if (IsVisible) tracks[i].Meter.Update(peak);
+                if (windowVisible) tracks[i].Meter.Update(peak);
                 if (trayPanel?.IsVisible == true) trayTracks![i].Meter.Update(peak);
             }
         };
@@ -113,7 +122,11 @@ public partial class MixerWindow : Window
         ApplyTheme();
         UpdateLabels();
         ConfigureTray();
-        StateChanged += (_, _) => { if (showInTray && WindowState == WindowState.Minimized) HideMixer(); };
+        StateChanged += (_, _) =>
+        {
+            if (showInTray && WindowState == WindowState.Minimized) HideMixer();
+            UpdateMeterTimer();
+        };
         IsVisibleChanged += (_, _) => UpdateMeterTimer();
         RefreshControls();
         Loaded += async (_, _) =>
@@ -166,13 +179,36 @@ public partial class MixerWindow : Window
 
     private void UpdateMeterTimer()
     {
-        bool visible = IsVisible || trayPanel?.IsVisible == true;
-        meters.IsEnabled = visible && (audio.SeparationRunning || jam);
-        if (!meters.IsEnabled && visible)
-        {
-            InputMeter.Update(0);
+        bool windowVisible = IsVisible && WindowState != WindowState.Minimized;
+        bool trackMetersRunning = audio.SeparationRunning || jam;
+        meters.IsEnabled = windowVisible || (trayPanel?.IsVisible == true && trackMetersRunning);
+        if (!windowVisible || audio.SeparationRunning) ResetPlaybackEndpoint();
+        if (!trackMetersRunning)
             foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Update(0);
+    }
+
+    private float ReadSystemPlaybackPeak()
+    {
+        long now = Environment.TickCount64;
+        if (watchedDevices is null || now < nextPlaybackProbe) return 0;
+        try
+        {
+            playbackEndpoint ??= watchedDevices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            return playbackEndpoint.AudioMeterInformation.MasterPeakValue;
         }
+        catch (COMException)
+        {
+            ResetPlaybackEndpoint();
+            nextPlaybackProbe = now + 1000;
+            return 0;
+        }
+    }
+
+    private void ResetPlaybackEndpoint()
+    {
+        playbackEndpoint?.Dispose();
+        playbackEndpoint = null;
+        nextPlaybackProbe = 0;
     }
 
     private Route CurrentRoute() => new(0, isolation, headphoneOutput ?? output,
@@ -234,11 +270,11 @@ public partial class MixerWindow : Window
         string status = Text(running ? audio.ReceivingSound ? "separating" : "waiting" : separate ? "connecting" : "stopped");
         if (!force && status == displayedStatus) return;
         displayedStatus = status;
-        SourceLight.Fill = BrushFor(running ? "Active" : "Rail");
-        SourceLight.ToolTip = running
+        string details = running
             ? status + " · " + (audio.ActiveDevice ?? Text("systemAudio")) + " · " + Text("latency", audio.LatencyMilliseconds)
             : status;
-        AutomationProperties.SetName(SourceLight, status);
+        SourceTitle.ToolTip = details;
+        AutomationProperties.SetHelpText(SourceTitle, details);
         UpdateTray(status, running);
     }
 
