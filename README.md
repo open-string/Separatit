@@ -71,6 +71,17 @@ The macOS guide below describes version 0.2.0, build 26 in this repository.
 - **Send to other apps.** Route the mix to a two-track virtual output (macOS) or VB-CABLE (Windows), for example into OBS.
 - **Eight languages.** English, Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French and German, with light and dark appearance.
 
+## Performance benchmark
+
+The benchmark measures how long each configuration takes to process 30 seconds of audio. Real-time factor (RTF) is processing time divided by audio duration. Lower is faster.
+
+| Configuration | Model and backend | Time to process 30 s | RTF ↓ | Speed vs. real time |
+| --- | --- | ---: | ---: | ---: |
+| Power Saving | S′ v2 · Metal GPU | 3.22 s | 0.107 | 9.31× |
+| Lightweight | SCNet · CPU | 5.72 s | 0.191 | 5.24× |
+| Separatit Original Base | Original Base · Metal GPU | 7.82 s | 0.261 | 3.84× |
+| Official PyTorch | Original Base · MPS GPU | 47.58 s | 1.586 | 0.63× |
+
 ## Using Separatit on macOS
 
 <p align="center">
