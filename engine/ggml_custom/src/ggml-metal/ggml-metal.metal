@@ -4007,6 +4007,91 @@ template [[host_name("kernel_srf_rms_f16_f32")]] kernel kernel_srf_rms_t kernel_
 template [[host_name("kernel_srf_rms_f32_f16")]] kernel kernel_srf_rms_t kernel_srf_rms<float, half>;
 template [[host_name("kernel_srf_rms_f16_f16")]] kernel kernel_srf_rms_t kernel_srf_rms<half,  half>;
 
+// Seven-tap depthwise convolution followed by bias and RMSNorm. Each SIMD group
+// handles one frame and reads four adjacent channels per lane.
+kernel void kernel_srf_depthwise_rms(
+        constant ggml_metal_kargs_srf_depthwise_rms & args,
+        device const float4 * input,
+        device const half4 * taps,
+        device const float4 * bias,
+        device const float4 * scale,
+        device float4 * output,
+        uint2 group [[threadgroup_position_in_grid]],
+        ushort simd [[simdgroup_index_in_threadgroup]],
+        ushort lane [[thread_index_in_simdgroup]]) {
+    const int frame = int(group.x) * SRF_DEPTHWISE_FRAMES_PER_GROUP + simd;
+    if (frame >= args.frames) {
+        return;
+    }
+
+    const int band_start = int(group.y) * args.frames;
+    float4 value(0.0f);
+    #pragma unroll
+    for (int tap = 0; tap < 7; ++tap) {
+        const int src = frame + tap - 3;
+        if (src >= 0 && src < args.frames) {
+            // Match the half conversion of the original im2col input.
+            const half4 sample = half4(input[(band_start + src) * 32 + lane]);
+            value = fma(float4(sample), float4(taps[tap * 32 + lane]), value);
+        }
+    }
+    value += bias[lane];
+    const float inv_rms = 1.0f / sqrt(simd_sum(dot(value, value)) / 128.0f + args.eps);
+    output[(band_start + frame) * 32 + lane] = (value * inv_rms) * scale[lane];
+}
+
+// One threadgroup per band. Walk contiguous channels in each frame, reduce
+// channel norms in threadgroup memory, and write only the requested frames.
+kernel void kernel_srf_grn(
+        constant ggml_metal_kargs_srf_grn & args,
+        device const float * input,
+        device const float * gamma,
+        device const float * beta,
+        device float * output,
+        threadgroup float * norms [[threadgroup(0)]],
+        uint band [[threadgroup_position_in_grid]],
+        ushort tid [[thread_index_in_threadgroup]],
+        ushort simd [[simdgroup_index_in_threadgroup]],
+        ushort lane [[thread_index_in_simdgroup]]) {
+    threadgroup float partial[SRF_GRN_THREADS / 32];
+    threadgroup float mean;
+    device const float * x = input + band * args.frames * args.channels;
+    device float * y = output + band * args.count * args.channels;
+    float total = 0.0f;
+    for (int c = tid; c < args.channels; c += SRF_GRN_THREADS) {
+        float squares = 0.0f;
+        for (int f = args.frames - args.valid; f < args.frames; ++f) {
+            const float value = x[f * args.channels + c];
+            squares += value * value;
+        }
+        const float norm = sqrt(squares);
+        norms[c] = norm;
+        total += norm;
+    }
+    total = simd_sum(total);
+    if (lane == 0) {
+        partial[simd] = total;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (tid == 0) {
+        float sum = 0.0f;
+        for (int i = 0; i < SRF_GRN_THREADS / 32; ++i) {
+            sum += partial[i];
+        }
+        mean = sum / args.channels + 1e-6f;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (int c = tid; c < args.channels; c += SRF_GRN_THREADS) {
+        const float gain = norms[c] / mean;
+        const float scale = gamma[c];
+        const float bias = beta[c];
+        for (int f = 0; f < args.count; ++f) {
+            const float value = x[(args.first + f) * args.channels + c];
+            y[f * args.channels + c] = ((value * gain) * scale + bias) + value;
+        }
+    }
+}
+
 // srf_nrrope (srf_fusion_ops): qkv bias + QK RMSNorm*scale + RoPE + v bias.  One threadgroup (32 threads) per row
 // of x = the RAW qkv GEMM output [3d, ne1, ne2, ne3]: all lanes reduce the sums of squares of the biased q and k
 // rows, then lane h < heads emits head h of the rotated q / k and the biased v.  Output layout: rows [0, d) = q;
