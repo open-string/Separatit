@@ -24,7 +24,7 @@
 <p align="center">
   <a href="https://openstring.fyi/"><strong>下載</strong></a> ·
   <a href="https://lykno-test.stream/_openstring/downloads/Separatit-promo-EN-16x9-1080p.mp4">觀看示範</a> ·
-  <a href="#在-macos-上使用-separatit">macOS</a> ·
+  <a href="#macos">macOS</a> ·
   <a href="#windowsbeta">Windows</a> ·
   <a href="#從原始碼建置">從原始碼建置</a>
 </p>
@@ -36,9 +36,9 @@
   </picture>
 </p>
 
-Separatit 可即時將電腦正在播放的聲音分成四條立體聲音軌。調低人聲跟著唱，或將貝斯音軌靜音後自己彈奏。音訊全程留在電腦上，交由內建的[以 SubRoformer 為基礎的 S′ Balanced 模型](#模型與引用)處理。
+Separatit 可以即時擷取電腦上正在播放的任何聲音，分離為人聲、貝斯、鼓和其他樂器四條立體聲音軌。你可以將人聲靜音跟著唱，關掉某項樂器自己彈奏，或把混音直接送往 OBS 與數位音訊工作站（DAW）。
 
-分離引擎以針對串流處理微調的 [SubRoformer](https://arxiv.org/abs/2611.08130) 為基礎，並以 C++、Metal 和 Vulkan 進行底層最佳化。
+本專案以 [SubRoformer](https://arxiv.org/abs/2611.08130) 研究模型為基礎，結合串流微調與底層最佳化（C++、Metal、Vulkan），將學術音源分離研究轉化為高速、實用的開源桌面工具。所有音訊均在本機處理，不上傳雲端（[模型與引用](#模型與引用)）。
 
 ## 下載
 
@@ -54,11 +54,11 @@ Separatit 可即時將電腦正在播放的聲音分成四條立體聲音軌。�
     <tr>
       <th scope="row">macOS<br><sub>已公證 DMG</sub></th>
       <td rowspan="2"><a href="https://openstring.fyi/">前往 openstring.fyi 下載</a></td>
-      <td>Apple Silicon，macOS 14.1 或以上版本</td>
+      <td>Apple Silicon，macOS 14.1 以上</td>
     </tr>
     <tr>
       <th scope="row">Windows（Beta）<br><sub>Windows x64 安裝檔</sub></th>
-      <td>Windows 10（1809 或以上）或 Windows 11 x64。建議使用支援 Vulkan 的獨立顯示卡（NVIDIA、AMD Radeon、Intel Arc），也支援具備 AVX2 和 FMA 的 CPU。</td>
+      <td>Windows 10（1809+）或 11 x64；建議配備獨立 Vulkan 顯示卡（NVIDIA、AMD Radeon、Intel Arc），亦支援 AVX2/FMA CPU</td>
     </tr>
   </tbody>
 </table>
@@ -69,14 +69,12 @@ Separatit 可即時將電腦正在播放的聲音分成四條立體聲音軌。�
 
 ## 主要功能
 
-- **系統音訊。** 分離電腦正在播放的聲音。
+- **系統音訊**：分離整個系統的輸出。
 - **四條即時立體聲音軌**：**人聲**、**貝斯**、**鼓**和**其他樂器**各自提供音量、靜音與電平表（−48 至 0 dBFS），按兩下滑桿即恢復為 100%。
-- **本機 GPU 與 CPU 引擎**：在 Apple Silicon（Metal）或 Windows 獨立顯示卡（Vulkan）上執行 SubRoformer S′ v2，並內建 SCNet CPU 備援模式。
-- 在 Mac 上，**低延遲**約增加 337 毫秒（建議搭配 M4 或更新的晶片），**標準**約增加 417 毫秒，**省電**約增加 577 毫秒。預設的省電模式使用最少的 GPU 時間。輸出裝置也會帶來額外延遲。
-- **Sing/Jam** 支援透過麥克風演唱，也能用 MIDI、電腦鍵盤或螢幕鼓墊演奏。預設使用內建合成鼓組。兩個平台都支援 VST3 和 VST2 樂器外掛，macOS 也支援 Audio Units。
-- **傳送至其他應用程式。** 在 macOS 可透過雙軌虛擬輸出、在 Windows 可透過 VB-CABLE 將混音傳送至 OBS 等應用程式。
-- **桌面整合。** 可從 macOS 選單列或 Windows 系統匣使用迷你混音器。五步**新手導覽**會帶你熟悉混音器的操作。
-- **八種語言。** 支援英文、簡體中文、繁體中文、日文、韓文、西班牙文、法文和德文，以及淺色與深色外觀。
+- **本機 GPU 與 CPU 引擎**：在 Apple Silicon（Metal）或 Windows 獨立顯示卡（Vulkan）上執行 SubRoformer S′ v2，Windows 版內建 SCNet CPU 備援模式。
+- **Sing/Jam 與錄音**：支援麥克風跟唱（具回授消除），或以 MIDI、電腦鍵盤、螢幕鼓墊合奏；內建合成爵士鼓與鋼琴，支援 VST3/VST2（macOS 亦支援 Audio Units），並可將練習混音直接錄成 WAV。
+- **雙軌虛擬輸出**：透過隨附的 macOS 虛擬音訊驅動程式或 Windows VB-CABLE，將聲道 1（伴奏 + MIDI/鍵盤）與聲道 2（麥克風）分別傳送至 OBS 或 DAW。
+- **原生桌面體驗**：支援選單列／系統匣迷你混音器、5 步驟**新手導覽**、淺色／深色外觀與 8 種語言。
 
 ## 效能比較
 
@@ -89,7 +87,9 @@ Separatit 可即時將電腦正在播放的聲音分成四條立體聲音軌。�
 | Separatit Original Base | Original Base · Metal GPU | 7.82 s | 0.261 | 3.84× |
 | 官方 PyTorch | Original Base · MPS GPU | 47.58 s | 1.586 | 0.63× |
 
-## 在 macOS 上使用 Separatit
+## 快速上手
+
+### macOS
 
 <p align="center">
   <picture>
@@ -98,21 +98,21 @@ Separatit 可即時將電腦正在播放的聲音分成四條立體聲音軌。�
   </picture>
 </p>
 
-在 **macOS 14.1–14.3** 上，如需虛擬音訊驅動程式，Separatit 會在首次開啟時提示安裝。若選擇**稍後**，開啟分離功能時會啟動安裝程式。安裝完成後，打開開關即可分離使用系統預設輸出的應用程式音訊。
+1. 開啟 **Separatit**（目前模型會在背景預先載入）；在 macOS 14.4 以上版本依提示允許錄製系統音訊。
+2. 開啟 **Separatit** 開關（`⌘↩`）。
+3. 播放音訊並調整四條音軌，或開啟 **Sing/Jam** 一起演奏。停止分離或結束程式即恢復正常播放。
 
-1. 開啟 Separatit 後，應用程式會在背景載入所選的分離模型。在 macOS 14.4 或更新版本上，請依系統提示允許錄製系統音訊。
-2. 打開視窗右上角的 **Separatit** 開關，播放音訊。
-3. 調整四條音軌。混音會透過所選的輸出裝置播放，初始設定會跟隨 macOS 的預設輸出。
+- **效能設定（`設定`，`⌘,`）**：**省電**（約 577 ms，預設，GPU 負載最低）、**標準**（約 417 ms）、**低延遲**（約 337 ms，建議 M4 以上晶片）；實際延遲會另加輸出裝置本身的延遲。
+- **Sing/Jam 與錄音**：未連接 MIDI 裝置時，開啟 Sing/Jam 會開啟**音樂鍵盤**（`⌘K`），預設為 10 鍵合成爵士鼓（`Q W E R T` / `A S D F G`，`C`/`V` 調整力度）。選擇麥克風時會請你確認已戴上耳機、自動切換至耳機播放並啟用聲回授消除（AFC）。按 `⇧⌘R`（**錄製練習混音**）即可儲存 WAV 錄音。即時演奏會直通輸出，分離出的伴奏保留模型延遲。
+- **選單列**：關閉或縮到最小後，Separatit 會留在選單列持續執行（綠點代表運作中）。左鍵開啟迷你混音器，右鍵可啟動、停止或結束；在設定中關閉後，縮到最小會回到 Dock。
+- **虛擬輸出**：於輸出選單選擇 **Virtual Device**（舊版可能顯示為 `Separatit 2-Track`），並在 OBS 或 DAW 中設為兩個單聲道輸入。首次使用若需驅動程式，將開啟隨附安裝程式（需管理者授權並重新啟動 macOS 音訊服務）。
 
-停止分離或結束應用程式後，音源會恢復正常播放。
+<details>
+<summary>快速鍵、音樂鍵盤、外掛與 macOS 14.1–14.3 說明</summary>
 
-**選單列。** 選單列圖示預設開啟。縮小視窗會隱藏視窗及 Dock 圖示，分離功能仍會持續運作。點一下選單列圖示即可切換 Separatit、調整各軌音量或重新打開視窗，按右鍵可啟動、停止或結束程式。關閉視窗後 Separatit 仍會留在選單列。圖示左下方的綠點表示分離引擎正在運作。如需縮小至 Dock，請在設定（⌘,）中關閉選單列圖示。
-
-**輸出。** 在輸出選單選擇**Virtual Device**，接著在 OBS 或音訊工作站中將它設為輸入，使用兩個單聲道輸入。聲道 1 傳送伴奏混音及 MIDI 或鍵盤樂器，聲道 2 傳送 Sing/Jam 中選取的麥克風或音訊介面訊號，關閉輸入時則保持靜音。舊版安裝可能會在接收端顯示為 `Separatit 2-Track`。如有需要，Separatit 會開啟內附的驅動程式安裝工具，要求管理員核准後重新啟動 macOS 音訊服務。
-
-**麥克風。** 在 **Sing/Jam** 選擇麥克風或音訊介面輸入。接上耳機後點選**耳機已接入**即可開始監聽。Separatit 會將播放切換到偵測到的耳機，並在透過實體裝置監聽時啟用聲音回授消除（AFC）。
-
-**鼓墊。** 未連接 MIDI 裝置時，開啟 Sing/Jam 會啟動音樂鍵盤，也可按 ⌘K 開啟。點選鼓墊或用 `Q W E R T` 和 `A S D F G` 兩排按鍵演奏。可演奏三顆筒鼓、兩片鈸、大鼓、小鼓、閉合與開放的踩鈸，以及拍手聲。以 `C` 和 `V` 調整力度。
+- **快速鍵**：`⌘↩` 開始／停止 · `⌘1`–`⌘4` 各音軌靜音 · `⌘5` Sing/Jam 靜音 · `⌘0` 重置混音 · `⌘K` 音樂鍵盤 · `⇧⌘R` 錄音 · `⌥⌘E` 外掛編輯器 · `⌘,` 設定 · **輔助說明 → 新手導覽**可重播導覽。
+- **外掛樂器**：內建爵士鼓與鋼琴可立即演奏。開啟樂器清單時會搜尋已安裝的 Audio Units、VST3 與 VST2 外掛（先前選用的外部樂器會自動載入）；安裝新外掛後請點**重新掃描外掛**。
+- **macOS 14.1–14.3**：這些版本會在初次開啟或開始分離時提示安裝隨附的虛擬音效驅動程式，以分離系統預設輸出。
 
 <p align="center">
   <picture>
@@ -120,8 +120,6 @@ Separatit 可即時將電腦正在播放的聲音分成四條立體聲音軌。�
     <img src="docs/media/drum-pads-light.png" width="372" alt="內建合成爵士鼓鼓墊">
   </picture>
 </p>
-
-內建鼓組和鋼琴無須掃描外掛即可使用。開啟樂器清單時會搜尋已安裝的外掛，先前選取的外部樂器也會自動搜尋。安裝新外掛後，請選擇**重新掃描外掛**。按 ⌥⌘E 可開啟所選外掛的編輯器。
 
 | 鋼琴／外掛按鍵（美式配置） | 功能 |
 | --- | --- |
@@ -135,36 +133,31 @@ Separatit 可即時將電腦正在播放的聲音分成四條立體聲音軌。�
 
 按鍵依實體位置對應，其他鍵盤配置請按相同位置的按鍵。
 
-Sing/Jam 的推桿與靜音開關可控制即時監聽。演奏聲會直接送至輸出，分離後的伴奏仍有模型處理延遲。
+</details>
 
-**錄製 WAV。** 點選**錄製練習混音**或按下 `⇧⌘R`，即可在本機錄製混音。停止錄音後，選擇 WAV 檔案的儲存位置。
-
-**快速鍵**：`⌘↩` 開始／停止 · `⌘1`–`⌘4` 各音軌靜音 · `⌘5` Sing/Jam 靜音 · `⌘0` 重置混音 · `⌘K` 音樂鍵盤 · `⇧⌘R` 錄音 · `⌥⌘E` 外掛編輯器 · `⌘,` 設定 · **輔助說明 → 新手導覽**可重播導覽。
-
-## Windows（Beta）
+### Windows（Beta）
 
 1. 執行 `Separatit-Windows-x64-Setup.exe`，從開始選單開啟 **Separatit**（按 `F1` 可隨時重播新手導覽）。
-2. 播放音訊並打開 **Separatit** 開關（`Ctrl+Enter`）。使用 Windows 10 時，請先在**輸出 → 音訊路由**中設定擷取裝置。詳見 [Windows 路由指南](windows/README.md#sending-to-another-app)。
-3. 調整四條音軌，或開啟 **Sing/Jam** 一起演奏。點選**錄製練習混音**或按下 `Ctrl+Shift+R`，可開始或停止本機 WAV 錄音。
+2. 播放系統音訊，再開啟 **Separatit** 開關（`Ctrl+Enter`）。Windows 10 使用者請先在**輸出 → 音訊路由**中設定擷取裝置。
+3. 調整四條音軌，或開啟 **Sing/Jam** 合奏並按 `Ctrl+Shift+R` 錄製 WAV。
 
-從此儲存庫建置的版本中，自動模式會在可用的 Vulkan 獨立顯示卡上測量 S′ Balanced 效能，並從 80、160 和 240 毫秒的處理步進預算中選擇。若沒有 Vulkan 獨立顯示卡，則在 CPU 上執行 SCNet。到**設定 → 分離引擎 → GPU (Vulkan)** 可指定使用獨立顯示卡，選擇 **SCNet (CPU)** 則改用 CPU。混音器運作時會在音源下方顯示所用裝置。CPU 分離需要支援 AVX2 和 FMA 的 x64 處理器。Windows 版仍處於 Beta 階段。Vulkan 路徑以 Apple Silicon 上的 MoltenVK 測試，輸出與 Mac 版相同，Windows 版也已通過無 GPU 的 CI 測試。實體 NVIDIA、AMD 和 Intel Arc 顯示卡仍待驗證。執行方式、VB-CABLE 音訊路由及建置步驟請參閱 [Windows 指南](windows/README.md)。
-
-**歡迎參與。** 歡迎提供顯示卡測試回報、修正或 Windows 專屬改進。請先閱讀[貢獻指南](CONTRIBUTING.md)。
+- **分離引擎**：**自動**模式會在獨立 Vulkan 顯示卡上實測 SubRoformer S′ v2（於 80 / 160 / 240 ms 步長預算中擇優），無獨顯時自動改用 **SCNet (CPU)**（需支援 AVX2 與 FMA）。可在**設定 → 分離引擎**手動指定 `GPU (Vulkan)` 或 `SCNet (CPU)`，目前使用的裝置會顯示在音源下方。
+- **Beta 說明**：Vulkan 路徑已於 Apple Silicon 透過 MoltenVK 驗證，輸出與 macOS 一致，CI 亦通過 CPU 冒煙測試，但仍需更多實體 NVIDIA、AMD Radeon 與 Intel Arc 顯示卡的實測回饋。VB-CABLE 音訊路由、GPU 測試與建置方式請見 [windows/README.md](windows/README.md)；歡迎依 [CONTRIBUTING.md](CONTRIBUTING.md) 提交顯示卡測試報告。
 
 ## 從原始碼建置
 
-模型使用 [Git LFS](https://git-lfs.com) 儲存。請在複製儲存庫前安裝 Git LFS，或在複製後執行 `git lfs pull`。
+兩份 GGUF 模型（共約 96 MB）由 [Git LFS](https://git-lfs.com) 託管。請在複製儲存庫前安裝 Git LFS，或於複製後執行 `git lfs pull`。
 
-**macOS。** 安裝 Xcode 命令列工具、CMake 和 Git LFS，然後在儲存庫根目錄執行以下指令。
+**macOS**（Apple Silicon；需安裝 Xcode Command Line Tools、CMake 與 Git LFS）：
 
 ```sh
 scripts/build.sh
 open dist/Separatit.app
 ```
 
-建置程序會將模型包入應用程式並在本機簽署。可透過 `STEM_MIXER_SIGN_IDENTITY` 指定其他簽署身分。發行版簽署及公證流程請參閱[發行指南](docs/releasing.md)。
+腳本會將 S′ v2 模型封裝進 `dist/Separatit.app` 並進行本機簽署（可透過 `STEM_MIXER_SIGN_IDENTITY` 指定簽署身分，發佈公證流程見 [docs/releasing.md](docs/releasing.md)）。
 
-**Windows。** 請參閱 [Windows 建置指南](windows/README.md#building)。
+**Windows**：請見 [windows/README.md](windows/README.md#building)。
 
 ## 儲存庫結構
 
@@ -173,20 +166,19 @@ open dist/Separatit.app
 | `app/` | macOS 應用程式（SwiftUI、Core Audio） |
 | `windows/` | Windows 應用程式（WPF、WASAPI）、原生 C++ 橋接層與冒煙測試（[說明](windows/README.md)） |
 | `engine/` | 串流分離引擎（基於內附 `ggml` 的 C/C++）、外掛主機與 macOS 虛擬音訊驅動程式（[說明](engine/README.md)） |
-| `models/` | SubRoformer S′ v2 與 SCNet 模型（GGUF、Git LFS） |
-| `scripts/` | macOS 建置、簽署和公證 |
+| `models/` | SubRoformer S′ v2 與 SCNet 權重（GGUF，Git LFS） |
+| `scripts/` | macOS 建置、簽署與公證腳本 |
 
 ## 模型與引用
 
-Separatit 使用 Sonicanvas 對 SubRoformer 的串流改編 S′ Balanced，以 48 kHz 分離立體聲音訊。macOS 和 Windows 組建均內建 S′ v2 權重。[模型檔案、來源與授權](docs/model-provenance.md) · [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
-
-Windows 的 Lightweight CPU 模式使用原版 SCNet。串流視窗為 80 幀、輸出步長為 32 幀、前瞻 4 幀。模型以 44.1 kHz 運作，並在與 48 kHz 宿主交換音訊時重新取樣。[SCNet](https://github.com/starrytong/SCNet) · [內建 SCNet 權重](models/scnet_plain_t80_f32.gguf)
+- **SubRoformer S′ Balanced**：Sonicanvas 以 SubRoformer 微調的串流模型，macOS 與 Windows 共用同一份 48 kHz FP16 GGUF 權重（[sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)）。
+- **SCNet（Windows CPU／輕量）**：原生 [SCNet](https://github.com/starrytong/SCNet)（80 幀視窗、32 幀輸出步長、4 幀前瞻），於 44.1 kHz 與 48 kHz 邊界重新取樣（[scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)）。
 
 [模型來源與授權](docs/model-provenance.md)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
-[SubRoformer 原始程式碼](https://github.com/ArchiMickey/SubRoformer) · [作者發布的模型權重](https://huggingface.co/archimickey/SubRoformer)
+[SubRoformer 原始專案](https://github.com/ArchiMickey/SubRoformer) · [作者發佈的模型權重](https://huggingface.co/archimickey/SubRoformer)
 
 <details>
 <summary>BibTeX</summary>
@@ -213,4 +205,4 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 ## 授權
 
-Separatit 應用程式原始碼依 [MIT 授權條款](LICENSE)釋出。詳情請參閱[第三方聲明](THIRD_PARTY_NOTICES.md)與[模型來源及授權](docs/model-provenance.md)。
+應用程式原始碼採用 [MIT 授權條款](LICENSE)發佈。隨附第三方元件與授權條款列於 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
