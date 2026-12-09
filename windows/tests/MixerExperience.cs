@@ -149,7 +149,7 @@ internal static partial class Program
         return image;
     }
 
-    private static void VerifyMixerInteractions(MixerWindow window, string output, string settings)
+    private static void VerifyMixerInteractions(MixerWindow window, string output, string settings, bool automaticRoute)
     {
         var layer = (Canvas)window.FindName("TourLayer");
         Button TourButton(string id) => Children<Button>(layer).Single(b => AutomationProperties.GetAutomationId(b) == id);
@@ -157,6 +157,10 @@ internal static partial class Program
         var mute = Children<Button>(tracks).ToArray();
         Check(window.FindName("ResetButton") is null, "The mixer header still shows Reset Mix.");
         Check(layer.IsVisible, "Fresh profile must show the guide.");
+        Check(TourButton("tour.audioRouting").IsVisible &&
+              AutomationProperties.GetHelpText(TourButton("tour.next")).Contains("CABLE Input") &&
+              AutomationProperties.GetHelpText(TourButton("tour.next")).Contains("Separatit"),
+            "The first guide step must explain both audio outputs and open Audio routing.");
         Picture(window, Path.Combine(output, "quick-tour.png"));
         Click(TourButton("tour.next"));
         Click(TourButton("tour.next"));
@@ -184,7 +188,8 @@ internal static partial class Program
             var route = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
             route.Close();
         });
-        separation.IsChecked = true;
+        if (automaticRoute) window.PickIsolation().GetAwaiter().GetResult();
+        else separation.IsChecked = true;
         Check(separation.IsChecked == false, "Cancelling routing must leave the separation switch off.");
         var mainSlider = Children<Slider>(tracks).First();
         Slider Master(Window w) => Children<Slider>(w).Single(s => AutomationProperties.GetAutomationId(s) == "masterVolume");

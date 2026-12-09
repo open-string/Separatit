@@ -57,6 +57,7 @@ internal static partial class Program
         Stage("gpu", () => new { status = "passed", discreteGpu = NativeAudio.DiscreteGpu() });
         Stage("gpuProfileSelection", VerifyGpuProfiles);
         Stage("vbCable", () => VerifyCable(args[2]));
+        Stage("systemPlayback", () => VerifySystemPlayback(args[1]));
         Stage("playerRouting", () => VerifyPlayerRouting(args[1]));
         Stage("masterPlayback", () => VerifyMasterPlayback(args[1]));
         Stage("scnetSelection", () =>
@@ -106,12 +107,12 @@ internal static partial class Program
         Stage("practiceRecording", () => VerifyPracticeRecording(args[1]));
         Stage("balanced", () => VerifyBalanced(args[0]));
         Stage("endpoints", VerifyLoopback);
+        Stage("window", () => VerifyWindow(args[1]));
         if (args.Length == 4)
         {
             Stage("packagedStartup", () => VerifyStartup(args[3]));
             Stage("packagedGpuTest", () => VerifyGpuTest(args[3], args[1]));
         }
-        Stage("window", () => VerifyWindow(args[1]));
         File.WriteAllText(Path.Combine(args[1], "windows-smoke.json"),
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         return exit;
@@ -334,6 +335,11 @@ internal static partial class Program
         finally
         {
             if (!app.HasExited) { app.Kill(entireProcessTree: true); app.WaitForExit(); }
+            if (HasLiveCableFixture)
+            {
+                var journal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.system-playback.json");
+                new SystemPlayback(journal).Restore();
+            }
         }
     }
 
@@ -345,10 +351,18 @@ internal static partial class Program
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         string settings = Path.Combine(Path.GetFullPath(output), Guid.NewGuid().ToString("N"), "settings.json");
         var window = new MixerWindow(settings);
+        var defaults = HasLiveCableFixture ? ReadPlaybackDefaults() : null;
+        bool closed = false;
+        window.Closed += (_, _) => closed = true;
         try
         {
             window.Show();
-            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            var separation = window.SeparateButton;
+            Check(SpinWait.SpinUntil(() =>
+            {
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                return separation.IsEnabled;
+            }, 5000), "The startup audio route did not finish.");
             window.UpdateLayout();
             Check(window.IsLoaded && window.Title == "Separatit", "The native window did not load.");
             var tracks = window.FindName("Tracks") as StackPanel;
@@ -366,7 +380,14 @@ internal static partial class Program
                   window.FindName("SourceTitle") is TextBlock && window.FindName("SourceButton") is null &&
                   window.FindName("OutputButton") is Button &&
                   window.FindName("JamButton") is Button, "One or more primary controls are missing.");
-            VerifyMixerInteractions(window, output, settings);
+            if (defaults is not null)
+            {
+                var connected = ReadPlaybackDefaults();
+                Check(connected[0] == connected[1] && connected[0].Cable && connected[2] == defaults[2] &&
+                      Equals(window.OutputButton.Content, defaults[1].Name),
+                    "Startup must switch Windows to CABLE Input and keep the previous playback device inside Separatit.");
+            }
+            VerifyMixerInteractions(window, output, settings, !Equals(window.OutputButton.Content, window.Text("defaultOutput")));
             var image = Picture(window, Path.Combine(output, "mixer-window.png"));
             var outputButton = (Button)window.FindName("OutputButton");
             outputButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -378,7 +399,17 @@ internal static partial class Program
             Check(entries.Contains(window.Text("cableSupport")), "The VB-Audio license entry is missing from audio routing.");
             return new { status = "passed", size = new[] { image.PixelWidth, image.PixelHeight }, outputMenu = entries };
         }
-        finally { window.RequestQuit(); }
+        finally
+        {
+            window.RequestQuit();
+            Check(SpinWait.SpinUntil(() =>
+            {
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                return closed;
+            }, 5000), "The mixer did not finish quitting.");
+            if (defaults is not null)
+                Check(ReadPlaybackDefaults().SequenceEqual(defaults), "Quitting did not restore the previous Windows output.");
+        }
     }
 
     private static void Check(bool passed, string message)

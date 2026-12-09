@@ -13,7 +13,7 @@ public partial class MixerWindow
 {
     private static readonly string[] TourSteps = ["source", "separate", "vocals", "drums", "jam"];
     private int tourStep;
-    private Button? tourNext, tourSkip;
+    private Button? tourNext, tourSkip, tourRouting;
 
     private FrameworkElement TourTarget => tourStep switch
     {
@@ -53,7 +53,7 @@ public partial class MixerWindow
         TourLayer.SizeChanged -= TourResized;
         TourLayer.Visibility = Visibility.Collapsed;
         TourLayer.Children.Clear();
-        tourSkip = tourNext = null;
+        tourSkip = tourNext = tourRouting = null;
         finishedTour = true;
         SaveSettings();
         SeparateButton.Focus();
@@ -66,12 +66,12 @@ public partial class MixerWindow
         else if (e.Key == Key.Enter && !e.IsRepeat)
         {
             if (Keyboard.FocusedElement == tourSkip) FinishTour();
-            else if (Keyboard.FocusedElement == TourTarget) return false;
+            else if (Keyboard.FocusedElement == TourTarget || Keyboard.FocusedElement == tourRouting) return false;
             else AdvanceTour();
         }
         else if (e.Key == Key.Tab)
         {
-            FrameworkElement?[] stops = [TourTarget, tourSkip, tourNext];
+            FrameworkElement?[] stops = [TourTarget, tourRouting, tourSkip, tourNext];
             var order = stops.OfType<FrameworkElement>().Where(control => control.Focusable).ToArray();
             int index = Array.IndexOf(order, Keyboard.FocusedElement as FrameworkElement);
             int dir = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
@@ -109,6 +109,15 @@ public partial class MixerWindow
         body.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, FontSize = 15, FontWeight = FontWeights.SemiBold });
         body.Children.Add(new TextBlock { Text = instruction, TextWrapping = TextWrapping.Wrap, Foreground = BrushFor("Secondary"),
             FontSize = 12, Margin = new Thickness(0, 6, 0, 14) });
+        tourRouting = null;
+        if (tourStep == 0)
+        {
+            tourRouting = new Button { Content = Text("audioRouting"), Style = (Style)FindResource("TextButton"),
+                MinHeight = 24, FontSize = 12, Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetAutomationId(tourRouting, "tour.audioRouting");
+            tourRouting.Click += async (_, _) => await PickIsolation();
+            body.Children.Add(tourRouting);
+        }
         var actions = new DockPanel();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(buttons, Dock.Right);

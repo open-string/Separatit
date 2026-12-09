@@ -26,7 +26,7 @@ The active device appears beneath the source while separating.
 
 Run `Separatit-Windows-x64-Setup.exe` and open **Separatit** from the Start menu. Setup installs per user, includes the .NET desktop runtime and both models, and registers under **Settings → Apps → Installed apps**. The 5-step **Quick Tour** runs on first launch (replay in **Settings** or with `F1`).
 
-- **Source:** **System Audio**. Windows 11 supports process loopback. On Windows 10, configure an independent WASAPI capture endpoint in **Audio routing**.
+- **Source:** **System Audio**. If the basic VB-CABLE driver and a playback device are available, Separatit connects the cable on launch and plays through your usual speakers or headphones.
 - **Output:** Speakers or headphones. Its **Audio routing** submenu manages virtual outputs and VB-CABLE.
 - **Master volume:** Shared between the main window and tray (including Sing/Jam) and remembered across sessions.
 - **Sing/Jam:** Supports mic/audio-interface input, MIDI, or keyboard. Defaults to the 10-pad synth drum kit; also includes a built-in piano and x64 VST2/VST3 hosting (`Ctrl+Alt+E` or the sliders icon opens the plug-in editor). Choosing a mic prompts for headphones, routes playback to detected headphones (overridable without losing your usual output), and enables acoustic feedback cancellation (AFC).
@@ -39,7 +39,7 @@ Run `Separatit-Windows-x64-Setup.exe` and open **Separatit** from the Start menu
 ### Sending the mix to OBS or another app
 
 1. Open **Output → Audio routing → Install VB-CABLE**, approve the VB-Audio installer, click **Install Driver**, and restart Windows. *(Website builds fetch and verify the official installer on demand; local builds bundle the verified archive.)*
-2. Choose **Output → Audio routing → VB-CABLE → Other apps**.
+2. Release the cable under **Audio routing → System Audio**, keep speakers or headphones as your Windows default, then choose **Output → Audio routing → VB-CABLE → Other apps**.
 3. Select **CABLE Output** as the audio input in OBS or your receiving app.
 
 - **Channels:** Stereo VB-CABLE carries backing + MIDI/keyboard on **Channel 1** and only the Sing/Jam mic on **Channel 2** (silent when off). Mono carries the combined mix.
@@ -47,10 +47,9 @@ Run `Separatit-Windows-x64-Setup.exe` and open **Separatit** from the Start menu
 
 ### Separating System Audio
 
-1. Set **CABLE Input** as the Windows system output.
-2. Pick your speakers or headphones under **Output** in Separatit.
-3. Select the cable in **Audio routing**, then start separation.
-4. Restore Windows Sound settings when finished.
+Install the basic VB-CABLE from **Output → Audio routing**. Separatit sets it as the Windows system output at launch while keeping your speakers or headphones as the app output. Choose a different listening device under **Output**. On **Quit**, Separatit restores the Windows outputs it changed if they still point to the cable. Minimizing to the tray keeps the route active.
+
+For manual setup, select **CABLE Input** in Windows Sound settings and under **Output → Audio routing → System Audio** in Separatit. Select your speakers or headphones under **Output**, then start separation. A player with its own output setting should use its system default.
 
 On Windows 10, sending a separated mix to VB-CABLE requires **System Audio** with a separate capture endpoint. One basic VB-CABLE can either capture system audio or send the mix to another app; use a second virtual device to do both.
 

@@ -42,7 +42,7 @@ public partial class MixerWindow
 
     private void UpdateOutputTitle()
     {
-        string name = headphoneOutput is not null ? headphoneName! : outputTitle ?? Text("defaultOutput");
+        string name = headphoneOutput is not null ? headphoneName! : outputTitle ?? systemPlaybackOutput?.Name ?? Text("defaultOutput");
         OutputButton.Content = name;
         OutputButton.ToolTip = name;
         AutomationProperties.SetHelpText(OutputButton, name);
@@ -67,7 +67,7 @@ public partial class MixerWindow
         if (sendToCable) return null;
         try
         {
-            var headphones = Endpoints(DataFlow.Render).Where(e => e.Headphones && !e.IsCable && e.Id != isolation).ToArray();
+            var headphones = Endpoints(DataFlow.Render).Where(e => e.Headphones && !e.IsCable && e.Id != CaptureEndpoint).ToArray();
             if (headphones.Length == 0) return null;
             using var devices = new MMDeviceEnumerator();
             string? preferred = null;
