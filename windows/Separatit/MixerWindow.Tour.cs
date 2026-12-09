@@ -14,9 +14,9 @@ public partial class MixerWindow
     private int tourStep;
     private Button? tourNext, tourSkip;
 
-    private ButtonBase TourTarget => tourStep switch
+    private FrameworkElement TourTarget => tourStep switch
     {
-        0 => SourceButton, 1 => SeparateButton, 2 => tracks[0].MuteButton,
+        0 => SourceTitle, 1 => SeparateButton, 2 => tracks[0].MuteButton,
         3 => tracks[2].MuteButton, _ => JamButton
     };
 
@@ -55,7 +55,7 @@ public partial class MixerWindow
         tourSkip = tourNext = null;
         finishedTour = true;
         SaveSettings();
-        SourceButton.Focus();
+        SeparateButton.Focus();
     }
 
     private bool HandleTourKey(KeyEventArgs e)
@@ -70,8 +70,9 @@ public partial class MixerWindow
         }
         else if (e.Key == Key.Tab)
         {
-            ButtonBase[] order = tourSkip is null ? [TourTarget, tourNext!] : [TourTarget, tourSkip, tourNext!];
-            int index = Array.IndexOf(order, Keyboard.FocusedElement as ButtonBase);
+            FrameworkElement?[] stops = [TourTarget, tourSkip, tourNext];
+            var order = stops.OfType<FrameworkElement>().Where(control => control.Focusable).ToArray();
+            int index = Array.IndexOf(order, Keyboard.FocusedElement as FrameworkElement);
             int dir = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1;
             order[(index + dir + order.Length) % order.Length].Focus();
         }

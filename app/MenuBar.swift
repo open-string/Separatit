@@ -44,8 +44,8 @@ import SwiftUI
         self.mixer = mixer
         super.init()
         // Without a visible window, App Nap could slow the mix down.
-        mixer.$enabled.combineLatest(mixer.$practiceEnabled)
-            .map { separates, jams in separates || jams }
+        mixer.$enabled.combineLatest(mixer.$practiceEnabled, mixer.$recordingState)
+            .map { separates, jams, recording in separates || jams || recording.capturesAudio }
             .removeDuplicates()
             .sink { [weak self] in self?.keepAwake($0) }
             .store(in: &subscriptions)

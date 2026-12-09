@@ -352,10 +352,11 @@ internal static partial class Program
             Check(window.IsLoaded && window.Title == "Separatit", "The native window did not load.");
             var tracks = window.FindName("Tracks") as StackPanel;
             Check(tracks?.Children.OfType<Grid>().Count(item => item.IsVisible) == 4, "Four stem rows must be visible at startup.");
-            Check(window.FindName("RecordButton") is Button { IsVisible: false, IsEnabled: false },
-                "Practice recording must be unavailable outside Sing/Jam.");
+            Check(window.FindName("RecordButton") is Button { IsVisible: true, IsEnabled: true },
+                "Practice recording must start with the default mixer and no selected input.");
             Check(window.FindName("SeparateButton") is System.Windows.Controls.Primitives.ToggleButton &&
-                  window.FindName("SourceButton") is Button && window.FindName("OutputButton") is Button &&
+                  window.FindName("SourceTitle") is TextBlock && window.FindName("SourceButton") is null &&
+                  window.FindName("OutputButton") is Button &&
                   window.FindName("JamButton") is Button, "One or more primary controls are missing.");
             VerifyMixerInteractions(window, output, settings);
             var image = Picture(window, Path.Combine(output, "mixer-window.png"));

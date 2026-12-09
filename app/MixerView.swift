@@ -81,10 +81,8 @@ struct MixerView: View {
                 practiceControls
                     .padding(.top, 4)
             }
-            if model.practiceEnabled || model.recordingState != .idle || model.recordingIssue != nil {
-                RecordingControls(model: model, language: language)
-                    .padding(.top, 6)
-            }
+            RecordingControls(model: model, language: language)
+                .padding(.top, 6)
         }
         .padding(EdgeInsets(top: 12, leading: 36, bottom: 18, trailing: 24))
         .frame(width: 488)
@@ -106,11 +104,7 @@ struct MixerView: View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 9) {
-                    if CaptureSource.supportsProcessTaps {
-                        sourceMenu
-                    } else {
-                        RouteLabel(name: strings.systemAudio, direction: .input, hasMenu: false)
-                    }
+                    RouteLabel(name: language.practiceText("systemAudioOutput"), direction: .input, hasMenu: false)
                     separationIndicator
                 }
                 .tourTarget(.source)
@@ -120,43 +114,6 @@ struct MixerView: View {
             SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
                 .tourTarget(.separate)
                 .frame(height: 40)
-        }
-    }
-
-    private var sourceMenu: some View {
-        Menu {
-            Button { model.select(nil) } label: {
-                sourceChoice(strings.systemAudio, selected: model.sourceID == nil, symbol: "speaker.wave.2")
-            }
-            Divider()
-            if model.apps.isEmpty {
-                Text(strings.noApps)
-            }
-            ForEach(model.apps) { app in
-                Button { model.select(app) } label: {
-                    sourceChoice(app.name, selected: model.sourceID == app.id, image: app.icon)
-                }
-            }
-        } label: {
-            RouteLabel(name: model.sourceName ?? strings.systemAudio, direction: .input)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .help(strings.chooseSource)
-        .accessibilityLabel(strings.source)
-        .accessibilityValue(model.sourceName ?? strings.systemAudio)
-    }
-
-    @ViewBuilder private func sourceChoice(_ name: String, selected: Bool, image: NSImage? = nil, symbol: String = "app") -> some View {
-        if selected {
-            Label(name, systemImage: "checkmark")
-        } else if let image {
-            Label { Text(name) } icon: {
-                Image(nsImage: image).resizable().frame(width: 16, height: 16)
-            }
-        } else {
-            Label(name, systemImage: symbol)
         }
     }
 
@@ -514,7 +471,7 @@ struct RecordingControls: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(!model.canToggleRecording)
-                .help(language.practiceText(state == .idle && !model.canToggleRecording ? "recordingUnavailable" : state.actionKey))
+                .help(language.practiceText(state.actionKey))
                 if state.capturesAudio, let started = model.recordingStarted {
                     TimelineView(.periodic(from: started, by: 1)) { timeline in
                         let seconds = max(0, Int(timeline.date.timeIntervalSince(started)))
@@ -672,7 +629,7 @@ extension MixerModel {
         guard enabled else { return strings.stopped }
         return switch phase {
         case .idle, .starting: strings.connecting
-        case .waitingForApplication, .waiting: strings.waiting
+        case .waiting: strings.waiting
         case .mixing: strings.separating
         case .failed(let error): strings.message(error)
         }

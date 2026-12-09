@@ -62,11 +62,11 @@ struct MenuBarPanel: View {
 
     /// A short status names the source too. Waiting and errors are sentences, and stand alone.
     private var status: String {
-        let status = model.separationStatus(strings), source = model.sourceName ?? strings.systemAudio
+        let status = model.separationStatus(strings), source = language.practiceText("systemAudioOutput")
         guard model.enabled else { return "\(status) · \(source)" }
         return switch model.phase {
         case .idle, .starting, .mixing: "\(status) · \(source)"
-        case .waitingForApplication, .waiting, .failed: status
+        case .waiting, .failed: status
         }
     }
 

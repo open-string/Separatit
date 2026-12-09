@@ -11,7 +11,6 @@ enum RouteError: Error {
     }
 
     case noOutput
-    case sourceLost
     case interrupted
     case noAudio(suggestsPermission: Bool)
     case noFeedbackGuard
@@ -155,7 +154,7 @@ final class AudioRoute {
     private let controls: MixControls
     private let meters: MixMeters
     private var jamGain: JamGain
-    private var outputRate: Double = 0
+    private(set) var outputRate: Double = 0
     private let recording = OSAllocatedUnfairLock<OutputRecording?>(initialState: nil)
     private let recordingArmed = AtomicFlag()
     private let recordingError = AtomicFlag()
@@ -313,24 +312,20 @@ final class AudioRoute {
     var hasFailed: Bool { renderer?.workerFailed == true }
     var missedFrames: Int64 { renderer?.missedFrames ?? 0 }
     var recordingFailed: Bool { recordingError.load() }
+    var recordsStereo: Bool { rightChannel != nil }
 
-    func startRecording() throws {
-        guard proc != nil, renderer != nil, instrumentChannel != nil || midiMonitor != nil,
-              !recordingArmed.load() else { throw OutputRecording.Failure.unavailable }
-        let take = try OutputRecording(rate: outputRate, stereo: rightChannel != nil)
+    func attachRecording(_ take: OutputRecording) -> Bool {
+        guard proc != nil, take.matches(rate: outputRate, stereo: recordsStereo),
+              !recordingArmed.load() else { return false }
         recording.withLock { $0 = take }
         recordingError.store(false)
         recordingArmed.store(true)
+        return true
     }
 
-    func finishRecording(interrupted: Bool) throws -> RecordingTake? {
+    func detachRecording() {
         recordingArmed.store(false)
-        let take = recording.withLock { active in
-            let take = active
-            active = nil
-            return take
-        }
-        return try take?.finish(interrupted: interrupted)
+        recording.withLock { $0 = nil }
     }
 
     func stop() {

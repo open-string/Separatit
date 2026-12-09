@@ -14,6 +14,7 @@
 "headphonesConnected" = "Kopfhörer angeschlossen";
 "midiFailed" = "Das MIDI-Instrument konnte nicht geöffnet werden.";
 "virtualFailed" = "Der virtuelle Ausgang konnte nicht erstellt werden.";
+"systemAudioOutput" = "Systemaudio-Ausgabe";
 "systemAudioOnly" = "Trennt die Standardausgabe über einen virtuellen Audiotreiber.";
 "systemAudioDriver.title" = "Virtuellen Audiotreiber installieren?";
 "systemAudioDriver.message" = "Separatit benötigt den mitgelieferten Treiber, um Systemaudio auf diesem Mac zu trennen. macOS fragt nach der Zustimmung eines Administrators.";
@@ -58,7 +59,6 @@
 "dontSave" = "Nicht sichern";
 "cancel" = "Abbrechen";
 "recordingStatus" = "Aufnahme läuft";
-"recordingUnavailable" = "Starte die Trennung und wähle einen Sing/Jam-Eingang zum Aufnehmen aus.";
 "discardFailed" = "Die Aufnahme konnte nicht gelöscht werden.";
 "computerKeyboard" = "Computertastatur";
 "musicalTyping" = "Musiktastatur";
@@ -67,7 +67,7 @@
 "typingSustain" = "Haltepedal";
 "typingControls" = "Z/X Oktave · C/V Anschlag · 1/2 Bend · 3–8 Mod.";
 "tour.source.title" = "Spiel Audio ab.";
-"tour.source.body" = "Wähle eine App oder die Systemausgabe als Quelle.";
+"tour.source.body" = "Spiele Audio auf deinem Computer als Begleitung ab.";
 "tour.separate.title" = "Vier Spuren, live.";
 "tour.separate.body" = "Leg den Schalter um. Gesang, Bass, Schlagzeug und Andere, jede Spur mit eigener Lautstärke.";
 "tour.vocals.title" = "Gesang stumm, sing mit.";

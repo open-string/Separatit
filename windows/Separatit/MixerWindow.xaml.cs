@@ -34,16 +34,12 @@ public partial class MixerWindow : Window
     private bool quitting;
     private string? displayedStatus;
     private bool syncingSwitch;
-    private KeyValuePair<uint, string>[] sourceApps = [];
     private bool finishedTour;
     private string? outputTitle;
     private readonly DispatcherTimer meters;
     private readonly Typing typing;
     private bool separate, jam, changing;
-    private uint source;
-    private string? sourceTitle;
     private string? output, isolation, input;
-    private string? playerCable, dryPlayerCable;
     private bool sendToCable, installingCable;
     private int channel, midi = -1;
     private bool keyboard;
@@ -176,27 +172,12 @@ public partial class MixerWindow : Window
             foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Update(0);
     }
 
-    private Route CurrentRoute()
-    {
-        bool player = source != 0 && !sendToCable;
-        string? capture = player ? (separate ? playerCable : dryPlayerCable) : isolation;
-        return new Route(source, capture, headphoneOutput ?? output,
-            separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine, player && separate);
-    }
+    private Route CurrentRoute() => new(0, isolation, headphoneOutput ?? output,
+        separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine);
 
     private async Task ApplyRoute()
     {
         RefreshControls();
-        if (source != 0 && separate && !sendToCable)
-        {
-            var endpoints = Endpoints(DataFlow.Render);
-            // Prefer the basic cable already used for isolation, including an older setup.
-            var cable = endpoints.FirstOrDefault(e => e.IsCable && e.Id == isolation) ?? PrimaryCable(endpoints);
-            if (cable is null) throw new PlayerRoutingException("playerNeedsCable");
-            playerCable = cable.Id;
-            if (!SelectPlayerMonitor(endpoints, cable))
-                throw new PlayerRoutingException("chooseIndependentMonitor");
-        }
         await audio.Configure(CurrentRoute());
         RefreshControls();
     }
@@ -221,7 +202,6 @@ public partial class MixerWindow : Window
         };
         bool wasSeparating = separate;
         separate = false;
-        dryPlayerCable = wasSeparating ? playerRouting.OriginalCable(source) : null;
         if (wasSeparating && CurrentRoute().HasMonitor)
         {
             try
@@ -233,7 +213,6 @@ public partial class MixerWindow : Window
             catch (Exception) { }
         }
         jam = false;
-        dryPlayerCable = null;
         ClearHeadphones();
         try { await audio.Configure(CurrentRoute()); } catch { }
         RefreshControls();
@@ -310,73 +289,17 @@ public partial class MixerWindow : Window
     {
         if (changing || installingCable) return;
         bool previous = separate;
-        if (!separate)
+        if (!separate && (!sendToCable || !ProcessAudio.IsSupported))
         {
-            if (source == 0 && (!sendToCable || !ProcessAudio.IsSupported))
-            {
-                if (isolation is null) { if (!IsVisible) RestoreWindow(); await PickIsolation(); }
-                if (isolation is null || !HasIndependentOutput(headphoneOutput ?? output, isolation)) return;
-            }
-            else if (source != 0 && !sendToCable && PrimaryCable(Endpoints(DataFlow.Render)) is null)
-            {
-                if (!IsVisible) RestoreWindow();
-                if (MessageBox.Show(this, Text("playerNeedsCable"), "Separatit", MessageBoxButton.OKCancel,
-                    MessageBoxImage.Information) == MessageBoxResult.OK) await InstallCable();
-                if (PrimaryCable(Endpoints(DataFlow.Render)) is null) return;
-            }
+            if (isolation is null) { if (!IsVisible) RestoreWindow(); await PickIsolation(); }
+            if (isolation is null || !HasIndependentOutput(headphoneOutput ?? output, isolation)) return;
         }
         ShowNotice(null);
         await EditRoute(() =>
         {
-            dryPlayerCable = separate ? playerRouting.OriginalCable(source) : null;
             separate = !separate;
         });
         if (separate != previous) TourAction(SeparateButton);
-    }
-
-    private bool SelectPlayerMonitor(Endpoint[] endpoints, Endpoint cable)
-    {
-        using var devices = new MMDeviceEnumerator();
-        string? current = headphoneOutput ?? output;
-        if (current is null && devices.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
-        {
-            using var system = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            current = system.ID;
-        }
-        var speakers = endpoints.Where(e => !e.IsCable).ToArray();
-        if (speakers.Any(e => e.Id == current)) return true;
-        if (speakers.Length == 0) return false;
-
-        // Older setups used VB-CABLE as the Windows default. Keep Windows as it is
-        // and ask inside the mixer only if the listening device is ambiguous.
-        var playing = PlayerSessions.Read(devices, source, cable.Id).Where(s => s.Active).Select(s => s.Endpoint).ToHashSet();
-        var audible = speakers.Where(e => playing.Contains(e.Id)).ToArray();
-        Endpoint? chosen = audible.Length == 1 ? audible[0] : speakers.Length == 1 ? speakers[0] : null;
-        if (chosen is null)
-        {
-            if (!IsVisible) RestoreWindow();
-            var dialog = new Window { Owner = this, Title = Text("chooseOutput"), Width = 370,
-                SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            dialog.Resources.MergedDictionaries.Add(Resources);
-            dialog.SetResourceReference(BackgroundProperty, "Surface");
-            var choices = new StackPanel { Margin = new Thickness(16) };
-            foreach (var speaker in speakers)
-            {
-                var button = new Button { Content = speaker.Name, HorizontalContentAlignment = HorizontalAlignment.Left,
-                    Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 3, 0, 3) };
-                button.Click += (_, _) => { chosen = speaker; dialog.DialogResult = true; };
-                choices.Children.Add(button);
-            }
-            dialog.Content = choices;
-            dialog.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.DialogResult = false; };
-            if (dialog.ShowDialog() != true || chosen is null) return false;
-        }
-        output = chosen.Id;
-        outputTitle = chosen.Name;
-        UpdateOutputTitle();
-        SaveSettings();
-        return true;
     }
 
     private bool HasIndependentOutput(string? id, string isolated)
@@ -432,75 +355,6 @@ public partial class MixerWindow : Window
 
     private async void ShowKeyboard(object sender, RoutedEventArgs e) => await PickKeyboard();
 
-    private async void ShowSource(object sender, RoutedEventArgs e)
-    {
-        var menu = Menu(SourceButton);
-        void Populate()
-        {
-            menu.Items.Clear();
-            Add(menu, Text("systemAudio"), () => SetSource(0, Text("systemAudio")), source == 0);
-            if (sourceApps.Length > 0) menu.Items.Add(new Separator());
-            foreach (var app in sourceApps)
-                Add(menu, app.Value, () => SetSource(app.Key, app.Value), source == app.Key);
-        }
-        Populate();
-        menu.IsOpen = true;
-        try
-        {
-            var apps = await Task.Run(ListSourceApps);
-            if (quitting || SourceButton.ContextMenu != menu || sourceApps.SequenceEqual(apps)) return;
-            sourceApps = apps;
-            if (menu.IsOpen) Populate();
-        }
-        catch (Win32Exception error) { ShowNotice(error.Message); }
-    }
-
-    private static KeyValuePair<uint, string>[] ListSourceApps()
-    {
-        var entries = new Dictionary<uint, string>();
-        foreach (var process in Process.GetProcesses())
-        {
-            using (process)
-            {
-                try
-                {
-                    if (process.Id == Environment.ProcessId || process.MainWindowHandle == IntPtr.Zero) continue;
-                    string name = process.ProcessName;
-                    try
-                    {
-                        var description = process.MainModule?.FileVersionInfo.FileDescription;
-                        if (!string.IsNullOrWhiteSpace(description)) name = description;
-                    }
-                    catch (Win32Exception) { }
-                    entries[(uint)process.Id] = name;
-                }
-                catch (InvalidOperationException) { }
-                catch (Win32Exception) { }
-            }
-        }
-        return entries.OrderBy(item => item.Value, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.Key).ToArray();
-    }
-
-    private async Task SetSource(uint id, string title)
-    {
-        if (!ProcessAudio.IsSupported && sendToCable && id != 0)
-        {
-            ShowNotice(Text("olderWindowsCapture"));
-            return;
-        }
-        uint previous = source;
-        await EditRoute(() =>
-        {
-            source = id;
-            dryPlayerCable = id != 0 ? isolation : null;
-            if (id == 0 && isolation is null && !sendToCable) separate = false;
-            sourceTitle = id == 0 ? null : title;
-            SourceButton.Content = title;
-            SourceButton.ToolTip = title;
-        });
-        if (source != previous) TourAction(SourceButton);
-    }
-
     private void ShowOutput(object sender, RoutedEventArgs e)
     {
         var menu = Menu((Button)sender);
@@ -551,7 +405,7 @@ public partial class MixerWindow : Window
         if (changing) return;
         if (send && id is not null)
         {
-            if (!ProcessAudio.IsSupported && (source != 0 || (separate && isolation is null)))
+            if (!ProcessAudio.IsSupported && separate && isolation is null)
             {
                 ShowNotice(Text("olderWindowsCapture"));
                 return;
@@ -570,7 +424,7 @@ public partial class MixerWindow : Window
         {
             output = id;
             sendToCable = send;
-            if (!send && isolation is null && source == 0) separate = false;
+            if (!send && isolation is null) separate = false;
             headphoneOutput = null;
             outputTitle = id is null ? null : name;
             UpdateOutputTitle();
@@ -754,10 +608,8 @@ public partial class MixerWindow : Window
 
     private void UpdateLabels()
     {
-        SourceButton.Content = (sourceTitle ?? Text("systemAudio"));
-        AutomationProperties.SetName(SourceButton, Text("source"));
+        SourceTitle.Text = Text("systemAudioOutput");
         UpdateOutputTitle();
-        SourceButton.ToolTip = sourceTitle ?? Text("chooseSource");
         AutomationProperties.SetName(OutputButton, Text("chooseOutput"));
         if (keyboard || (input is null && midi < 0))
             InputButton.Content = Text(keyboard ? "computerKeyboard" : "chooseInput");
@@ -830,7 +682,7 @@ public partial class MixerWindow : Window
         if (dialog.ShowDialog() != true) return;
         if (disabled)
         {
-            await EditRoute(() => { isolation = null; if (source == 0 && !sendToCable) separate = false; });
+            await EditRoute(() => { isolation = null; if (!sendToCable) separate = false; });
             SaveSettings();
         }
         else if (choice.SelectedItem is Endpoint endpoint)

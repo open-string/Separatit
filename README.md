@@ -12,7 +12,7 @@
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit splitting a song into vocals, bass, drums and other, live"></p>
 
-Separatit listens to whatever is playing (the whole system, or one app such as a browser or music player) and splits it into four stereo stems in real time. Turn the vocals down and sing along, or mute the bass and play it yourself. Audio stays on your computer, where the bundled [S′ Balanced model based on SubRoformer](#model-and-citation) performs the separation.
+Separatit listens to whatever is playing and splits it into four stereo stems in real time. Turn the vocals down and sing along, or mute the bass and play it yourself. Audio stays on your computer, where the bundled [S′ Balanced model based on SubRoformer](#model-and-citation) performs the separation.
 
 | Platform | Status | Requirements |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ The macOS guide below describes version 0.2.0, build 16 in this repository. [Git
 
 [Watch the film · 44 s](https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s)
 
-- **Any source.** Separate the whole system output, or pick one running app.
+- **System audio.** Separate the sound playing on your computer.
 - **Four stems.** Vocals, bass, drums and other, each with its own volume, mute and level meter (−48 to 0 dBFS). Double-click a slider to return it to 100%.
 - On Mac, **Low Latency** adds about 337 ms (recommended for M4 or later), **Standard** about 417 ms and **Power Saving** about 577 ms. Power Saving is the default and uses the least GPU time. Your output device adds its own latency.
 - SCNet Lightweight uses the CPU and adds about 1157 ms on Mac.
@@ -69,9 +69,9 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
   </picture>
 </p>
 
-On **macOS 14.1–14.3**, Separatit offers to install its virtual audio driver when you first open the app if the driver is needed. If you choose **Later**, turning on separation opens the installer. After installation, turn on the switch to separate apps using the system’s default output. Choosing a single app requires macOS 14.4 or later.
+On **macOS 14.1–14.3**, Separatit offers to install its virtual audio driver when you first open the app if the driver is needed. If you choose **Later**, turning on separation opens the installer. After installation, turn on the switch to separate apps using the system’s default output.
 
-1. Separatit starts loading the selected separation model in the background when you open the app. On macOS 14.4 or later, allow system audio recording when macOS asks. The source defaults to **System Audio**, and you can choose a running app from the source menu.
+1. Separatit starts loading the selected separation model in the background when you open the app. On macOS 14.4 or later, allow system audio recording when macOS asks.
 2. Turn on the **Separatit** switch at the top right of the window and play some audio.
 3. Adjust the four tracks. The mix plays on the selected output, which follows the macOS default at first.
 

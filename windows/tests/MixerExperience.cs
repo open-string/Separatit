@@ -98,7 +98,22 @@ internal static partial class Program
         Check(!File.Exists(unsaved.Path), "Discard must delete the temporary take.");
         var empty = new OutputRecording(mix.Length);
         Check(empty.Finish().GetAwaiter().GetResult() is null, "An empty take must not offer an export.");
-        return new { status = "passed", stereo = true, singleMix = true, saveRetry = true, discarded = true };
+
+        using var idleMixer = new AudioMixer(new PlayerRouting(Path.Combine(output, Guid.NewGuid().ToString("N"), "routes.json")));
+        var idleRoute = new Route(0, null, null, false, false, null, 0, -1, false, null, false);
+        var idleRecording = idleMixer.StartRecording(idleRoute).GetAwaiter().GetResult();
+        Thread.Sleep(90);
+        var silent = idleMixer.FinishRecording(idleRecording).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("Recording without a device selection must produce a take.");
+        try
+        {
+            using var wave = new WaveFileReader(silent.Path);
+            Check(wave.SampleCount >= Rate * .05, "The idle recording clock did not advance.");
+            for (int frame = 0; frame < wave.SampleCount; frame++)
+                Check(wave.ReadNextSampleFrame().All(sample => sample == 0), "An idle take included unrelated audio.");
+        }
+        finally { silent.Discard(); }
+        return new { status = "passed", stereo = true, singleMix = true, saveRetry = true, discarded = true, noInput = true };
     }
 
     private static IEnumerable<T> Children<T>(DependencyObject parent) where T : DependencyObject
@@ -250,21 +265,18 @@ internal static partial class Program
         Check(reopened.Engine == EngineMode.Gpu, "GPU preference did not survive reopening.");
         reopened.RequestQuit();
         window.SetLanguage("de");
-        var source = (Button)window.FindName("SourceButton");
+        var source = (TextBlock)window.FindName("SourceTitle");
         var outputPicker = (Button)window.FindName("OutputButton");
-        foreach (var picker in new[] { source, outputPicker })
-        {
-            var chevron = Children<System.Windows.Shapes.Path>(picker).Single(path => path.Name == "PickerChevron");
-            var center = chevron.TranslatePoint(new Point(0, chevron.ActualHeight / 2), picker).Y;
-            Check(Math.Abs(center - picker.ActualHeight / 2) < 1, "Dropdown chevron is off center.");
-        }
+        var chevron = Children<System.Windows.Shapes.Path>(outputPicker).Single(path => path.Name == "PickerChevron");
+        var center = chevron.TranslatePoint(new Point(0, chevron.ActualHeight / 2), outputPicker).Y;
+        Check(Math.Abs(center - outputPicker.ActualHeight / 2) < 1, "Dropdown chevron is off center.");
         var settingsButton = (Button)window.FindName("SettingsButton");
         Check(settingsButton.Content is System.Windows.Shapes.Path { Fill: not null, Data: not null },
             "Settings must use a visible gear path.");
-        source.Content = "A very long application name to exercise the compact mixer at its fixed width";
+        source.Text = "A very long translated input title to exercise the compact mixer at its fixed width";
         window.UpdateLayout();
         double right = source.TranslatePoint(new Point(source.ActualWidth, 0), window).X;
-        Check(right <= separation.TranslatePoint(new Point(), window).X, "Long source name covered the separation switch.");
+        Check(right <= separation.TranslatePoint(new Point(), window).X, "Long input title covered the separation switch.");
         window.SetLanguage("en");
         window.SetAppearance("Light");
         window.ResetMix();

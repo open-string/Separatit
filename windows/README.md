@@ -14,7 +14,7 @@ The audio host uses WASAPI and WinMM MIDI.
 
 Run `Separatit-Windows-x64-Setup.exe` and launch **Separatit** from the Start menu. Setup installs for the current user, includes the Windows desktop runtime and model weights, and adds an entry to **Settings → Apps → Installed apps** for removal. The mixer opens a quick tour on first launch. Open it again from Settings or with **F1**. The mixer supports Windows x64 VST2 and VST3 instruments.
 
-- **Source** selects System Audio or a running application. Windows 11 supports process loopback. Windows 10 captures an independent playback endpoint through WASAPI. For a single player on Windows 10, keep VB-CABLE dedicated to that player and choose speakers or headphones for the mixer output. For System Audio, configure the capture endpoint in **Audio routing**. Sending a separated mix to VB-CABLE on Windows 10 requires System Audio and a separate capture endpoint.
+- **System Audio Output** uses the system playback route. Configure the capture endpoint in **Audio routing**. Sending a separated mix to VB-CABLE on Windows 10 requires a separate capture endpoint.
 - **Output** selects the speakers or headphones you hear. Its Audio routing submenu contains the virtual outputs and driver setup.
 - **Master volume** in the mixer and tray changes the final Separatit mix, including Sing/Jam. Both controls share the same level and mute. The mixer remembers them when you quit.
 - **Sing/Jam** accepts an audio-interface input, a MIDI controller or the computer keyboard. The default synth drum kit has ten clickable pads. The instrument menu also offers the built-in piano and installed Windows VST2 or VST3 instruments. The Sing/Jam fader controls live monitoring, and the sliders button opens the selected plug-in editor.
@@ -23,12 +23,6 @@ Run `Separatit-Windows-x64-Setup.exe` and launch **Separatit** from the Start me
 The selected separation model preloads in the background. Closing or minimizing the mixer keeps audio running when the system tray is enabled. Click its icon for levels, mute and start/stop. A green dot at the lower left means the engine is running. Right-click to reopen or quit.
 
 Choosing a microphone asks you to confirm your headphones before monitoring starts. While using the mic, Windows headphones can become the temporary playback device. Selecting a different output overrides that choice. The mixer keeps your usual output preference for the next session.
-
-## Listening to a player
-
-Choose a running player under **Source**, then turn **Separatit** on. With VB-CABLE installed, the mixer temporarily sends that player's Windows playback to the cable and plays the separated mix on the selected speakers or headphones. The first time a driver is needed, the switch offers the VB-Audio installer. Windows may require a restart.
-
-Turning the switch off, choosing another player, or quitting from the tray restores the player's previous Windows output, including a preference to follow the system default. Keyboard volume keys control the speakers when they are the Windows default. If an older setup already sent the player to the cable, the mixer monitors its original audio while open. A player configured to use a fixed device may need **Default** in its own playback settings.
 
 ## Sending to another app
 
@@ -40,7 +34,7 @@ In Separatit, choose **Output → Audio routing → VB-CABLE → Other apps**. T
 - Keep your speakers or headphones as the Windows default.
 - When Separate is off, Separatit sends the original source.
 
-For the **System Audio** source, configure the whole-system route separately:
+To listen to the separated system mix through speakers or headphones:
 
 1. Select **CABLE Input** as the Windows system output.
 2. In Separatit, choose your speakers under **Output**.

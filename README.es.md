@@ -12,7 +12,7 @@
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit separa una canción en voces, bajo, batería y otros en directo"></p>
 
-Separatit escucha lo que se está reproduciendo (todo el sistema o una sola app, como un navegador o un reproductor de música) y lo divide en cuatro pistas estéreo en tiempo real. Baja las voces y canta encima, o silencia el bajo y tócalo tú. El audio se procesa en tu ordenador con el [modelo S′ Balanced basado en SubRoformer](#modelo-y-cita).
+Separatit escucha lo que se está reproduciendo y lo divide en cuatro pistas estéreo en tiempo real. Baja las voces y canta encima, o silencia el bajo y tócalo tú. El audio se procesa en tu ordenador con el [modelo S′ Balanced basado en SubRoformer](#modelo-y-cita).
 
 | Plataforma | Estado | Requisitos |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ La guía de macOS describe la versión 0.2.0, build 16, de este repositorio. [Ve
 
 [Ver la demo · 44 s](https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s)
 
-- **Cualquier fuente.** Separa toda la salida del sistema o elige una app en ejecución.
+- **Salida de audio del sistema.** Separa el sonido que se reproduce en tu ordenador.
 - **Cuatro pistas.** Voces, bajo, batería y otros, cada una con su volumen, su silencio y su medidor de nivel (−48 a 0 dBFS). Haz doble clic en un regulador para volver al 100 %.
 - En el Mac puedes elegir entre tres latencias de separación por GPU. **Baja latencia** añade unos 337 ms (se recomienda un M4 o posterior), **Estándar** unos 417 ms y **Ahorro de energía** unos 577 ms. Este último es el ajuste predeterminado y el que menos GPU utiliza. A esto se suma la latencia del dispositivo de salida.
 - En Mac, el modo ligero ejecuta SCNet en la CPU con unos 1157 ms de latencia.
@@ -50,9 +50,9 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
   </picture>
 </p>
 
-En **macOS 14.1–14.3**, Separatit ofrece instalar el controlador de audio virtual al abrir la app por primera vez si hace falta. Si eliges **Más tarde**, al activar la separación se abrirá el instalador. Tras la instalación, activa el interruptor para separar el audio reproducido por la salida predeterminada del sistema. Para elegir una app concreta se requiere macOS 14.4 o posterior.
+En **macOS 14.1–14.3**, Separatit ofrece instalar el controlador de audio virtual al abrir la app por primera vez si hace falta. Si eliges **Más tarde**, al activar la separación se abrirá el instalador. Tras la instalación, activa el interruptor para separar el audio reproducido por la salida predeterminada del sistema.
 
-1. Al abrir la aplicación, Separatit empieza a cargar en segundo plano el modelo del modo seleccionado. En macOS 14.4 o posterior, permite la grabación del audio del sistema cuando macOS lo pida. La fuente predeterminada es **Audio del sistema**, y puedes elegir una app en ejecución en el menú de fuentes.
+1. Al abrir la aplicación, Separatit empieza a cargar en segundo plano el modelo del modo seleccionado. En macOS 14.4 o posterior, permite la grabación del audio del sistema cuando macOS lo pida.
 2. Activa el interruptor **Separatit** de la parte superior derecha de la ventana y reproduce algo.
 3. Ajusta las cuatro pistas. La mezcla suena por la salida seleccionada, que al principio sigue la salida predeterminada de macOS.
 

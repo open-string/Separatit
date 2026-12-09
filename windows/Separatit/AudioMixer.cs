@@ -15,6 +15,8 @@ internal record Route(uint Process, string? IsolationEndpoint, string? Output, b
     bool SynthDrums = false, EngineMode Engine = EngineMode.Automatic, bool RedirectPlayer = false)
 {
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
+    internal bool RendersAudio => Separate || HasMonitor ||
+        (Jam && (Input is not null || ComputerKeys || MidiDevice >= 0));
     internal bool CaptureEndpoint(bool processLoopback) =>
         IsolationEndpoint is not null && (Process == 0 || !processLoopback);
 }
@@ -72,8 +74,6 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     internal event Action<OutputRecording>? RecordingInterrupted;
     internal string? ActiveDevice { get; private set; }
     internal int LatencyMilliseconds { get; private set; }
-    internal bool CanRecord => SeparationRunning && applied is { Jam: true } route &&
-        (route.Input is not null || route.ComputerKeys || route.MidiDevice >= 0);
 
     internal void SetTrack(int index, int volume, bool mute)
     {
@@ -87,14 +87,26 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         midi.Enqueue(((uint)(velocity == 0 ? 0x80 : 0x90) << 16) | ((uint)note << 8) | (uint)velocity);
     internal void Midi(uint message) => midi.Enqueue(message);
 
-    internal OutputRecording StartRecording()
+    internal async Task<OutputRecording> StartRecording(Route route)
     {
-        if (!CanRecord || Volatile.Read(ref recording) is not null)
-            throw new InvalidOperationException("The practice mix is unavailable.");
+        if (Volatile.Read(ref recording) is not null)
+            throw new InvalidOperationException("A practice recording is already active.");
         var take = new OutputRecording(Block * 2);
         Volatile.Write(ref recording, take);
-        if (!CanRecord) InterruptRecording(take);
-        return take;
+        try
+        {
+            await Configure(route);
+            return take;
+        }
+        catch
+        {
+            try
+            {
+                if (await FinishRecording(take) is { } failed) RecordingTake.TryDelete(failed.Path);
+            }
+            catch (Exception error) { Debug.WriteLine(error); }
+            throw;
+        }
     }
 
     internal Task<RecordingTake?> FinishRecording(OutputRecording take)
@@ -113,7 +125,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         await changes.WaitAsync();
         try
         {
-            if (worker is { IsCompleted: false } && applied is not null && route == (applied with { Engine = route.Engine }) &&
+            if (route.RendersAudio && worker is { IsCompleted: false } && applied is not null &&
+                route == (applied with { Engine = route.Engine }) &&
                 (route.Engine == applied.Engine || !route.Separate ||
                  await Task.Run(() => NativeAudio.RoutingMode(route.Engine) == NativeAudio.RoutingMode(applied.Engine))))
             {
@@ -122,14 +135,38 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             }
             await StopRoute();
             applied = route;
-            if (!route.Separate && !route.HasMonitor && !route.Jam) return;
+            var idleTake = route.RendersAudio ? null : Volatile.Read(ref recording);
+            if (!route.RendersAudio && idleTake is null) return;
             cancellation = new CancellationTokenSource();
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var token = cancellation.Token;
-            worker = Task.Factory.StartNew(() => Run(route, token, ready), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            worker = Task.Factory.StartNew(() =>
+            {
+                if (idleTake is null) Run(route, token, ready);
+                else RunSilentRecording(idleTake, token, ready);
+            }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             await ready.Task;
         }
         finally { changes.Release(); }
+    }
+
+    private void RunSilentRecording(OutputRecording take, CancellationToken token, TaskCompletionSource ready)
+    {
+        var silence = new float[Block * 2];
+        var clock = Stopwatch.StartNew();
+        long elapsedFrames = 0;
+        while (!token.IsCancellationRequested && ReferenceEquals(Volatile.Read(ref recording), take))
+        {
+            if (elapsedFrames > clock.Elapsed.TotalSeconds * Rate)
+            {
+                token.WaitHandle.WaitOne(3);
+                continue;
+            }
+            if (!take.Append(silence, splitVirtualTracks: false)) { InterruptRecording(take); break; }
+            elapsedFrames += Block;
+            ready.TrySetResult();
+        }
+        ready.TrySetResult();
     }
 
     private async Task StopRoute()
@@ -248,7 +285,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         finally
         {
             SeparationRunning = false;
-            InterruptRecording(Volatile.Read(ref recording));
+            if (!cancellationToken.IsCancellationRequested) InterruptRecording(Volatile.Read(ref recording));
             ActiveDevice = null;
             if (afc != IntPtr.Zero) NativeAudio.sep_afc_close(afc);
             if (drums != IntPtr.Zero) NativeAudio.sep_drums_close(drums);

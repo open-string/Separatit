@@ -146,9 +146,8 @@
    <StackPanel>
     <DockPanel LastChildFill="True" HorizontalAlignment="Left">
      <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
-     <Button x:Name="SourceButton" Content="System Audio" FontSize="18" FontWeight="SemiBold"
-        Foreground="{DynamicResource Ink}" Style="{StaticResource PickerButton}" Click="ShowSource"
-        AutomationProperties.Name="Source" />
+     <TextBlock x:Name="SourceTitle" Text="System Audio Output" FontSize="18" FontWeight="SemiBold"
+        Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
     </DockPanel>
     <TextBlock x:Name="SourceLabel" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Source" />
    </StackPanel>
@@ -183,7 +182,7 @@
    <Button x:Name="PluginButton" Visibility="Collapsed" Content="☷" Width="25" FontSize="14"
     Style="{StaticResource QuietButton}" Click="ShowPlugin" ToolTip="Edit Plug-in" AutomationProperties.Name="Edit Plug-in" />
   </WrapPanel>
-  <StackPanel x:Name="RecordingControls" Visibility="Collapsed" Margin="0,6,0,0">
+  <StackPanel Margin="0,6,0,0">
    <WrapPanel>
     <Button x:Name="RecordButton" Content="Record Practice Mix" Click="ToggleRecording" Height="24" Padding="8,0"
       FontSize="12" Style="{StaticResource QuietButton}" Background="{DynamicResource Circle}"

@@ -27,6 +27,7 @@ final class OutputRecording: @unchecked Sendable {
     private static let capacity = 4096
     private let url: URL
     private let channels: Int
+    let sampleRate: Double
     private let samples: UnsafeMutablePointer<Float>
     private var file: ExtAudioFileRef?
     private var wroteAudio = false
@@ -56,6 +57,7 @@ final class OutputRecording: @unchecked Sendable {
         }
         self.url = url
         self.channels = channels
+        sampleRate = rate
         file = opened
         samples = .allocate(capacity: Self.capacity * channels)
         samples.initialize(repeating: 0, count: Self.capacity * channels)
@@ -68,8 +70,12 @@ final class OutputRecording: @unchecked Sendable {
         if !handedOff { try? FileManager.default.removeItem(at: url) }
     }
 
+    func matches(rate: Double, stereo: Bool) -> Bool {
+        sampleRate == rate && channels == (stereo ? 2 : 1)
+    }
+
     func append(_ left: AudioChannel, _ right: AudioChannel?, splitVirtualTracks: Bool) {
-        guard let file, writeError == noErr else { return }
+        guard writeError == noErr else { return }
         let frames = min(left.frames, right?.frames ?? left.frames)
         var offset = 0
         while offset < frames {
@@ -86,14 +92,30 @@ final class OutputRecording: @unchecked Sendable {
             } else {
                 for frame in 0..<count { samples[frame] = left[offset + frame] }
             }
-            let buffer = AudioBuffer(mNumberChannels: UInt32(channels), mDataByteSize: UInt32(count * channels * 4),
-                                     mData: samples)
-            var list = AudioBufferList(mNumberBuffers: 1, mBuffers: buffer)
-            writeError = ExtAudioFileWriteAsync(file, UInt32(count), &list)
-            guard writeError == noErr else { return }
-            wroteAudio = true
+            guard write(count) else { return }
             offset += count
         }
+    }
+
+    // No audio route is needed to record silence at the selected output format.
+    func appendSilence(_ frames: Int) {
+        samples.update(repeating: 0, count: min(Self.capacity, frames) * channels)
+        var remaining = frames
+        while remaining > 0 {
+            let count = min(Self.capacity, remaining)
+            guard write(count) else { return }
+            remaining -= count
+        }
+    }
+
+    private func write(_ count: Int) -> Bool {
+        guard let file, writeError == noErr else { return false }
+        let buffer = AudioBuffer(mNumberChannels: UInt32(channels), mDataByteSize: UInt32(count * channels * 4),
+                                 mData: samples)
+        var list = AudioBufferList(mNumberBuffers: 1, mBuffers: buffer)
+        writeError = ExtAudioFileWriteAsync(file, UInt32(count), &list)
+        if writeError == noErr { wroteAudio = true }
+        return writeError == noErr
     }
 
     func finish(interrupted: Bool) throws -> RecordingTake? {

@@ -25,11 +25,13 @@ public partial class MixerWindow
             await FinishRecording(active, interrupted: false, save: true);
         else if (pendingRecording is not null)
             await SaveRecording();
-        else if (!changing && jam && audio.CanRecord)
+        else if (!changing)
         {
+            recordingBusy = true;
+            RefreshControls();
             try
             {
-                recording = audio.StartRecording();
+                recording = await audio.StartRecording(CurrentRoute());
                 recordingStarted = Environment.TickCount64;
                 displayedRecordingSeconds = -1;
                 recordingNotice = null;
@@ -39,7 +41,7 @@ public partial class MixerWindow
                 Debug.WriteLine(error);
                 recordingNotice = "recordFailed";
             }
-            RefreshControls();
+            finally { RecordingOperationFinished(); }
         }
     }
 
@@ -143,12 +145,9 @@ public partial class MixerWindow
     {
         bool capturing = recording is not null;
         bool unsaved = pendingRecording is not null;
-        RecordingControls.Visibility = jam || capturing || unsaved || recordingBusy || recordingNotice is not null
-            ? Visibility.Visible : Visibility.Collapsed;
         RecordButton.Content = RecordingAction;
-        RecordButton.IsEnabled = !recordingBusy && (capturing || unsaved || (!changing && jam && audio.CanRecord));
-        RecordButton.ToolTip = capturing || unsaved || RecordButton.IsEnabled
-            ? RecordingAction + " (Ctrl+Shift+R)" : Text("recordingUnavailable");
+        RecordButton.IsEnabled = !recordingBusy && (capturing || unsaved || !changing);
+        RecordButton.ToolTip = RecordingAction + " (Ctrl+Shift+R)";
         DiscardButton.Content = Text("discardRecording");
         DiscardButton.Visibility = unsaved ? Visibility.Visible : Visibility.Collapsed;
         DiscardButton.IsEnabled = !recordingBusy;

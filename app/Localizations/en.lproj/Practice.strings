@@ -14,6 +14,7 @@
 "headphonesConnected" = "Headphones connected";
 "midiFailed" = "Couldn’t open the MIDI instrument.";
 "virtualFailed" = "Couldn’t create the virtual output.";
+"systemAudioOutput" = "System Audio Output";
 "systemAudioOnly" = "Separates the system’s default output through a virtual audio driver.";
 "systemAudioDriver.title" = "Install the virtual audio driver?";
 "systemAudioDriver.message" = "Separatit needs the included driver to separate system audio on this Mac. macOS will ask for administrator approval.";
@@ -58,7 +59,6 @@
 "dontSave" = "Don’t Save";
 "cancel" = "Cancel";
 "recordingStatus" = "Recording";
-"recordingUnavailable" = "Start separation and choose a Sing/Jam input to record.";
 "discardFailed" = "Couldn’t delete the recording.";
 "computerKeyboard" = "Computer Keyboard";
 "musicalTyping" = "Musical Typing";
@@ -67,7 +67,7 @@
 "typingSustain" = "Sustain";
 "typingControls" = "Z/X Octave · C/V Velocity · 1/2 Bend · 3–8 Mod";
 "tour.source.title" = "Play audio.";
-"tour.source.body" = "Choose an app or your system output as the source.";
+"tour.source.body" = "Play audio on your computer to use it as the backing.";
 "tour.separate.title" = "Four stems, live.";
 "tour.separate.body" = "Flip the switch. Vocals, bass, drums and other, each with its own volume.";
 "tour.vocals.title" = "Mute the vocals, sing along.";

@@ -14,6 +14,7 @@
 "headphonesConnected" = "耳机已接入";
 "midiFailed" = "无法启动 MIDI 音源。";
 "virtualFailed" = "无法创建虚拟输出。";
+"systemAudioOutput" = "系统音频输出";
 "systemAudioOnly" = "通过虚拟声卡分离系统默认输出。";
 "systemAudioDriver.title" = "安装虚拟声卡？";
 "systemAudioDriver.message" = "Separatit 需要随附的虚拟声卡来分离这台 Mac 的系统音频。安装时需要管理员授权。";
@@ -58,7 +59,6 @@
 "dontSave" = "不保存";
 "cancel" = "取消";
 "recordingStatus" = "正在录音";
-"recordingUnavailable" = "开启分离并选择 Sing/Jam 输入后即可录音。";
 "discardFailed" = "无法删除录音。";
 "computerKeyboard" = "电脑键盘";
 "musicalTyping" = "音乐键盘";
@@ -67,7 +67,7 @@
 "typingSustain" = "延音";
 "typingControls" = "Z/X 八度 · C/V 力度 · 1/2 弯音 · 3–8 调制";
 "tour.source.title" = "播放音频。";
-"tour.source.body" = "选择一个应用或系统输出作为音源。";
+"tour.source.body" = "播放电脑上的声音，Separatit 会以系统音频作为伴奏。";
 "tour.separate.title" = "实时，分成四轨。";
 "tour.separate.body" = "打开开关。人声、贝斯、鼓和其他乐器，各有自己的音量。";
 "tour.vocals.title" = "静音人声，跟着唱。";

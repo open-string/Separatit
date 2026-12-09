@@ -80,7 +80,7 @@ public partial class MixerWindow
         }
         if (trayPanel is null) return;
         trayStatus!.Text = recording is not null ? Text("recordingStatus") :
-            status == Text("waiting") ? status : status + " · " + (sourceTitle ?? Text("systemAudio"));
+            status == Text("waiting") ? status : status + " · " + Text("systemAudioOutput");
         trayStatus.ToolTip = trayStatus.Text;
         traySwitch!.ToolTip = Text(separate ? "stop" : "start");
         System.Windows.Automation.AutomationProperties.SetName(traySwitch, (string)traySwitch.ToolTip);

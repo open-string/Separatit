@@ -12,7 +12,7 @@
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit trennt einen Song live in Gesang, Bass, Schlagzeug und Andere"></p>
 
-Separatit hört mit, was gerade abgespielt wird (das ganze System oder eine einzelne App wie einen Browser oder Musikplayer), und teilt es in Echtzeit in vier Stereospuren auf. Dreh den Gesang leiser und sing mit, oder schalte den Bass stumm und spiel ihn selbst. Dein Audio bleibt auf deinem Rechner. Dort übernimmt das mitgelieferte [SubRoformer-Modell S′ Balanced](#modell-und-quellen) die Trennung.
+Separatit hört mit, was gerade abgespielt wird, und teilt es in Echtzeit in vier Stereospuren auf. Dreh den Gesang leiser und sing mit, oder schalte den Bass stumm und spiel ihn selbst. Dein Audio bleibt auf deinem Rechner. Dort übernimmt das mitgelieferte [SubRoformer-Modell S′ Balanced](#modell-und-quellen) die Trennung.
 
 | Plattform | Status | Voraussetzungen |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Die folgende Mac-Anleitung bezieht sich auf Version 0.2.0, Build 16 in diesem Re
 
 [Demo ansehen · 44 s](https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s)
 
-- **Jede Quelle.** Trenne die gesamte Systemausgabe oder wähle eine laufende App aus.
+- **Systemaudio-Ausgabe.** Trenne den Ton, der auf deinem Computer abgespielt wird.
 - **Vier Spuren.** Gesang, Bass, Schlagzeug und Andere, jeweils mit eigener Lautstärke, Stummschaltung und Pegelanzeige (−48 bis 0 dBFS). Ein Doppelklick auf einen Regler setzt ihn auf 100 % zurück.
 - Auf dem Mac stehen drei GPU-Latenzstufen zur Wahl. **Niedrige Latenz** liegt bei etwa 337 ms (empfohlen ab M4), **Standard** bei 417 ms und **Energie sparen** bei 577 ms. Der voreingestellte Energiesparmodus benötigt am wenigsten GPU-Zeit. Hinzu kommt die Latenz des Ausgabegeräts.
 - Auf dem Mac läuft SCNet im Modus „Leicht“ auf der CPU mit etwa 1157 ms Latenz.
@@ -50,9 +50,9 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
   </picture>
 </p>
 
-Unter **macOS 14.1–14.3** bietet Separatit beim ersten Öffnen an, den virtuellen Audiotreiber zu installieren, sofern er benötigt wird. Wenn du **Später** wählst, öffnet sich das Installationsprogramm beim Aktivieren der Trennung. Schalte nach der Installation die Trennung ein, um Audio der Standardausgabe zu trennen. Die Wahl einer einzelnen App erfordert macOS 14.4 oder neuer.
+Unter **macOS 14.1–14.3** bietet Separatit beim ersten Öffnen an, den virtuellen Audiotreiber zu installieren, sofern er benötigt wird. Wenn du **Später** wählst, öffnet sich das Installationsprogramm beim Aktivieren der Trennung. Schalte nach der Installation die Trennung ein, um Audio der Standardausgabe zu trennen.
 
-1. Beim Öffnen der App wird das Modell für die gewählte Latenzstufe im Hintergrund geladen. Erlaube unter macOS 14.4 oder neuer die Aufnahme von Systemaudio, wenn macOS danach fragt. Als Quelle ist **Systemaudio** voreingestellt. Im Quellenmenü kannst du eine laufende App auswählen.
+1. Beim Öffnen der App wird das Modell für die gewählte Latenzstufe im Hintergrund geladen. Erlaube unter macOS 14.4 oder neuer die Aufnahme von Systemaudio, wenn macOS danach fragt.
 2. Schalte oben rechts im Fenster den Schalter **Separatit** ein und spiel etwas ab.
 3. Stell die vier Spuren ein. Der Mix wird über das ausgewählte Ausgabegerät wiedergegeben, das anfangs der Standardausgabe von macOS folgt.
 

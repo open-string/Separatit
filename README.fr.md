@@ -12,7 +12,7 @@
 
 <p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit sépare un morceau en voix, basse, batterie et autres, en direct"></p>
 
-Separatit écoute ce qui est en cours de lecture (tout le système, ou une seule app comme un navigateur ou un lecteur de musique) et le sépare en temps réel en quatre pistes stéréo. Baissez la voix pour chanter par-dessus ou coupez la basse pour la jouer vous-même. Le son est traité sur votre machine par le [modèle S′ Balanced dérivé de SubRoformer](#modèle-et-référence).
+Separatit écoute ce qui est en cours de lecture et le sépare en temps réel en quatre pistes stéréo. Baissez la voix pour chanter par-dessus ou coupez la basse pour la jouer vous-même. Le son est traité sur votre machine par le [modèle S′ Balanced dérivé de SubRoformer](#modèle-et-référence).
 
 | Plateforme | État | Configuration requise |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Le guide macOS ci-dessous décrit la version 0.2.0, build 16, de ce dépôt. [Ve
 
 [Voir la démo · 44 s](https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s)
 
-- **N’importe quelle source.** Séparez toute la sortie du système, ou choisissez une app en cours d’exécution.
+- **Sortie audio du système.** Séparez le son lu sur votre ordinateur.
 - **Quatre pistes.** Voix, basse, batterie et autres, chacune avec son volume, sa coupure du son et son indicateur de niveau (−48 à 0 dBFS). Double-cliquez sur un curseur pour le ramener à 100 %.
 - Sur Mac, le mode **Faible latence** ajoute environ 337 ms (M4 ou plus récent conseillé), le mode **Standard** environ 417 ms et le mode **Économie d’énergie** environ 577 ms. Ce dernier, activé par défaut, sollicite le moins le GPU. La latence du périphérique de sortie s’y ajoute.
 - Sur Mac, le mode léger exécute SCNet sur le processeur avec environ 1157 ms de latence.
@@ -50,9 +50,9 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
   </picture>
 </p>
 
-Sur **macOS 14.1–14.3**, Separatit propose d’installer son pilote audio virtuel à la première ouverture de l’app s’il est nécessaire. Si vous choisissez **Plus tard**, activez la séparation pour ouvrir le programme d’installation. Après l’installation, activez l’interrupteur pour séparer l’audio lu sur la sortie par défaut du système. Sélectionner une seule app nécessite macOS 14.4 ou une version ultérieure.
+Sur **macOS 14.1–14.3**, Separatit propose d’installer son pilote audio virtuel à la première ouverture de l’app s’il est nécessaire. Si vous choisissez **Plus tard**, activez la séparation pour ouvrir le programme d’installation. Après l’installation, activez l’interrupteur pour séparer l’audio lu sur la sortie par défaut du système.
 
-1. Dès l’ouverture de l’application, Separatit charge en arrière-plan le modèle du mode sélectionné. Sur macOS 14.4 ou une version ultérieure, autorisez l’enregistrement de l’audio système lorsque macOS le demande. La source par défaut est **Audio du système**, et le menu des sources permet de choisir une app en cours d’exécution.
+1. Dès l’ouverture de l’application, Separatit charge en arrière-plan le modèle du mode sélectionné. Sur macOS 14.4 ou une version ultérieure, autorisez l’enregistrement de l’audio système lorsque macOS le demande.
 2. Activez l’interrupteur **Separatit** en haut à droite de la fenêtre et lancez la lecture.
 3. Réglez les quatre pistes. Le mix est joué sur la sortie sélectionnée, qui suit au départ la sortie par défaut de macOS.
 
