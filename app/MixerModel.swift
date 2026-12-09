@@ -662,6 +662,8 @@ private final class RouteWorker: @unchecked Sendable {
         publishGains()
     }
 
+    func takeInputPeak() -> Float { meters.takeInputPeak() }
+
     func takePeak(_ stem: Stem) -> Float { meters.takePeak(stem) }
 
     func setJamVolume(_ value: Double) {

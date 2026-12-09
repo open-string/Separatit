@@ -14,7 +14,7 @@
 "headphonesConnected" = "耳机已接入";
 "midiFailed" = "无法启动 MIDI 音源。";
 "virtualFailed" = "无法创建虚拟输出。";
-"systemAudioOutput" = "系统音频输出";
+"systemAudio" = "系统音频";
 "systemAudioOnly" = "通过虚拟声卡分离系统默认输出。";
 "systemAudioDriver.title" = "安装虚拟声卡？";
 "systemAudioDriver.message" = "Separatit 需要随附的虚拟声卡来分离这台 Mac 的系统音频。安装时需要管理员授权。";

@@ -57,6 +57,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     private readonly int[] muted = new int[5];
     private int masterVolume = 100;
     private readonly float[] peaks = new float[5];
+    private float inputPeak;
     private readonly ConcurrentQueue<uint> midi = new();
     private readonly SemaphoreSlim changes = new(1);
     private CancellationTokenSource? cancellation;
@@ -82,6 +83,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     }
 
     internal float Peak(int index) => Volatile.Read(ref peaks[index]);
+    internal float InputPeak => Volatile.Read(ref inputPeak);
     internal void SetMaster(int volume, bool muted) => Volatile.Write(ref masterVolume, muted ? 0 : Math.Clamp(volume, 0, 100));
     internal void Note(int note, int velocity) =>
         midi.Enqueue(((uint)(velocity == 0 ? 0x80 : 0x90) << 16) | ((uint)note << 8) | (uint)velocity);
@@ -284,6 +286,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         }
         finally
         {
+            Volatile.Write(ref inputPeak, 0);
             SeparationRunning = false;
             if (!cancellationToken.IsCancellationRequested) InterruptRecording(Volatile.Read(ref recording));
             ActiveDevice = null;
@@ -346,6 +349,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                     signal = Math.Max(signal, Math.Max(Math.Abs(left[frame]), Math.Abs(right[frame])));
                 }
                 if (signal > .0001f) Volatile.Write(ref lastInputTick, Environment.TickCount64);
+                Volatile.Write(ref inputPeak, Math.Max(float.IsFinite(signal) ? signal : 0, InputPeak * .90f));
                 if (NativeAudio.sep_split_process(split, left, right, Block, stems) < 0)
                     throw new IOException($"{ActiveDevice} — {NativeAudio.StreamError(split)}");
                 if (elapsedFrames >= health.NextCheck && health.Overloaded(NativeAudio.sep_split_starved(split)))

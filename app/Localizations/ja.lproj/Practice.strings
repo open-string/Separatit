@@ -14,7 +14,7 @@
 "headphonesConnected" = "ヘッドホンを接続しました";
 "midiFailed" = "MIDI 音源を起動できませんでした。";
 "virtualFailed" = "仮想出力を作成できませんでした。";
-"systemAudioOutput" = "システムオーディオ出力";
+"systemAudio" = "システムオーディオ";
 "systemAudioOnly" = "仮想オーディオドライバ経由でシステムのデフォルト出力を分離します。";
 "systemAudioDriver.title" = "仮想オーディオドライバをインストールしますか？";
 "systemAudioDriver.message" = "この Mac でシステムオーディオを分離するには、付属のドライバが必要です。インストールには管理者の承認が必要です。";

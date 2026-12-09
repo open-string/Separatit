@@ -14,7 +14,7 @@
 "headphonesConnected" = "Auriculares conectados";
 "midiFailed" = "No se pudo abrir el instrumento MIDI.";
 "virtualFailed" = "No se pudo crear la salida virtual.";
-"systemAudioOutput" = "Salida de audio del sistema";
+"systemAudio" = "Audio del sistema";
 "systemAudioOnly" = "Separa la salida predeterminada mediante un controlador de audio virtual.";
 "systemAudioDriver.title" = "¿Instalar el controlador de audio virtual?";
 "systemAudioDriver.message" = "Separatit necesita el controlador incluido para separar el audio del sistema en este Mac. macOS solicitará la autorización de un administrador.";

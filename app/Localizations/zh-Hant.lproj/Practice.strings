@@ -14,7 +14,7 @@
 "headphonesConnected" = "耳機已接入";
 "midiFailed" = "無法啟動 MIDI 音源。";
 "virtualFailed" = "無法建立虛擬輸出。";
-"systemAudioOutput" = "系統音訊輸出";
+"systemAudio" = "系統音訊";
 "systemAudioOnly" = "透過虛擬音效裝置分離系統預設輸出。";
 "systemAudioDriver.title" = "安裝虛擬音效驅動程式？";
 "systemAudioDriver.message" = "Separatit 需要隨附的驅動程式來分離這部 Mac 的系統音訊。安裝時需要管理者授權。";

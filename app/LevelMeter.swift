@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A segmented peak meter for one stem. It redraws on the display's clock, outside SwiftUI updates.
+/// A segmented peak meter that redraws on the display's clock, outside SwiftUI updates.
 struct LevelMeter: NSViewRepresentable {
     let running: Bool
     let takePeak: () -> Float
@@ -45,7 +45,7 @@ final class MeterView: NSView {
 
     override var wantsUpdateLayer: Bool { true }
 
-    // Clicks belong to the slider above.
+    // This meter is display-only.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func viewDidMoveToWindow() {

@@ -29,14 +29,20 @@ final class MixControls: Sendable {
     var jamTarget: Float { Float(Int64(bitPattern: jam.load())) * 0.01 }
 }
 
-/// Each stem's highest level since its meter last looked, after volume and mute.
-/// Each update is a single atomic operation per stem, so the audio callback never waits.
+/// The input and each track's highest level since its meter last looked.
 final class MixMeters: Sendable {
+    private let input = AtomicUInt64()
     private let vocals = AtomicUInt64()
     private let bass = AtomicUInt64()
     private let drums = AtomicUInt64()
     private let other = AtomicUInt64()
     private let jam = AtomicUInt64()
+
+    func recordInput(_ peak: Float) { input.formMaximum(Self.bits(peak)) }
+
+    func takeInputPeak() -> Float { Float(bitPattern: UInt32(input.exchange(0))) }
+
+    func clearInput() { input.store(0) }
 
     func record(_ peaks: SIMD4<Float>) {
         vocals.formMaximum(Self.bits(peaks[Stem.vocals.rawValue]))
@@ -192,6 +198,7 @@ final class StemRender {
     deinit {
         // HAL has stopped. Discard this source's audio and network state before the next route.
         srf_stream_reset(model.handle)
+        meters.clearInput()
         left.deallocate()
         right.deallocate()
         stems.deallocate()
@@ -212,8 +219,7 @@ final class StemRender {
         let right = self.right
         let fifo = self.fifo
         let target = controls.target
-        let detectsSignal = !hasSignal.load()
-        var sawSignal = false
+        var inputPeak: Float = 0
         var peaks = SIMD4<Float>.zero
         var offset = 0
 
@@ -223,7 +229,7 @@ final class StemRender {
             for frame in offset..<(offset + count) {
                 let l = frame < inputLeftFrames ? inputL?[frame] ?? 0 : 0
                 let r = frame < inputRightFrames ? inputR?[frame] ?? 0 : 0
-                if detectsSignal && (abs(l) > 0.00001 || abs(r) > 0.00001) { sawSignal = true }
+                inputPeak = max(max(inputPeak, abs(l)), abs(r))
                 toModel.push(SIMD2(l, r)) { sample in
                     left[modelFrames] = sample.x
                     right[modelFrames] = sample.y
@@ -266,8 +272,9 @@ final class StemRender {
             }
             offset += count
         }
+        meters.recordInput(inputPeak)
         meters.record(peaks)
-        if sawSignal { hasSignal.store(true) }
+        if inputPeak > 0.00001 && !hasSignal.load() { hasSignal.store(true) }
     }
 
     private static func limit(_ sample: Float) -> Float {

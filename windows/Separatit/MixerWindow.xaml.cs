@@ -91,6 +91,7 @@ public partial class MixerWindow : Window
         meters.Tick += (_, _) =>
         {
             UpdateStatus();
+            if (IsVisible) InputMeter.Update(audio.InputPeak);
             for (int i = 0; i < tracks.Length; i++)
             {
                 float peak = audio.Peak(i);
@@ -168,7 +169,10 @@ public partial class MixerWindow : Window
         bool visible = IsVisible || trayPanel?.IsVisible == true;
         meters.IsEnabled = visible && (audio.SeparationRunning || jam);
         if (!meters.IsEnabled && visible)
+        {
+            InputMeter.Update(0);
             foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Update(0);
+        }
     }
 
     private Route CurrentRoute() => new(0, isolation, headphoneOutput ?? output,
@@ -228,13 +232,12 @@ public partial class MixerWindow : Window
     {
         bool running = audio.SeparationRunning;
         string status = Text(running ? audio.ReceivingSound ? "separating" : "waiting" : separate ? "connecting" : "stopped");
-        string sourceLabel = running && audio.ActiveDevice is { } device ? device : Text("source");
-        if (!force && status == displayedStatus && SourceLabel.Text == sourceLabel) return;
-        SourceLabel.Text = sourceLabel;
-        SourceLabel.ToolTip = sourceLabel;
+        if (!force && status == displayedStatus) return;
         displayedStatus = status;
         SourceLight.Fill = BrushFor(running ? "Active" : "Rail");
-        SourceLight.ToolTip = running ? status + " · " + sourceLabel + " · " + Text("latency", audio.LatencyMilliseconds) : status;
+        SourceLight.ToolTip = running
+            ? status + " · " + (audio.ActiveDevice ?? Text("systemAudio")) + " · " + Text("latency", audio.LatencyMilliseconds)
+            : status;
         AutomationProperties.SetName(SourceLight, status);
         UpdateTray(status, running);
     }
@@ -607,7 +610,8 @@ public partial class MixerWindow : Window
 
     private void UpdateLabels()
     {
-        SourceTitle.Text = Text("systemAudioOutput");
+        SourceTitle.Text = Text("systemAudio");
+        VolumeLabel.Text = Text("volumeLabel");
         UpdateOutputTitle();
         AutomationProperties.SetName(OutputButton, Text("chooseOutput"));
         if (keyboard || (input is null && midi < 0))
@@ -776,6 +780,9 @@ public partial class MixerWindow : Window
         string[] keys = ["Surface", "Ink", "Secondary", "Rail", "MeterIdle", "Active", "Circle", "Hover", "Record"];
         for (int i = 0; i < keys.Length; i++)
             Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])!);
+        InputMeter.Idle = BrushFor("MeterIdle");
+        InputMeter.Active = BrushFor("Secondary");
+        InputMeter.InvalidateVisual();
         foreach (var track in tracks.Concat(trayTracks ?? [])) track.ApplyTheme();
         masterTrack.ApplyTheme();
         trayMaster?.ApplyTheme();
