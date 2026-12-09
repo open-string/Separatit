@@ -8,21 +8,7 @@
   Separatit
 </h1>
 
-<p align="center"><strong>Separa voces, bajo, batería y otros instrumentos en tiempo real.</strong></p>
-
-<p align="center">
-  <a href="https://openstring.fyi/"><strong>Descargar</strong></a> ·
-  <a href="https://lykno-test.stream/_openstring/downloads/Separatit-promo-EN-16x9-1080p.mp4">Ver la demo</a> ·
-  <a href="#usar-separatit-en-macos">macOS</a> ·
-  <a href="#windows-beta">Windows</a>
-</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
-    <img src="docs/media/readme-hero-light.webp" alt="Mezclador en directo de cuatro pistas y pads de batería de Separatit" width="100%">
-  </picture>
-</p>
+<p align="center"><strong>Separa voces, bajo, batería y otros instrumentos en tiempo real, 100 % en local.</strong></p>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -35,7 +21,24 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
+<p align="center">
+  <a href="https://openstring.fyi/"><strong>Descargar</strong></a> ·
+  <a href="https://lykno-test.stream/_openstring/downloads/Separatit-promo-EN-16x9-1080p.mp4">Ver la demo</a> ·
+  <a href="#usar-separatit-en-macos">macOS</a> ·
+  <a href="#windows-beta">Windows</a> ·
+  <a href="#compilar-desde-el-código-fuente">Compilar</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
+    <img src="docs/media/readme-hero-light.webp" alt="Mezclador en directo de cuatro pistas y pads de batería de Separatit" width="100%">
+  </picture>
+</p>
+
 Separatit divide el audio que se está reproduciendo en cuatro pistas estéreo en tiempo real. Baja la voz para cantar o silencia el bajo para tocarlo tú. El audio permanece en tu ordenador, donde el [modelo integrado S′ Balanced, basado en SubRoformer](#modelo-y-cita) realiza la separación.
+
+El motor combina un ajuste de [SubRoformer](https://arxiv.org/abs/2611.08130) para audio en flujo con optimizaciones propias en C++, Metal y Vulkan.
 
 ## Descarga
 
@@ -49,26 +52,30 @@ Separatit divide el audio que se está reproduciendo en cuatro pistas estéreo e
   </thead>
   <tbody>
     <tr>
-      <th scope="row">macOS</th>
+      <th scope="row">macOS<br><sub>DMG notarizado</sub></th>
       <td rowspan="2"><a href="https://openstring.fyi/">Descargar en openstring.fyi</a></td>
       <td>Apple Silicon, macOS 14.1 o posterior</td>
     </tr>
     <tr>
-      <th scope="row">Windows (beta)</th>
+      <th scope="row">Windows (beta)<br><sub>Instalador Windows x64</sub></th>
       <td>Windows 10 (1809 o posterior) o Windows 11 x64. Se recomienda una GPU dedicada compatible con Vulkan (NVIDIA, AMD Radeon, Intel Arc). También se admite una CPU con AVX2 y FMA.</td>
     </tr>
   </tbody>
 </table>
+
+Los instaladores y notas de versión también están en [GitHub Releases](https://github.com/open-string/Separatit/releases).
 
 La guía de macOS que aparece a continuación corresponde a la versión 0.3.0, compilación 28, de este repositorio.
 
 ## Funciones
 
 - **Audio del sistema.** Separa el sonido que reproduce el ordenador.
-- **Cuatro pistas.** Voz, bajo, batería y otros instrumentos, cada pista con su propio volumen, botón de silencio y medidor de nivel (−48 a 0 dBFS). Haz doble clic en un control deslizante para devolverlo al 100 %.
+- **Cuatro pistas estéreo:** volumen, silencio y medidor de nivel (−48 a 0 dBFS) para **Voces**, **Bajo**, **Batería** y **Otros** (doble clic para volver al 100 %).
+- **Motores locales de GPU y CPU:** ejecuta SubRoformer S′ v2 en Apple Silicon (Metal) o en GPU dedicadas de Windows (Vulkan), con SCNet en CPU como alternativa.
 - En Mac, **Baja latencia** añade unos 337 ms (se recomienda M4 o posterior), **Estándar** unos 417 ms y **Ahorro de energía** unos 577 ms. Ahorro de energía es el modo predeterminado y el que menos tiempo de GPU utiliza. El dispositivo de salida añade su propia latencia.
 - **Sing/Jam** te permite cantar con un micrófono o tocar con MIDI, el teclado del ordenador o los pads en pantalla. El kit de batería sintetizada integrado está seleccionado de forma predeterminada. Ambas plataformas admiten instrumentos VST3 y VST2, y macOS también admite Audio Units.
 - **Envía el audio a otras aplicaciones.** Envía la mezcla a una salida virtual de dos pistas (macOS) o a VB-CABLE (Windows), por ejemplo para usarla en OBS.
+- **Integración con el escritorio.** Usa el minimezclador en la barra de menús de macOS o en la bandeja del sistema de Windows. La **Visita guiada** presenta el mezclador en cinco pasos.
 - **Ocho idiomas.** Inglés, chino simplificado, chino tradicional, japonés, coreano, español, francés y alemán, con modos claro y oscuro.
 
 ## Prueba de rendimiento
@@ -116,21 +123,29 @@ Al detener la separación o salir de la aplicación, la fuente vuelve a reproduc
 
 La batería y el piano integrados están disponibles sin buscar plug-ins. Al abrir la lista de instrumentos, se detectan los plug-ins instalados. También se busca automáticamente el instrumento externo que hayas seleccionado antes. Elige **Volver a buscar módulos** después de instalar uno, o pulsa ⌥⌘E para abrir el editor del plug-in seleccionado.
 
-| Teclas de piano o plug-in | Acción |
+| Teclas de piano / módulos (teclado español) | Acción |
 | --- | --- |
-| A S D F G H J K L ; | Teclas blancas |
-| W E T Y U O P | Teclas negras |
-| Z / X | Bajar o subir una octava |
-| C / V | Disminuir o aumentar la velocidad de pulsación |
-| Tab | Sostenido |
-| 1 / 2 | Variación de tono |
-| 3–8 | Modulación |
+| `A S D F G H J K L Ñ` | Teclas blancas |
+| `W E T Y U O P` | Teclas negras |
+| `Z` / `X` | Bajar / subir octava |
+| `C` / `V` | Bajar / subir velocidad |
+| `Tab` | Sostenido |
+| `1` / `2` | Inflexión de tono |
+| `3`–`8` | Modulación |
 
-Las teclas siguen la distribución estadounidense. Separatit usa su posición física. En otras distribuciones, pulsa las teclas situadas en las mismas posiciones.
+Las teclas responden por posición física; en otras distribuciones, usa las teclas en la misma ubicación.
 
 El fader y el botón de silencio de Sing/Jam controlan la monitorización en directo. Lo que tocas va directamente a la salida. El acompañamiento separado conserva la latencia del modelo.
 
+**Grabación WAV.** Pulsa el botón de grabación o `⇧⌘R` para grabar la mezcla en local. Detén la grabación y elige dónde guardar el WAV.
+
+**Atajos:** `⌘↩` Iniciar/detener · `⌘1`–`⌘4` Silenciar pistas · `⌘5` Silenciar Sing/Jam · `⌘0` Restablecer mezcla · `⌘K` Escritura musical · `⇧⌘R` Grabar · `⌥⌘E` Editor del módulo · `⌘,` Ajustes · **Ayuda → Visita guiada** repite la guía.
+
 ## Windows (beta)
+
+1. Ejecuta `Separatit-Windows-x64-Setup.exe` y abre **Separatit** desde el menú Inicio (`F1` repite la Visita guiada).
+2. Reproduce audio y activa **Separatit** (`Ctrl+Enter`). En Windows 10, configura primero un dispositivo de captura en **Salida → Enrutamiento de audio**. Consulta la [guía de enrutamiento para Windows](windows/README.md#sending-to-another-app).
+3. Ajusta las cuatro pistas o toca con **Sing/Jam**. Pulsa el botón de grabación o `Ctrl+Shift+R` para iniciar o detener una grabación WAV local.
 
 En las compilaciones de este repositorio, el modo Automático mide el rendimiento de S′ Balanced en las GPU dedicadas compatibles con Vulkan y selecciona un presupuesto por paso de 80, 160 o 240 ms. Si no hay una GPU dedicada compatible con Vulkan, ejecuta SCNet en la CPU. Elige **Ajustes → Motor de separación → GPU (Vulkan)** para exigir una GPU dedicada o **SCNet (CPU)** para usar el procesador. Durante el funcionamiento, el mezclador muestra el dispositivo bajo la fuente. La separación en CPU requiere un procesador x64 con AVX2 y FMA. Windows está en fase beta. La ruta de Vulkan genera las mismas pistas que la aplicación de Mac en las pruebas con MoltenVK en Apple Silicon. La compilación de Windows supera las pruebas de CI en equipos sin GPU. Aún falta probarla con tarjetas NVIDIA, AMD e Intel Arc físicas. Consulta la [guía de Windows](windows/README.md) para usar la aplicación, enrutar audio por VB-CABLE y compilar.
 
@@ -156,16 +171,14 @@ La compilación incluye el modelo en la aplicación y la firma localmente. Defin
 | Ruta | Contenido |
 | --- | --- |
 | `app/` | Aplicación para macOS (SwiftUI y Core Audio) |
-| `windows/` | Aplicación para Windows (WPF y WASAPI), puente nativo y pruebas básicas |
-| `engine/` | Motor de separación en flujo (C/C++ con ggml incluido), anfitrión de plug-ins y controlador de audio virtual para macOS |
+| `windows/` | App de Windows (WPF, WASAPI), puente nativo C++ y pruebas de humo ([guía](windows/README.md)) |
+| `engine/` | Motor de separación en tiempo real (C/C++ sobre `ggml` incluido), host de módulos y controlador virtual de macOS ([resumen](engine/README.md)) |
 | `models/` | Modelos SubRoformer S′ v2 y SCNet (GGUF y Git LFS) |
 | `scripts/` | Compilación, firma y notarización en macOS |
 
-El motor se describe en la [documentación del motor](engine/README.md).
-
 ## Modelo y cita
 
-Separatit usa S′ Balanced, la adaptación en flujo de SubRoformer de Sonicanvas, para separar audio estéreo a 48 kHz. Las compilaciones de macOS y Windows incluyen el checkpoint S′ v2. [Archivos del modelo, procedencia y licencias](docs/model-provenance.md)
+Separatit usa S′ Balanced, la adaptación en flujo de SubRoformer de Sonicanvas, para separar audio estéreo a 48 kHz. Las compilaciones de macOS y Windows incluyen el checkpoint S′ v2. [Archivos del modelo, procedencia y licencias](docs/model-provenance.md) · [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
 
 En Windows, el modo Lightweight en CPU utiliza SCNet sin modificaciones, con una ventana de 80 fotogramas, un paso de salida de 32 y 4 de anticipación. El modelo de 44,1 kHz se remuestrea en la interfaz con el anfitrión a 48 kHz. [SCNet](https://github.com/starrytong/SCNet) · [Pesos de SCNet incluidos](models/scnet_plain_t80_f32.gguf)
 
@@ -194,7 +207,7 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 ## Contribuir
 
-Se agradecen los informes de errores, las ideas y las solicitudes de incorporación de cambios. Lee primero la [guía de contribución](CONTRIBUTING.md) y sigue el [código de conducta](CODE_OF_CONDUCT.md). Informa de los problemas de seguridad en privado según la [política de seguridad](SECURITY.md).
+Son bienvenidos los informes de errores, pruebas de GPU, traducciones y pull requests. Lee primero [CONTRIBUTING.md](CONTRIBUTING.md) y sigue el [código de conducta](CODE_OF_CONDUCT.md). Informa de fallos de seguridad en privado según [SECURITY.md](SECURITY.md).
 
 [macOS CI](https://github.com/open-string/Separatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
 

@@ -8,21 +8,7 @@
   Separatit
 </h1>
 
-<p align="center"><strong>ボーカル、ベース、ドラム、その他の楽器をリアルタイムに分離します。</strong></p>
-
-<p align="center">
-  <a href="https://openstring.fyi/"><strong>ダウンロード</strong></a> ·
-  <a href="https://lykno-test.stream/_openstring/downloads/Separatit-promo-EN-16x9-1080p.mp4">デモを見る</a> ·
-  <a href="#macos-で-separatit-を使う">macOS</a> ·
-  <a href="#windowsベータ">Windows</a>
-</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
-    <img src="docs/media/readme-hero-light.webp" alt="Separatit リアルタイム4トラックミキサーと内蔵ドラムパッド" width="100%">
-  </picture>
-</p>
+<p align="center"><strong>ボーカル・ベース・ドラム・その他の楽器をリアルタイム分離。完全ローカル動作。</strong></p>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -35,7 +21,24 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
+<p align="center">
+  <a href="https://openstring.fyi/"><strong>ダウンロード</strong></a> ·
+  <a href="https://lykno-test.stream/_openstring/downloads/Separatit-promo-EN-16x9-1080p.mp4">デモを見る</a> ·
+  <a href="#macos-で-separatit-を使う">macOS</a> ·
+  <a href="#windowsベータ">Windows</a> ·
+  <a href="#ソースからのビルド">ソースからのビルド</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
+    <img src="docs/media/readme-hero-light.webp" alt="Separatit リアルタイム4トラックミキサーと内蔵ドラムパッド" width="100%">
+  </picture>
+</p>
+
 Separatit は再生中の音声をリアルタイムに4本のステレオトラックへ分離します。ボーカルの音量を下げて一緒に歌ったり、ベースをミュートして自分で演奏したりできます。音声はコンピューター内にとどまり、内蔵の [SubRoformer ベースの S′ Balanced モデル](#モデルと引用)で処理されます。
+
+エンジンは [SubRoformer](https://arxiv.org/abs/2611.08130) のストリーミング向け微調整と、C++、Metal、Vulkan の独自最適化を組み合わせています。
 
 ## ダウンロード
 
@@ -49,26 +52,30 @@ Separatit は再生中の音声をリアルタイムに4本のステレオトラ
   </thead>
   <tbody>
     <tr>
-      <th scope="row">macOS</th>
+      <th scope="row">macOS<br><sub>公証済み DMG</sub></th>
       <td rowspan="2"><a href="https://openstring.fyi/">openstring.fyi からダウンロード</a></td>
       <td>Apple Silicon、macOS 14.1 以降</td>
     </tr>
     <tr>
-      <th scope="row">Windows（ベータ）</th>
+      <th scope="row">Windows（ベータ）<br><sub>Windows x64 インストーラ</sub></th>
       <td>Windows 10（1809 以降）または Windows 11 x64。Vulkan 対応のディスクリート GPU（NVIDIA、AMD Radeon、Intel Arc）を推奨します。AVX2 と FMA に対応した CPU でも動作します。</td>
     </tr>
   </tbody>
 </table>
+
+インストーラとリリースノートは [GitHub Releases](https://github.com/open-string/Separatit/releases) でも公開しています。
 
 以下の macOS ガイドは、このリポジトリのバージョン 0.3.0（ビルド 28）に対応しています。
 
 ## 主な機能
 
 - **システムオーディオ。** コンピューターで再生している音声を分離します。
-- **4本のトラック。** ボーカル、ベース、ドラム、その他それぞれに、音量、ミュート、レベルメーター（−48〜0 dBFS）を備えています。スライダーをダブルクリックすると 100% に戻ります。
+- **4 本のステレオステム**：**ボーカル**、**ベース**、**ドラム**、**その他**ごとに音量・ミュート・レベルメーター（−48〜0 dBFS）を搭載。スライダーをダブルクリックで 100% にリセット。
+- **ローカル GPU / CPU エンジン**：Apple Silicon（Metal）や Windows の独立 GPU（Vulkan）で SubRoformer S′ v2 を実行し、CPU 専用の SCNet フォールバックも搭載。
 - Mac では、**低レイテンシー**で約 337 ms（M4 以降を推奨）、**標準**で約 417 ms、**省電力**で約 577 ms の遅延が加わります。既定の省電力モードが GPU の処理時間を最も抑えます。出力デバイス固有の遅延も加わります。
 - **Sing/Jam** では、マイクで歌ったり、MIDI、コンピューターのキーボード、画面上のドラムパッドで演奏したりできます。既定の楽器は内蔵のシンセドラムキットです。両プラットフォームで VST3 と VST2 の楽器に対応し、macOS では Audio Units にも対応します。
 - **他のアプリに送信。** 2トラックの仮想出力（macOS）または VB-CABLE（Windows）を使い、ミックスを OBS などに送信できます。
+- **デスクトップとの統合。** macOS のメニューバーまたは Windows のシステムトレイからミニミキサーを使えます。**クイックツアー**ではミキサーの操作を5ステップで確認できます。
 - **8言語対応。** 英語、簡体字中国語、繁体字中国語、日本語、韓国語、スペイン語、フランス語、ドイツ語に対応し、ライトとダークの外観を選べます。
 
 ## 性能ベンチマーク
@@ -116,21 +123,29 @@ Separatit は再生中の音声をリアルタイムに4本のステレオトラ
 
 内蔵ドラムキットとピアノはプラグインのスキャンなしで使えます。楽器一覧を開くと、インストール済みのプラグインを検索します。前回選んだ外部楽器も自動で検索します。新しいプラグインを追加したら **プラグインを再スキャン** を選んでください。⌥⌘E を押すと選択中のプラグインのエディターが開きます。
 
-| ピアノまたはプラグインのキー | 操作 |
+| ピアノ／プラグインのキー（US 配列） | 操作 |
 | --- | --- |
-| A S D F G H J K L ; | 白鍵 |
-| W E T Y U O P | 黒鍵 |
-| Z / X | オクターブを下げる／上げる |
-| C / V | ベロシティを下げる／上げる |
-| Tab | サステイン |
-| 1 / 2 | ピッチベンド |
-| 3–8 | モジュレーション |
+| `A S D F G H J K L ;` | 白鍵 |
+| `W E T Y U O P` | 黒鍵 |
+| `Z` / `X` | オクターブ下げる／上げる |
+| `C` / `V` | ベロシティ下げる／上げる |
+| `Tab` | サスティン |
+| `1` / `2` | ピッチベンド |
+| `3`–`8` | モジュレーション |
 
-表は US 配列の例です。Separatit はキーの物理位置を使うので、ほかの配列でも同じ位置のキーを使ってください。
+キーは物理位置で割り当てられるため、JIS 配列などでも同じ位置のキーを使います。
 
 Sing/Jam のフェーダーとミュートでライブモニタリングを調整できます。演奏は出力へ直接送られ、分離済みの伴奏にはモデルの処理遅延が残ります。
 
+**WAV 録音。** 録音ボタンをクリックするか `⇧⌘R` を押すと、ミックスをローカルに録音できます。録音を停止したら WAV の保存先を選択します。
+
+**ショートカット**：`⌘↩` 開始／停止 · `⌘1`–`⌘4` 各ステムをミュート · `⌘5` Sing/Jam をミュート · `⌘0` ミックスをリセット · `⌘K` ミュージックタイピング · `⇧⌘R` 録音 · `⌥⌘E` プラグイン編集 · `⌘,` 設定 · **ヘルプ → クイックツアー**でガイドを再表示。
+
 ## Windows（ベータ）
+
+1. `Separatit-Windows-x64-Setup.exe` を実行し、スタートメニューから **Separatit** を起動します（`F1` でクイックツアーを再表示）。
+2. 音声を再生し、**Separatit** をオンにします（`Ctrl+Enter`）。Windows 10 では、先に **出力 → オーディオルーティング**でキャプチャデバイスを設定してください。[Windows のルーティングガイド](windows/README.md#sending-to-another-app)を参照してください。
+3. 4本のトラックを調整するか、**Sing/Jam** で一緒に演奏します。録音ボタンまたは `Ctrl+Shift+R` でローカルの WAV 録音を開始、停止できます。
 
 このリポジトリからのビルドでは、自動モードが利用可能な Vulkan 対応ディスクリート GPU で S′ Balanced を計測し、1ステップあたり 80、160、240 ms のいずれかを選びます。対応するディスクリート GPU がない場合は CPU で SCNet を使います。ディスクリート GPU を指定するには **設定 → 分離エンジン → GPU (Vulkan)**、CPU を使うには **SCNet (CPU)** を選びます。動作中はミキサーの音源欄の下に使用デバイスが表示されます。CPU での分離には AVX2 と FMA に対応した x64 プロセッサーが必要です。Windows 版はベータです。Apple Silicon 上の MoltenVK を使ったテストでは Vulkan の処理結果が Mac 版と一致し、GPU のない CI 環境でも Windows ビルドはテストに合格しています。NVIDIA、AMD、Intel Arc の実機検証は今後の課題です。使い方、VB-CABLE でのオーディオルーティング、ビルド方法は [Windows ガイド](windows/README.md)を参照してください。
 
@@ -156,16 +171,14 @@ open dist/Separatit.app
 | パス | 内容 |
 | --- | --- |
 | `app/` | macOS アプリ（SwiftUI、Core Audio） |
-| `windows/` | Windows アプリ（WPF、WASAPI）、ネイティブブリッジ、スモークテスト |
-| `engine/` | ストリーミング分離エンジン（C/C++、同梱の ggml を使用）、プラグインホスト、macOS の仮想オーディオドライバー |
+| `windows/` | Windows アプリ（WPF、WASAPI）、ネイティブ C++ ブリッジ、スモークテスト（[詳細](windows/README.md)） |
+| `engine/` | ストリーミング分離エンジン（同梱 `ggml` ベース C/C++）、プラグインホスト、macOS 仮想ドライバ（[概要](engine/README.md)） |
 | `models/` | SubRoformer S′ v2 と SCNet のモデル（GGUF、Git LFS） |
 | `scripts/` | macOS 向けのビルド、署名、公証 |
 
-エンジンの詳細は[エンジンドキュメント](engine/README.md)を参照してください。
-
 ## モデルと引用
 
-Separatit は、SubRoformer を Sonicanvas がストリーミング処理向けに調整した S′ Balanced で、48 kHz のステレオ音声を分離します。macOS と Windows のビルドには、いずれも S′ v2 のチェックポイントが同梱されます。[モデルファイル、出典、ライセンス](docs/model-provenance.md)
+Separatit は、SubRoformer を Sonicanvas がストリーミング処理向けに調整した S′ Balanced で、48 kHz のステレオ音声を分離します。macOS と Windows のビルドには、いずれも S′ v2 のチェックポイントが同梱されます。[モデルファイル、出典、ライセンス](docs/model-provenance.md) · [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
 
 Windows の CPU 向け Lightweight モードではプレーンな SCNet を使います。ストリーミングウィンドウは80フレーム、出力ステップは32フレーム、先読みは4フレームです。44.1 kHz のモデルと 48 kHz のホスト間でリサンプリングします。[SCNet](https://github.com/starrytong/SCNet) · [同梱の SCNet 重み](models/scnet_plain_t80_f32.gguf)
 
@@ -194,7 +207,7 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 ## コントリビュート
 
-バグ報告、アイデア、プルリクエストを歓迎します。まず[コントリビューションガイド](CONTRIBUTING.md)を読み、[行動規範](CODE_OF_CONDUCT.md)に従ってください。セキュリティ上の問題は[セキュリティポリシー](SECURITY.md)に沿って非公開で報告してください。
+バグ報告、GPU 検証結果、翻訳、プルリクエストを歓迎します。まず [CONTRIBUTING.md](CONTRIBUTING.md) を読み、[行動規範](CODE_OF_CONDUCT.md)に従ってください。セキュリティ上の問題は [SECURITY.md](SECURITY.md) に沿って非公開で報告してください。
 
 [macOS CI](https://github.com/open-string/Separatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
 

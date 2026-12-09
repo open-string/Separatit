@@ -2,13 +2,21 @@
 
 Separatit for Windows is a native WPF mixer for Windows 10 version 1809 (build 17763, including LTSC 2019) or later and Windows 11 on x64. The Windows x64 beta is available on Openstring. You can build it from this repository. [Download for Windows](https://openstring.fyi/download) · [Build instructions](#building)
 
-Builds from this repository include two separation models. **Automatic** uses S′ v2 on an available discrete Vulkan GPU. It uses SCNet on the CPU when no discrete Vulkan GPU is available. Choose **Settings → Separation engine → GPU (Vulkan)** to require the discrete GPU, or **SCNet (CPU)** to force the CPU. While separating, the mixer shows the active device beneath the source. On first use it measures full-context stereo steps in the background. The three step budgets are 80, 160 and 240 ms, corresponding to approximately 337, 417 and 497 ms before the output device. In **Settings → Performance**, choose **Low Latency**, **Standard**, or **Power Saving** to use that preset on the GPU. **Automatic** performance prefers the shortest budget with 20% scheduling headroom. SCNet on the CPU has a fixed latency. Under heavier load it tries the lowest measured fraction of the budget. An available GPU stays selected even if every preset exceeds its step budget. A saved profile is rechecked when opened. Changing the driver, available adapters, application build, model file or laptop power source invalidates the cache. Windows x64 separation requires AVX2 and FMA. The published beta linked above uses S′ Balanced and requires a discrete GPU. [S′ Balanced weights](../models/sprime_v2_f16.gguf) · [SCNet weights](../models/scnet_plain_t80_f32.gguf) · [Model references](../README.md#model-and-citation)
+## Separation engines & requirements
 
-Extract the entire Windows test ZIP, exit the mixer, and double-click **Test-GPU.cmd** beside **Separatit.exe**. It first measures all three tiers on each candidate, then processes 20 seconds of stereo audio with the mixer's GPU model. **Separatit-GPU-report.json** appears beside the launcher when the directory is writable. A copy is also available in `%TEMP%`. The report identifies the active adapter and its Vulkan capabilities, the average compute RTF, and missing frames. `p95StepBreakdownMs` splits the same P95 step into CPU analysis, input preparation and upload, synchronized GPU computation, readback, mask application, synthesis, and output. The report includes every adapter and driver key, available VRAM at enumeration, each profile trial, the selected step budget and peak memory owned by the model. Driver and OS allocations are additional. **Test-SCNet.cmd** tests the CPU model separately.
+Builds from this repository include [S′ Balanced weights](../models/sprime_v2_f16.gguf) for the GPU and [SCNet weights](../models/scnet_plain_t80_f32.gguf) for the CPU. Windows x64 separation requires AVX2 and FMA. See the [model references](../README.md#model-and-citation).
+
+| Mode (**Settings → Separation engine**) | Behavior |
+| --- | --- |
+| **Automatic** *(default)* | Benchmarks S′ Balanced on discrete Vulkan GPUs; falls back to **SCNet (CPU)** if none is found. |
+| **GPU (Vulkan)** | Requires a discrete Vulkan GPU (NVIDIA, AMD Radeon, or Intel Arc). |
+| **SCNet (CPU)** | Runs SCNet on the CPU. |
+
+While separating, the mixer shows the active device beneath the source. On first use it measures full-context stereo steps in the background. The three step budgets are 80, 160 and 240 ms, corresponding to approximately 337, 417 and 497 ms before the output device. In **Settings → Performance**, choose **Low Latency**, **Standard**, or **Power Saving** to use that preset on the GPU. **Automatic** performance prefers the shortest budget with 20% scheduling headroom. Under heavier load, Automatic GPU performance chooses the preset with the lowest measured load relative to its budget. SCNet on the CPU has a fixed latency. An available GPU stays selected even if every preset exceeds its step budget. A saved profile is rechecked when opened. Changing the driver, available adapters, application build, model file or laptop power source invalidates the cache.
 
 The audio host uses WASAPI and WinMM MIDI.
 
-> **Beta.** The Vulkan code path has been compared with the Mac app’s output on Apple Silicon through MoltenVK. CI runs smoke tests on hosted runners without a GPU. Reports from real NVIDIA, AMD and Intel Arc cards help establish playback speed and stability. [GPU test report](https://github.com/open-string/Seperatit/issues/new?template=gpu_report.yml) · [Contributing](../CONTRIBUTING.md)
+> **Beta.** The Vulkan code path has been compared with the Mac app’s output on Apple Silicon through MoltenVK. CI runs smoke tests on hosted runners without a GPU. Reports from real NVIDIA, AMD and Intel Arc cards help establish playback speed and stability. [GPU test report](https://github.com/open-string/Separatit/issues/new?template=gpu_report.yml) · [Contributing](../CONTRIBUTING.md)
 
 ## Running the app
 
@@ -19,10 +27,12 @@ Run `Separatit-Windows-x64-Setup.exe` and launch **Separatit** from the Start me
 - **Master volume** in the mixer and tray changes the final Separatit mix, including Sing/Jam. Both controls share the same level and mute. The mixer remembers them when you quit.
 - **Sing/Jam** accepts an audio-interface input, a MIDI controller or the computer keyboard. The default synth drum kit has ten clickable pads. Press `T` for kick, `F` for snare, `G` for clap, `D` for closed hi-hat, or `S` for open hi-hat. `Q W E` play toms, `R` plays crash, and `A` plays ride. The instrument menu also offers the built-in piano and installed Windows VST2 or VST3 instruments. The Sing/Jam fader controls live monitoring, and the sliders button opens the selected plug-in editor.
 - **Settings** provides engine selection, appearance, language, audio routing and a system tray option. The five-step first-run guide highlights the live mixer controls. Press F1, or open Quick Tour in Settings, to replay it.
+- **Practice mix recording.** Click **Record Practice Mix** or press `Ctrl+Shift+R` to start or stop recording the current mix as a local WAV. On quit, Separatit prompts you to save or discard any unsaved take.
+- **Shortcuts:** `Ctrl+Enter` start/stop · `Ctrl+1`–`Ctrl+4` mute stems · `Ctrl+5` mute Sing/Jam · `Ctrl+0` reset mix · `Ctrl+K` Musical Typing · `Ctrl+Shift+R` record · `Ctrl+Alt+E` plug-in editor · `Ctrl+,` Settings · `F1` Quick Tour.
 
 The selected separation model preloads in the background. Closing or minimizing the mixer keeps audio running when the system tray is enabled. Click its icon for levels, mute and start/stop. A green dot at the lower left means the engine is running. Right-click to reopen or quit.
 
-Choosing a microphone asks you to confirm your headphones before monitoring starts. While using the mic, Windows headphones can become the temporary playback device. Selecting a different output overrides that choice. The mixer keeps your usual output preference for the next session.
+Choosing a microphone asks you to confirm your headphones before monitoring starts. While using the mic, Windows headphones can become the temporary playback device. Selecting a different output overrides that choice. The mixer keeps your usual output preference for the next session. The mixer applies acoustic feedback cancellation (AFC) while monitoring the mic.
 
 ## Sending to another app
 
@@ -44,6 +54,18 @@ To listen to the separated system mix through speakers or headphones:
 One basic VB-CABLE can either isolate the source or send the mix to another app. To do both, use a separate device for each role.
 
 VB-CABLE is optional donationware by VB-Audio Software. If you find it useful, you can donate to VB-Audio or purchase a license directly. The original installer, notices and license stay with the archive. [Official download and donations](https://vb-audio.com/Cable/) · [VB-Audio licensing and professional deployment](https://vb-audio.com/Services/licensing.htm)
+
+## Testing your GPU (beta)
+
+Extract the entire Windows test ZIP, exit the mixer, and double-click **Test-GPU.cmd** beside **Separatit.exe**. It first measures all three tiers on each candidate, then processes 20 seconds of stereo audio with the mixer's GPU model. **Separatit-GPU-report.json** appears beside the launcher when the directory is writable. A copy is also available in `%TEMP%`. The report identifies the active adapter and its Vulkan capabilities, the average compute RTF, and missing frames. `p95StepBreakdownMs` splits the same P95 step into CPU analysis, input preparation and upload, synchronized GPU computation, readback, mask application, synthesis, and output. The report includes every adapter and driver key, available VRAM at enumeration, each profile trial, the selected step budget and peak memory owned by the model. Driver and OS allocations are additional. **Test-SCNet.cmd** tests the CPU model separately.
+
+To run the test with an installed copy, close Separatit and run this command from the install directory.
+
+```powershell
+.\Separatit.exe --test-gpu "$env:TEMP\Separatit-GPU-report.json"
+```
+
+Share your results via a [GPU test report](https://github.com/open-string/Separatit/issues/new?template=gpu_report.yml).
 
 ## Building
 
@@ -78,11 +100,7 @@ Use an approved public code-signing identity on a Windows signing machine. A har
 .\windows\Sign-Package.ps1 -Package .\dist\Separatit-Windows-x64-Setup.exe -VerifyOnly -ExpectedPublisher $publisher
 ```
 
-The build signs the application and its approved unsigned dependencies before bundling them, then signs Setup and verifies its publisher and timestamp. Use a publicly trusted certificate for distribution to Windows 11 users who have Smart App Control enabled. Run the GPU test from the installed folder with the mixer closed.
-
-```powershell
-.\Separatit.exe --test-gpu "$env:TEMP\Separatit-GPU-report.json"
-```
+The build signs the application and its approved unsigned dependencies before bundling them, then signs Setup and verifies its publisher and timestamp. Use a publicly trusted certificate for distribution to Windows 11 users who have Smart App Control enabled.
 
 The bundled VST interface headers are licensed under the MIT license in `engine/plugins/vendor/vst3/LICENSE.txt`.
 

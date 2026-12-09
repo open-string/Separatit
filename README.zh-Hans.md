@@ -8,21 +8,7 @@
   Separatit
 </h1>
 
-<p align="center"><strong>实时分离人声、贝斯、鼓和其他乐器。</strong></p>
-
-<p align="center">
-  <a href="https://openstring.fyi/"><strong>下载</strong></a> ·
-  <a href="https://lykno-test.stream/_openstring/downloads/Separatit-promo-EN-16x9-1080p.mp4">观看演示</a> ·
-  <a href="#在-macos-上使用-separatit">macOS</a> ·
-  <a href="#windowsbeta">Windows</a>
-</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
-    <img src="docs/media/readme-hero-light.webp" alt="Separatit 实时四轨混音器与内置鼓垫" width="100%">
-  </picture>
-</p>
+<p align="center"><strong>实时分离人声、贝斯、鼓和其他乐器，全程本地运行。</strong></p>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -35,7 +21,24 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
+<p align="center">
+  <a href="https://openstring.fyi/"><strong>下载</strong></a> ·
+  <a href="https://lykno-test.stream/_openstring/downloads/Separatit-promo-EN-16x9-1080p.mp4">观看演示</a> ·
+  <a href="#在-macos-上使用-separatit">macOS</a> ·
+  <a href="#windowsbeta">Windows</a> ·
+  <a href="#从源码构建">从源码构建</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
+    <img src="docs/media/readme-hero-light.webp" alt="Separatit 实时四轨混音器与内置鼓垫" width="100%">
+  </picture>
+</p>
+
 Separatit 能实时将电脑正在播放的声音分成四条立体声轨。调低人声跟着唱，或静音贝斯声轨自己弹。音频始终保留在本机，由内置的[基于 SubRoformer 的 S′ Balanced 模型](#模型与引用)处理。
+
+分离引擎基于面向流式处理微调的 [SubRoformer](https://arxiv.org/abs/2611.08130)，使用 C++、Metal 和 Vulkan 进行底层优化。
 
 ## 下载
 
@@ -49,26 +52,30 @@ Separatit 能实时将电脑正在播放的声音分成四条立体声轨。调�
   </thead>
   <tbody>
     <tr>
-      <th scope="row">macOS</th>
+      <th scope="row">macOS<br><sub>已公证 DMG</sub></th>
       <td rowspan="2"><a href="https://openstring.fyi/">前往 openstring.fyi 下载</a></td>
       <td>Apple Silicon，macOS 14.1 及以上</td>
     </tr>
     <tr>
-      <th scope="row">Windows（Beta）</th>
+      <th scope="row">Windows（Beta）<br><sub>Windows x64 安装包</sub></th>
       <td>Windows 10（1809 及以上）或 Windows 11 x64。推荐支持 Vulkan 的独立显卡（NVIDIA、AMD Radeon、Intel Arc），也支持具备 AVX2 和 FMA 的 CPU。</td>
     </tr>
   </tbody>
 </table>
+
+安装包与更新说明也同步发布在 [GitHub Releases](https://github.com/open-string/Separatit/releases)。
 
 下方的 macOS 指南适用于本仓库中的 0.3.0 版本（构建 28）。
 
 ## 功能亮点
 
 - **系统音频。** 分离电脑正在播放的声音。
-- **四条声轨。** 人声、贝斯、鼓和其他乐器各自配有音量滑杆、静音开关和电平表（−48 至 0 dBFS）。双击滑杆恢复至 100%。
+- **四条实时立体声轨**：**人声**、**贝斯**、**鼓**和**其他乐器**各自配备音量、静音和电平表（−48 到 0 dBFS），双击滑杆复位到 100%。
+- **本地 GPU 与 CPU 引擎**：在 Apple Silicon（Metal）和 Windows 独立显卡（Vulkan）上运行 SubRoformer S′ v2，并内置 SCNet CPU 兜底模式。
 - 在 Mac 上，**低延迟**约增加 337 毫秒（推荐 M4 或更新芯片），**标准**约增加 417 毫秒，**省电**约增加 577 毫秒。默认使用省电模式，占用的 GPU 时间最少。输出设备也会带来额外延迟。
 - **Sing/Jam** 支持通过麦克风演唱，也可以用 MIDI、电脑键盘或屏幕鼓垫伴奏。默认使用内置合成鼓组。两个平台都支持 VST3 和 VST2 乐器插件，macOS 还支持 Audio Units。
 - **输出到其他应用。** 可在 macOS 上通过双轨虚拟输出、在 Windows 上通过 VB-CABLE 将混音发送到 OBS 等应用。
+- **桌面集成。** 可在 macOS 菜单栏或 Windows 系统托盘中使用迷你混音器。五步**新手引导**会带你熟悉混音器。
 - **八种语言。** 支持英语、简体中文、繁体中文、日语、韩语、西班牙语、法语和德语，并提供浅色和深色外观。
 
 ## 性能对比
@@ -116,21 +123,29 @@ Separatit 能实时将电脑正在播放的声音分成四条立体声轨。调�
 
 内置鼓组和钢琴无需扫描插件即可使用。打开乐器列表时会查找已安装的插件，先前选定的外部乐器也会自动查找。安装新插件后，选择**重新扫描插件**。按 ⌥⌘E 可打开当前插件的编辑器。
 
-| 钢琴或插件按键 | 功能 |
+| 钢琴 / 插件按键（美式键位） | 作用 |
 | --- | --- |
-| A S D F G H J K L ; | 白键 |
-| W E T Y U O P | 黑键 |
-| Z / X | 降低或升高八度 |
-| C / V | 降低或提高力度 |
-| Tab | 延音 |
-| 1 / 2 | 弯音 |
-| 3–8 | 调制 |
+| `A S D F G H J K L ;` | 白键 |
+| `W E T Y U O P` | 黑键 |
+| `Z` / `X` | 降 / 升八度 |
+| `C` / `V` | 减小 / 增大力度 |
+| `Tab` | 延音 |
+| `1` / `2` | 弯音 |
+| `3`–`8` | 调制 |
 
-表中按键按美式键盘布局标示。Separatit 按物理键位识别输入，其他布局请按对应位置的键。
+按键按物理位置映射，其他键盘布局请按相同位置的按键。
 
 Sing/Jam 的滑杆与静音开关控制实时监听。演奏声音直接送到输出，分离后的伴奏仍有模型处理延迟。
 
+**录制 WAV。** 点击**录制练习混音**或按 `⇧⌘R`，即可在本地录制混音。停止录制后，选择 WAV 文件的保存位置。
+
+**快捷键**：`⌘↩` 启停分离 · `⌘1`–`⌘4` 静音各音轨 · `⌘5` 静音 Sing/Jam · `⌘0` 重置混音 · `⌘K` 音乐键盘 · `⇧⌘R` 录音 · `⌥⌘E` 插件编辑器 · `⌘,` 设置 · **帮助 → 新手引导**可重看引导。
+
 ## Windows（Beta）
+
+1. 运行 `Separatit-Windows-x64-Setup.exe`，从开始菜单打开 **Separatit**（按 `F1` 可随时重看新手引导）。
+2. 播放音频并打开 **Separatit** 开关（`Ctrl+Enter`）。Windows 10 用户请先在**输出 → 音频路由**中配置采集设备。详见 [Windows 路由指南](windows/README.md#sending-to-another-app)。
+3. 调整四条音轨，或打开 **Sing/Jam** 一起演奏。点击**录制练习混音**或按 `Ctrl+Shift+R`，可开始或停止本地 WAV 录音。
 
 在从本仓库构建的版本中，自动模式会在可用的 Vulkan 独显上测量 S′ Balanced 的性能，并在 80、160 和 240 毫秒的处理步进预算中选择。没有 Vulkan 独显时，会在 CPU 上运行 SCNet。前往**设置 → 分离引擎 → GPU (Vulkan)** 可指定使用独显，选择 **SCNet (CPU)** 可使用 CPU。运行中的混音器会在音源下方显示所用设备。CPU 分离要求支持 AVX2 和 FMA 的 x64 处理器。Windows 版仍处于 Beta 阶段。Vulkan 路径通过 Apple Silicon 上的 MoltenVK 测试，输出与 Mac 版一致，Windows 版也通过了无 GPU 的 CI 测试。实体 NVIDIA、AMD 和 Intel Arc 显卡仍待验证。运行方式、VB-CABLE 音频路由及构建步骤见 [Windows 指南](windows/README.md)。
 
@@ -156,16 +171,14 @@ open dist/Separatit.app
 | 路径 | 内容 |
 | --- | --- |
 | `app/` | macOS 应用（SwiftUI、Core Audio） |
-| `windows/` | Windows 应用（WPF、WASAPI）、原生桥接与冒烟测试 |
-| `engine/` | 流式分离引擎（C/C++，使用仓库内置的 ggml）、插件宿主和 macOS 虚拟音频驱动 |
+| `windows/` | Windows 应用（WPF、WASAPI）、原生 C++ 桥接层与冒烟测试（[说明](windows/README.md)） |
+| `engine/` | 流式分离引擎（基于内置 `ggml` 的 C/C++）、插件宿主与 macOS 虚拟声卡驱动（[说明](engine/README.md)） |
 | `models/` | SubRoformer S′ v2 与 SCNet 模型（GGUF、Git LFS） |
 | `scripts/` | macOS 构建、签名和公证 |
 
-引擎详情见[引擎文档](engine/README.md)。
-
 ## 模型与引用
 
-Separatit 使用 Sonicanvas 对 SubRoformer 做的流式适配 S′ Balanced，以 48 kHz 分离立体声音频。macOS 与 Windows 构建均内置 S′ v2 权重。[模型文件、来源与许可](docs/model-provenance.md)
+Separatit 使用 Sonicanvas 对 SubRoformer 做的流式适配 S′ Balanced，以 48 kHz 分离立体声音频。macOS 与 Windows 构建均内置 S′ v2 权重。[模型文件、来源与许可](docs/model-provenance.md) · [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
 
 Windows 的 Lightweight CPU 模式使用原版 SCNet。流式处理窗口为 80 帧，输出步长为 32 帧，前瞻 4 帧。模型以 44.1 kHz 运行，在与 48 kHz 宿主交换音频时进行重采样。[SCNet](https://github.com/starrytong/SCNet) · [内置 SCNet 权重](models/scnet_plain_t80_f32.gguf)
 
@@ -194,7 +207,7 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 ## 参与贡献
 
-欢迎提交错误报告、想法和拉取请求。请先阅读[贡献指南](CONTRIBUTING.md)，并遵守[行为准则](CODE_OF_CONDUCT.md)。如遇安全问题，请按[安全政策](SECURITY.md)私下报告。
+欢迎提交问题反馈、显卡测试报告、翻译改进与 Pull Request。请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 并遵守[行为准则](CODE_OF_CONDUCT.md)。安全漏洞请按 [SECURITY.md](SECURITY.md) 私下报告。
 
 [macOS CI](https://github.com/open-string/Separatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
 
