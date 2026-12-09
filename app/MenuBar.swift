@@ -44,8 +44,8 @@ import SwiftUI
         self.mixer = mixer
         super.init()
         // Without a visible window, App Nap could slow the mix down.
-        mixer.$enabled.combineLatest(mixer.$practiceEnabled)
-            .map { separates, jams in separates || jams }
+        mixer.$enabled.combineLatest(mixer.$practiceEnabled, mixer.$recordingState)
+            .map { separates, jams, recording in separates || jams || recording.capturesAudio }
             .removeDuplicates()
             .sink { [weak self] in self?.keepAwake($0) }
             .store(in: &subscriptions)
@@ -67,12 +67,17 @@ import SwiftUI
             self.windowClosed = true
             self.enterMenuBar(leaving: window)
         }.store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification).sink { [weak self] in
+            guard let self, let window, $0.object as? NSWindow === window else { return }
+            self.mixer.setPlaybackMeterVisible(!self.windowClosed && window.occlusionState.contains(.visible))
+        }.store(in: &subscriptions)
     }
 
     /// Takes over the minimize button, which ⌘M also uses.
     func attach(_ window: NSWindow, reopen: @escaping () -> Void) {
         self.window = window
         reopenMixer = reopen
+        mixer.setPlaybackMeterVisible(window.occlusionState.contains(.visible))
         let button = window.standardWindowButton(.miniaturizeButton)
         button?.target = self
         button?.action = #selector(minimize)
@@ -141,6 +146,7 @@ import SwiftUI
 
     private func enterMenuBar(leaving window: NSWindow) {
         holdsWindow = true
+        mixer.setPlaybackMeterVisible(false)
         setVisible(true)
         mixer.closeAuxiliaryWindows()
         for other in NSApp.windows where other !== window && other.isVisible && other.styleMask.contains(.titled) {
@@ -265,18 +271,23 @@ private final class RunningDot: NSView {
     }
 }
 
-/// Hands over the window that a SwiftUI view ends up in.
+/// Configures the AppKit window that hosts the SwiftUI mixer.
 struct WindowReader: NSViewRepresentable {
+    let level: NSWindow.Level
     let found: (NSWindow) -> Void
 
-    func makeNSView(context: Context) -> NSView { Reader(found: found) }
+    func makeNSView(context: Context) -> Reader { Reader(level: level, found: found) }
 
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ view: Reader, context: Context) { view.level = level }
 
-    private final class Reader: NSView {
+    final class Reader: NSView {
+        var level: NSWindow.Level {
+            didSet { applyLevel() }
+        }
         private let found: (NSWindow) -> Void
 
-        init(found: @escaping (NSWindow) -> Void) {
+        init(level: NSWindow.Level, found: @escaping (NSWindow) -> Void) {
+            self.level = level
             self.found = found
             super.init(frame: .zero)
         }
@@ -286,7 +297,13 @@ struct WindowReader: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            applyLevel()
             if let window { found(window) }
+        }
+
+        private func applyLevel() {
+            guard let window, window.level != level else { return }
+            window.level = level
         }
     }
 }

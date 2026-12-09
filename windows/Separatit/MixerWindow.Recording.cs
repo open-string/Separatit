@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace Separatit;
@@ -13,7 +14,9 @@ public partial class MixerWindow
     private RecordingTake? pendingRecording;
     private string? recordingNotice;
     private bool recordingBusy, confirmingRecordingQuit;
-    private long recordingStarted, displayedRecordingSeconds = -1;
+    private static readonly Geometry RecordingDot = new EllipseGeometry(new Point(7, 7), 6, 6);
+    private static readonly Geometry RecordingStop = new RectangleGeometry(new Rect(1, 1, 12, 12));
+    private static readonly Geometry RecordingSave = Geometry.Parse("M 7,0 L 7,9 M 3,6 L 7,10 11,6 M 1,9 L 1,13 13,13 13,9");
 
     private string RecordingAction => Text(recording is not null ? "stopRecording" :
         pendingRecording is not null ? "saveRecording" : "recordOutput");
@@ -25,13 +28,13 @@ public partial class MixerWindow
             await FinishRecording(active, interrupted: false, save: true);
         else if (pendingRecording is not null)
             await SaveRecording();
-        else if (!changing && jam && audio.CanRecord)
+        else if (!changing)
         {
+            recordingBusy = true;
+            RefreshControls();
             try
             {
-                recording = audio.StartRecording();
-                recordingStarted = Environment.TickCount64;
-                displayedRecordingSeconds = -1;
+                recording = await audio.StartRecording(CurrentRoute());
                 recordingNotice = null;
             }
             catch (Exception error)
@@ -39,7 +42,7 @@ public partial class MixerWindow
                 Debug.WriteLine(error);
                 recordingNotice = "recordFailed";
             }
-            RefreshControls();
+            finally { RecordingOperationFinished(); }
         }
     }
 
@@ -143,29 +146,18 @@ public partial class MixerWindow
     {
         bool capturing = recording is not null;
         bool unsaved = pendingRecording is not null;
-        RecordingControls.Visibility = jam || capturing || unsaved || recordingBusy || recordingNotice is not null
-            ? Visibility.Visible : Visibility.Collapsed;
-        RecordButton.Content = RecordingAction;
-        RecordButton.IsEnabled = !recordingBusy && (capturing || unsaved || (!changing && jam && audio.CanRecord));
-        RecordButton.ToolTip = capturing || unsaved || RecordButton.IsEnabled
-            ? RecordingAction + " (Ctrl+Shift+R)" : Text("recordingUnavailable");
+        RecordMark.Data = capturing ? RecordingStop : unsaved ? RecordingSave : RecordingDot;
+        RecordMark.Fill = unsaved ? Brushes.Transparent : BrushFor("Record");
+        RecordMark.Stroke = unsaved ? BrushFor("Ink") : null;
+        RecordButton.Background = BrushFor(capturing ? "RecordFill" : "Circle");
+        AutomationProperties.SetName(RecordButton, RecordingAction);
+        RecordButton.IsEnabled = !recordingBusy && (capturing || unsaved || !changing);
+        RecordButton.ToolTip = RecordingAction + " (Ctrl+Shift+R)";
         DiscardButton.Content = Text("discardRecording");
         DiscardButton.Visibility = unsaved ? Visibility.Visible : Visibility.Collapsed;
         DiscardButton.IsEnabled = !recordingBusy;
-        RecordingTime.Visibility = capturing ? Visibility.Visible : Visibility.Collapsed;
-        AutomationProperties.SetName(RecordingTime, Text("recordingStatus"));
         RecordingNotice.Text = recordingNotice is not null ? Text(recordingNotice) : unsaved ? Text("unsavedRecording") : "";
-        RecordingNotice.Visibility = RecordingNotice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        UpdateRecordingTime();
-    }
-
-    private void UpdateRecordingTime()
-    {
-        if (recording is null) return;
-        long seconds = (Environment.TickCount64 - recordingStarted) / 1000;
-        if (seconds == displayedRecordingSeconds) return;
-        displayedRecordingSeconds = seconds;
-        RecordingElapsed.Text = $"{seconds / 60:00}:{seconds % 60:00}";
+        RecordingFeedback.Visibility = RecordingNotice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void BeforeClose(object? sender, CancelEventArgs args)

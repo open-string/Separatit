@@ -51,13 +51,14 @@ import SwiftUI
 @main struct StemMixerApp: App {
     @NSApplicationDelegateAdaptor(MixerAppDelegate.self) private var delegate
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("keepMixerOnTop") private var isPinned = false
 
     init() { AppLanguage.saved.applyToSystemMenus() }
 
     var body: some Scene {
         Window("Separatit", id: "mixer") {
-            MixerView(model: delegate.mixer)
-                .background(WindowReader { window in
+            MixerView(model: delegate.mixer, isPinned: $isPinned)
+                .background(WindowReader(level: isPinned ? .floating : .normal) { window in
                     delegate.menuBar.attach(window) { openWindow(id: "mixer") }
                 })
         }
@@ -88,11 +89,9 @@ private struct MixerCommands: Commands {
                 .keyboardShortcut(.return, modifiers: [.command])
             Button(language.practiceText("musicalTyping"), action: model.openMusicalTyping)
                 .keyboardShortcut("k", modifiers: [.command])
-            if model.practiceEnabled || model.recordingState != .idle {
-                Button(language.practiceText(model.recordingState.actionKey), action: model.toggleRecording)
-                    .keyboardShortcut("r", modifiers: [.command, .shift])
-                    .disabled(!model.canToggleRecording)
-            }
+            Button(language.practiceText(model.recordingState.actionKey), action: model.toggleRecording)
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(!model.canToggleRecording)
             Divider()
             ForEach(Stem.allCases) { stem in
                 let name = strings.name(stem)

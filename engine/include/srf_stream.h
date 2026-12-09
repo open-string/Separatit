@@ -18,6 +18,15 @@ extern "C" {
 #endif
 
 typedef struct srf_stream srf_stream;
+typedef struct srf_connection_cue srf_connection_cue;
+
+// A fixed 48 kHz monitor cue and short fade at the engine's normal output
+// start. It has no PCM input and leaves the stream clock with the engine.
+// render returns 1 for two n-frame planes (gain, mono cue), 0 while waiting
+// through the original startup delay, or -1 when finished or suppressed.
+srf_connection_cue* srf_connection_cue_open(int delay_samples);
+void srf_connection_cue_close(srf_connection_cue* cue);
+int srf_connection_cue_render(srf_connection_cue* cue, int n, int enabled, float* out);
 
 // gguf_path: f16 or q8_0 GGUF (B or S').  S/A/R/N/W: engine stream config (net.hpp).
 // analysis_half_ms / synth_half_ms: 93 / 16 for the reference bank, 62 / 16 for low latency.

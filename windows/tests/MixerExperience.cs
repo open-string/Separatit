@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -98,7 +100,22 @@ internal static partial class Program
         Check(!File.Exists(unsaved.Path), "Discard must delete the temporary take.");
         var empty = new OutputRecording(mix.Length);
         Check(empty.Finish().GetAwaiter().GetResult() is null, "An empty take must not offer an export.");
-        return new { status = "passed", stereo = true, singleMix = true, saveRetry = true, discarded = true };
+
+        using var idleMixer = new AudioMixer(new PlayerRouting(Path.Combine(output, Guid.NewGuid().ToString("N"), "routes.json")));
+        var idleRoute = new Route(0, null, null, false, false, null, 0, -1, false, null, false);
+        var idleRecording = idleMixer.StartRecording(idleRoute).GetAwaiter().GetResult();
+        Thread.Sleep(90);
+        var silent = idleMixer.FinishRecording(idleRecording).GetAwaiter().GetResult()
+            ?? throw new InvalidOperationException("Recording without a device selection must produce a take.");
+        try
+        {
+            using var wave = new WaveFileReader(silent.Path);
+            Check(wave.SampleCount >= Rate * .05, "The idle recording clock did not advance.");
+            for (int frame = 0; frame < wave.SampleCount; frame++)
+                Check(wave.ReadNextSampleFrame().All(sample => sample == 0), "An idle take included unrelated audio.");
+        }
+        finally { silent.Discard(); }
+        return new { status = "passed", stereo = true, singleMix = true, saveRetry = true, discarded = true, noInput = true };
     }
 
     private static IEnumerable<T> Children<T>(DependencyObject parent) where T : DependencyObject
@@ -152,6 +169,15 @@ internal static partial class Program
         Click(TourButton("tour.skip"));
         window.ResetMix();
         var separation = (ToggleButton)window.FindName("SeparateButton");
+        var pin = window.PinButton;
+        var pinToggle = (IToggleProvider)new ToggleButtonAutomationPeer(pin).GetPattern(PatternInterface.Toggle);
+        Check(!window.Topmost && pinToggle.ToggleState == ToggleState.Off &&
+            pin.TranslatePoint(new Point(), window).X > separation.TranslatePoint(new Point(separation.ActualWidth, 0), window).X,
+            "The pin should start off and sit to the right of the separation switch.");
+        pinToggle.Toggle();
+        Check(window.Topmost && pinToggle.ToggleState == ToggleState.On, "Pinning did not make the mixer topmost.");
+        pinToggle.Toggle();
+        Check(!window.Topmost && pinToggle.ToggleState == ToggleState.Off, "Unpinning did not restore normal window order.");
         window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
             var route = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
@@ -168,7 +194,27 @@ internal static partial class Program
         mainSlider.Value = 72;
         window.SetAppearance("Dark");
         window.SetLanguage("zh-Hans");
-        Check(window.SourceLabel.Text == window.Text("source") && window.SourceLabel.Text != "Source", "Language did not change.");
+        Check(window.SourceTitle.Text == "系统音频", "Language did not change.");
+        Check(AutomationProperties.GetName(pin) == "窗口置顶", "The pin's accessibility label was not translated.");
+        window.UpdateLayout();
+        var titleEnd = window.SourceTitle.TranslatePoint(new Point(window.SourceTitle.ActualWidth, window.SourceTitle.ActualHeight / 2), window);
+        var lightStart = window.InputLight.TranslatePoint(new Point(0, window.InputLight.ActualHeight / 2), window);
+        var pinCenter = pin.TranslatePoint(new Point(pin.ActualWidth / 2, 0), window).X;
+        var speakerCenter = mute[0].TranslatePoint(new Point(mute[0].ActualWidth / 2, 0), window).X;
+        Check(Math.Abs(pinCenter - speakerCenter) < 1, "The pin did not align with the speaker buttons.");
+        var switchCenter = separation.TranslatePoint(new Point(0, separation.ActualHeight / 2), window).Y;
+        Check(lightStart.X > titleEnd.X && Math.Abs(lightStart.Y - titleEnd.Y) < 1 &&
+            Math.Abs(switchCenter - titleEnd.Y) < 1 && window.FindName("InputMeter") is null &&
+            window.InputLight.ActualHeight == 8 && window.InputLight.ActualWidth == 8 &&
+            window.InputLight.Idle == window.BrushFor("Rail") &&
+            window.InputLight.Lit == ((SolidColorBrush)window.BrushFor("Accent")).Color,
+            "The green volume light should sit beside System Audio.");
+        // The light follows the level in decibels, and only loud sound blooms.
+        Check(VolumeLight.Next(0, 1, 10) > .99 && VolumeLight.Next(0, .0039f, 10) < .01 &&
+            Math.Abs(VolumeLight.Next(0, .0631f, 10) - .5) < .01 &&
+            VolumeLight.Glow(.5) == 0 && VolumeLight.Glow(1) == 1 &&
+            VolumeLight.Brightness(.25) > .25 && VolumeLight.Next(1, 0, .35) > .3,
+            "The volume light's response changed.");
         Picture(window, Path.Combine(output, "mixer-dark-zh.png"));
         window.Close();
         Check(!window.IsVisible && window.IsLoaded, "Closing with the tray enabled must keep the main window alive.");
@@ -216,6 +262,7 @@ internal static partial class Program
             using var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings));
             return saved.RootElement.GetProperty("MasterVolume").GetInt32() == 24;
         }, 3000), "The tray master was not saved after its debounce.");
+        pinToggle.Toggle();
         using (var old = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings)))
         {
             var legacy = System.Text.Json.Nodes.JsonNode.Parse(old.RootElement.GetRawText())!.AsObject();
@@ -233,6 +280,8 @@ internal static partial class Program
             Check(!restored.TourLayer.IsVisible && restored.Text("tour.show") == window.Text("tour.show"), "First-run and language preferences were lost.");
             Check(restored.Engine == EngineMode.Cpu, "A saved CPU preference was lost during migration.");
             Check(Master(restored).Value == 24, "Master volume did not survive reopening.");
+            Check(restored.Topmost && restored.PinButton.IsChecked == true, "The saved pin was not restored.");
+            restored.PinButton.IsChecked = false;
             var dialog = new SettingsDialog(restored, "System", "en", false);
             dialog.Show();
             var engine = Children<ComboBox>(dialog).Single(c => AutomationProperties.GetAutomationId(c) == "engineMode");
@@ -248,27 +297,25 @@ internal static partial class Program
         finally { if (!closed) restored.RequestQuit(); }
         var reopened = new MixerWindow(settings);
         Check(reopened.Engine == EngineMode.Gpu, "GPU preference did not survive reopening.");
+        Check(!reopened.Topmost && reopened.PinButton.IsChecked == false, "Unpinning was not saved.");
         reopened.RequestQuit();
         window.SetLanguage("de");
-        var source = (Button)window.FindName("SourceButton");
+        var source = (TextBlock)window.FindName("SourceTitle");
         var outputPicker = (Button)window.FindName("OutputButton");
-        foreach (var picker in new[] { source, outputPicker })
-        {
-            var chevron = Children<System.Windows.Shapes.Path>(picker).Single(path => path.Name == "PickerChevron");
-            var center = chevron.TranslatePoint(new Point(0, chevron.ActualHeight / 2), picker).Y;
-            Check(Math.Abs(center - picker.ActualHeight / 2) < 1, "Dropdown chevron is off center.");
-        }
+        var chevron = Children<System.Windows.Shapes.Path>(outputPicker).Single(path => path.Name == "PickerChevron");
+        var center = chevron.TranslatePoint(new Point(0, chevron.ActualHeight / 2), outputPicker).Y;
+        Check(Math.Abs(center - outputPicker.ActualHeight / 2) < 1, "Dropdown chevron is off center.");
         var settingsButton = (Button)window.FindName("SettingsButton");
         Check(settingsButton.Content is System.Windows.Shapes.Path { Fill: not null, Data: not null },
             "Settings must use a visible gear path.");
-        source.Content = "A very long application name to exercise the compact mixer at its fixed width";
+        source.Text = "A very long translated input title to exercise the compact mixer at its fixed width";
         window.UpdateLayout();
         double right = source.TranslatePoint(new Point(source.ActualWidth, 0), window).X;
-        Check(right <= separation.TranslatePoint(new Point(), window).X, "Long source name covered the separation switch.");
+        Check(right <= separation.TranslatePoint(new Point(), window).X, "Long input title covered the separation switch.");
         window.SetLanguage("en");
         window.SetAppearance("Light");
         window.ResetMix();
-        Check(mainSlider.Value == 100 && window.SourceLabel.Text == "Source" &&
+        Check(mainSlider.Value == 100 && window.SourceTitle.Text == "System Audio" &&
             ((SolidColorBrush)window.BrushFor("Surface")).Color == Colors.White, "Reset or live appearance/language change was not applied.");
     }
 }

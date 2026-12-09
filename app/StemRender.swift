@@ -29,14 +29,36 @@ final class MixControls: Sendable {
     var jamTarget: Float { Float(Int64(bitPattern: jam.load())) * 0.01 }
 }
 
-/// Each stem's highest level since its meter last looked, after volume and mute.
-/// Each update is a single atomic operation per stem, so the audio callback never waits.
+/// The input and each track's highest level since its meter last looked.
 final class MixMeters: Sendable {
+    private let input = AtomicUInt64()
+    private let playback = AtomicUInt64()
+    private let playbackActivity = AtomicFlag()
     private let vocals = AtomicUInt64()
     private let bass = AtomicUInt64()
     private let drums = AtomicUInt64()
     private let other = AtomicUInt64()
     private let jam = AtomicUInt64()
+
+    func recordInput(_ peak: Float) { input.formMaximum(Self.bits(peak)) }
+
+    func takeInputPeak() -> Float { Float(bitPattern: UInt32(input.exchange(0))) }
+
+    func clearInput() { input.store(0) }
+
+    func recordPlayback(_ peak: Float) { playback.formMaximum(Self.bits(peak)) }
+
+    func takePlaybackPeak() -> Float {
+        let peak = Float(bitPattern: UInt32(playback.exchange(0)))
+        return peak >= 0.0003 || playbackActivity.load() ? max(peak, 0.006) : 0
+    }
+
+    func setPlaybackActivity(_ active: Bool) { playbackActivity.store(active) }
+
+    func clearPlayback() {
+        playback.store(0)
+        playbackActivity.store(false)
+    }
 
     func record(_ peaks: SIMD4<Float>) {
         vocals.formMaximum(Self.bits(peaks[Stem.vocals.rawValue]))
@@ -158,6 +180,9 @@ final class StemRender {
     private let left: UnsafeMutablePointer<Float>
     private let right: UnsafeMutablePointer<Float>
     private let stems: UnsafeMutablePointer<Float>
+    private let cue: OpaquePointer?
+    private let cueOutput: UnsafeMutablePointer<Float>
+    private var cueRunning: Bool
     private let fifo: UnsafeMutablePointer<SIMD2<Float>>
     private var writeIndex = 0
     private var readIndex = 0
@@ -170,19 +195,24 @@ final class StemRender {
     let hasSignal = AtomicFlag()
     let latencyMilliseconds: Int
 
-    init(rate: Int, model: SeparationEngine, controls: MixControls, meters: MixMeters) {
+    init(rate: Int, model: SeparationEngine, controls: MixControls, meters: MixMeters, monitorTransition: Bool,
+         playConnectionCue: Bool = true) {
         self.model = model
         self.controls = controls
         self.meters = meters
         currentGain = controls.target
         ramp = 1 / (0.004 * Float(Self.modelRate))
-        latencyMilliseconds = Int(srf_stream_delay_samples(model.handle)) * 1000 / Self.modelRate
+        let delay = srf_stream_delay_samples(model.handle)
+        latencyMilliseconds = Int(delay) * 1000 / Self.modelRate
+        cue = monitorTransition && playConnectionCue ? srf_connection_cue_open(delay) : nil
+        cueRunning = cue != nil
         toModel = StereoRateConverter(from: rate, to: Self.modelRate)
         fromModel = StereoRateConverter(from: Self.modelRate, to: rate)
         let capacity = (Self.chunk * Self.modelRate + rate - 1) / rate + 1
         left = .allocate(capacity: capacity)
         right = .allocate(capacity: capacity)
         stems = .allocate(capacity: capacity * 8)
+        cueOutput = .allocate(capacity: capacity * 2)
         fifo = .allocate(capacity: Self.fifoSize)
         // Whole-frame rounding between the two converters can temporarily borrow output frames.
         writeIndex = rate == Self.modelRate ? 0 : (rate + Self.modelRate - 1) / Self.modelRate + 1
@@ -192,16 +222,20 @@ final class StemRender {
     deinit {
         // HAL has stopped. Discard this source's audio and network state before the next route.
         srf_stream_reset(model.handle)
+        meters.clearInput()
         left.deallocate()
         right.deallocate()
         stems.deallocate()
+        cueOutput.deallocate()
+        srf_connection_cue_close(cue)
         fifo.deallocate()
     }
 
     var workerFailed: Bool { srf_stream_error(engine) != nil }
     var missedFrames: Int64 { Int64(srf_stream_starved(engine)) }
 
-    func render(inputL: AudioChannel?, inputR: AudioChannel?, outputL: AudioChannel, outputR: AudioChannel?) {
+    func render(inputL: AudioChannel?, inputR: AudioChannel?, outputL: AudioChannel, outputR: AudioChannel?,
+                monitorTransition: Bool) {
         let frames = min(outputL.frames, outputR?.frames ?? outputL.frames)
         guard frames > 0 else { return }
 
@@ -212,8 +246,7 @@ final class StemRender {
         let right = self.right
         let fifo = self.fifo
         let target = controls.target
-        let detectsSignal = !hasSignal.load()
-        var sawSignal = false
+        var inputPeak: Float = 0
         var peaks = SIMD4<Float>.zero
         var offset = 0
 
@@ -223,7 +256,7 @@ final class StemRender {
             for frame in offset..<(offset + count) {
                 let l = frame < inputLeftFrames ? inputL?[frame] ?? 0 : 0
                 let r = frame < inputRightFrames ? inputR?[frame] ?? 0 : 0
-                if detectsSignal && (abs(l) > 0.00001 || abs(r) > 0.00001) { sawSignal = true }
+                inputPeak = max(max(inputPeak, abs(l)), abs(r))
                 toModel.push(SIMD2(l, r)) { sample in
                     left[modelFrames] = sample.x
                     right[modelFrames] = sample.y
@@ -232,6 +265,12 @@ final class StemRender {
             }
             if modelFrames > 0 {
                 guard srf_stream_process(engine, left, right, Int32(modelFrames), stems) == 0 else { return }
+                var useCue = false
+                if cueRunning {
+                    let result = srf_connection_cue_render(cue, Int32(modelFrames), monitorTransition ? 1 : 0, cueOutput)
+                    useCue = result > 0
+                    cueRunning = result >= 0
+                }
                 var nextWrite = writeIndex
                 for frame in 0..<modelFrames {
                     currentGain += ((target - currentGain).clamped(lowerBound: SIMD4(repeating: -ramp), upperBound: SIMD4(repeating: ramp)))
@@ -245,6 +284,9 @@ final class StemRender {
                         sample += mixed
                         // Nested on purpose: max with three arguments is variadic and can allocate.
                         peaks[stem] = max(peaks[stem], max(abs(mixed.x), abs(mixed.y)))
+                    }
+                    if useCue {
+                        sample = sample * cueOutput[frame] + SIMD2(repeating: cueOutput[modelFrames + frame])
                     }
                     fromModel.push(sample) {
                         fifo[nextWrite] = $0
@@ -266,8 +308,9 @@ final class StemRender {
             }
             offset += count
         }
+        meters.recordInput(inputPeak)
         meters.record(peaks)
-        if sawSignal { hasSignal.store(true) }
+        if inputPeak > 0.00001 && !hasSignal.load() { hasSignal.store(true) }
     }
 
     private static func limit(_ sample: Float) -> Float {

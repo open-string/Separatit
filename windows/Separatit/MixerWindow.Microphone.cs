@@ -25,15 +25,13 @@ public partial class MixerWindow
             Owner = this, Title = Text("practice"), Width = 310, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false
         };
-        dialog.Resources.MergedDictionaries.Add(Resources);
-        dialog.SetResourceReference(BackgroundProperty, "Surface");
-        dialog.SetResourceReference(ForegroundProperty, "Ink");
+        Themed(dialog);
         var body = new StackPanel { Margin = new Thickness(22) };
         body.Children.Add(new TextBlock { Text = Text("useHeadphones"), FontSize = 16, TextWrapping = TextWrapping.Wrap,
             FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center });
         var ok = new Button { Content = Text("headphonesConnected"), IsDefault = true, MinHeight = 32,
             Style = (Style)FindResource("AccentButton"), Margin = new Thickness(0, 16, 0, 0),
-            Padding = new Thickness(12, 4, 12, 4), HorizontalAlignment = HorizontalAlignment.Center };
+            Padding = new Thickness(14, 4, 14, 4), HorizontalAlignment = HorizontalAlignment.Center };
         ok.Click += (_, _) => dialog.DialogResult = true;
         body.Children.Add(ok);
         dialog.Content = body;
@@ -121,7 +119,9 @@ public partial class MixerWindow
             watchedDevices = new MMDeviceEnumerator();
             deviceNotifications = new DeviceNotifications(() => Dispatcher.BeginInvoke(() =>
             {
-                if (quitting || !jam || input is null) return;
+                if (quitting) return;
+                ResetPlaybackEndpoint();
+                if (!jam || input is null) return;
                 deviceDebounce.Stop(); deviceDebounce.Start();
             }));
             watchedDevices.RegisterEndpointNotificationCallback(deviceNotifications);
@@ -132,6 +132,7 @@ public partial class MixerWindow
     private void StopWatchingDevices()
     {
         deviceDebounce?.Stop();
+        ResetPlaybackEndpoint();
         if (deviceNotifications is not null)
         {
             try { watchedDevices?.UnregisterEndpointNotificationCallback(deviceNotifications); }

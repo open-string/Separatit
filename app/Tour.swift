@@ -77,7 +77,7 @@ struct Tour: View {
 
     /// What each step's control changes, in the order of the steps.
     private var actions: [AnyHashable] {
-        [model.sourceID ?? 0, model.enabled, model.levels[Stem.vocals.rawValue].muted,
+        [0, model.enabled, model.levels[Stem.vocals.rawValue].muted,
          model.levels[Stem.drums.rawValue].muted, model.practiceEnabled]
     }
 

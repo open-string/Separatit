@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MixerView: View {
     @ObservedObject var model: MixerModel
+    @Binding var isPinned: Bool
     @AppStorage(AppLanguage.key) private var language = AppLanguage.english
     @AppStorage("answeredSystemAudioDriverPrompt") private var answeredSystemAudioDriverPrompt = false
     @AppStorage(TourStep.finishedKey) private var finishedTour = false
@@ -67,7 +68,7 @@ struct MixerView: View {
                 }
                 if model.practiceEnabled { jamRow }
             }
-            .padding(.top, 16)
+            .padding(.top, 8)
             footer
                 .padding(.top, 16)
             if model.virtualStatus != .idle {
@@ -81,10 +82,7 @@ struct MixerView: View {
                 practiceControls
                     .padding(.top, 4)
             }
-            if model.practiceEnabled || model.recordingState != .idle || model.recordingIssue != nil {
-                RecordingControls(model: model, language: language)
-                    .padding(.top, 6)
-            }
+            RecordingNotice(model: model, language: language)
         }
         .padding(EdgeInsets(top: 12, leading: 36, bottom: 18, trailing: 24))
         .frame(width: 488)
@@ -101,70 +99,52 @@ struct MixerView: View {
         }
     }
 
-    // The switch sits above the mute column, with its name beside it.
+    // Keep window controls together on the right of the header.
     private var header: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 9) {
-                    if CaptureSource.supportsProcessTaps {
-                        sourceMenu
-                    } else {
-                        RouteLabel(name: strings.systemAudio, direction: .input, hasMenu: false)
-                    }
-                    separationIndicator
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    RouteLabel(name: language.practiceText("systemAudio"), direction: .input, hasMenu: false)
+                        .help(sourceStatus)
+                        .accessibilityHint(sourceStatus)
+                    VolumeLight(running: model.playbackMeterVisible, takePeak: model.takeInputPeak)
+                        .frame(width: VolumeLightView.extent, height: VolumeLightView.extent)
+                        // Only the dot takes up room. Its halo spreads over the space around it.
+                        .padding(-VolumeLightView.bleed)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
                 .tourTarget(.source)
-                sourceDetails
-            }
-            Spacer(minLength: 16)
-            SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
-                .tourTarget(.separate)
-                .frame(height: 40)
-        }
-    }
-
-    private var sourceMenu: some View {
-        Menu {
-            Button { model.select(nil) } label: {
-                sourceChoice(strings.systemAudio, selected: model.sourceID == nil, symbol: "speaker.wave.2")
-            }
-            Divider()
-            if model.apps.isEmpty {
-                Text(strings.noApps)
-            }
-            ForEach(model.apps) { app in
-                Button { model.select(app) } label: {
-                    sourceChoice(app.name, selected: model.sourceID == app.id, image: app.icon)
+                Spacer(minLength: 16)
+                HStack(spacing: 8) {
+                    SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
+                        .tourTarget(.separate)
+                    pinButton
+                        .frame(width: Column.mute)
                 }
             }
-        } label: {
-            RouteLabel(name: model.sourceName ?? strings.systemAudio, direction: .input)
+            .frame(height: 32)
+            sourceDetails
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .help(strings.chooseSource)
-        .accessibilityLabel(strings.source)
-        .accessibilityValue(model.sourceName ?? strings.systemAudio)
     }
 
-    @ViewBuilder private func sourceChoice(_ name: String, selected: Bool, image: NSImage? = nil, symbol: String = "app") -> some View {
-        if selected {
-            Label(name, systemImage: "checkmark")
-        } else if let image {
-            Label { Text(name) } icon: {
-                Image(nsImage: image).resizable().frame(width: 16, height: 16)
-            }
-        } else {
-            Label(name, systemImage: symbol)
+    private var pinButton: some View {
+        let label = language.practiceText("keepOnTop")
+        return Toggle(isOn: $isPinned) {
+            Label(label, systemImage: isPinned ? "pin.fill" : "pin")
+                .labelStyle(.iconOnly)
         }
+        .toggleStyle(.button)
+        .buttonStyle(IconButtonStyle(emphasized: isPinned,
+                                     restingFill: Color(Palette.ink).opacity(isPinned ? 0.08 : 0)))
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("keepOnTop")
+        .help(label)
     }
 
     private var sourceDetails: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if CaptureSource.supportsProcessTaps {
-                Text(strings.source).accessibilityHidden(true)
-            } else {
+            if !CaptureSource.supportsProcessTaps {
                 Text(language.practiceText("systemAudioOnly"))
             }
             if model.systemAudioInstallStatus != .idle {
@@ -190,19 +170,12 @@ struct MixerView: View {
         .foregroundStyle(Color(Palette.secondary))
     }
 
-    private var separationIndicator: some View {
-        let active = model.enabled
+    private var sourceStatus: String {
         let status = strings.status(model.separationStatus(strings))
-        let help = switch model.phase {
-        case .mixing(let latency) where active: "\(status) · \(strings.latency(latency))"
+        return switch model.phase {
+        case .mixing(let latency) where model.enabled: "\(status) · \(strings.latency(latency))"
         default: status
         }
-        return Circle()
-            .fill(Color(active ? .systemGreen : Palette.track))
-            .frame(width: 7, height: 7)
-            .help(help)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(status)
     }
 
     private func stemRow(_ stem: Stem) -> some View {
@@ -217,6 +190,8 @@ struct MixerView: View {
         HStack(spacing: 0) {
             outputMenu
             Spacer(minLength: 16)
+            RecordingButton(model: model, language: language)
+                .padding(.trailing, 6)
             Toggle(language.practiceText("practice"), isOn: Binding(
                 get: { model.practiceEnabled }, set: model.setPractice
             ))
@@ -495,48 +470,47 @@ struct MixerView: View {
     private func channelSymbol(_ index: Int) -> String { index < 50 ? "\(index + 1).circle" : "number.circle" }
 }
 
-struct RecordingControls: View {
+struct RecordingButton: View {
     @ObservedObject var model: MixerModel
     let language: AppLanguage
 
     var body: some View {
         let state = model.recordingState
-        VStack(alignment: .leading, spacing: 4) {
+        let saving = state == .unsaved || state == .saving
+        let title = language.practiceText(state.actionKey)
+        Button(action: model.toggleRecording) {
+            Image(systemName: state.capturesAudio ? "stop.fill" : saving ? "square.and.arrow.down" : "circle.fill")
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(IconButtonStyle(
+            tint: Color(saving ? Palette.ink : Palette.record),
+            restingFill: state.capturesAudio ? Color(Palette.record).opacity(0.18) : Color(Palette.ink).opacity(0.07)
+        ))
+        .disabled(!model.canToggleRecording)
+        .help("\(title) (⇧⌘R)")
+        .accessibilityLabel(title)
+    }
+}
+
+struct RecordingNotice: View {
+    @ObservedObject var model: MixerModel
+    let language: AppLanguage
+
+    var body: some View {
+        let unsaved = model.recordingState == .unsaved
+        if let notice = model.recordingIssue?.rawValue ?? (unsaved ? "unsavedRecording" : nil) {
             HStack(spacing: 8) {
-                Button(action: model.toggleRecording) {
-                    Label {
-                        Text(language.practiceText(state.actionKey))
-                    } icon: {
-                        Image(systemName: state.capturesAudio ? "stop.fill" : state == .idle ? "record.circle" : "arrow.down.to.line")
-                            .foregroundStyle(state.capturesAudio ? Color.red : Color(Palette.secondary))
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(!model.canToggleRecording)
-                .help(language.practiceText(state == .idle && !model.canToggleRecording ? "recordingUnavailable" : state.actionKey))
-                if state.capturesAudio, let started = model.recordingStarted {
-                    TimelineView(.periodic(from: started, by: 1)) { timeline in
-                        let seconds = max(0, Int(timeline.date.timeIntervalSince(started)))
-                        Text(String(format: "%02d:%02d", seconds / 60, seconds % 60))
-                            .monospacedDigit()
-                            .foregroundStyle(.red)
-                            .accessibilityLabel(language.practiceText("recordingStatus"))
-                    }
-                }
-                if state == .unsaved {
-                    Button(language.practiceText("discardRecording"), action: model.discardRecording)
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                }
-            }
-            if let notice = model.recordingIssue?.rawValue ?? (state == .unsaved ? "unsavedRecording" : nil) {
                 Text(language.practiceText(notice))
                     .foregroundStyle(Color(Palette.secondary))
                     .fixedSize(horizontal: false, vertical: true)
+                if unsaved {
+                    Button(language.practiceText("discardRecording"), action: model.discardRecording)
+                        .buttonStyle(PillButtonStyle(active: false))
+                }
             }
+            .font(.system(size: 12))
+            .padding(.top, 6)
         }
-        .font(.system(size: 12))
     }
 }
 
@@ -672,7 +646,7 @@ extension MixerModel {
         guard enabled else { return strings.stopped }
         return switch phase {
         case .idle, .starting: strings.connecting
-        case .waitingForApplication, .waiting: strings.waiting
+        case .waiting: strings.waiting
         case .mixing: strings.separating
         case .failed(let error): strings.message(error)
         }
@@ -740,14 +714,18 @@ enum Column {
 
 struct IconButtonStyle: ButtonStyle {
     var emphasized = false
+    var tint: Color?
+    var restingFill: Color = .clear
 
     func makeBody(configuration: Configuration) -> some View {
-        Icon(configuration: configuration, emphasized: emphasized)
+        Icon(configuration: configuration, emphasized: emphasized, tint: tint, restingFill: restingFill)
     }
 
     private struct Icon: View {
         let configuration: Configuration
         let emphasized: Bool
+        let tint: Color?
+        let restingFill: Color
 
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
@@ -756,8 +734,9 @@ struct IconButtonStyle: ButtonStyle {
             let highlighted = hovering && isEnabled
             configuration.label
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color(emphasized || highlighted ? Palette.ink : Palette.secondary))
+                .foregroundStyle(tint ?? Color(emphasized || highlighted ? Palette.ink : Palette.secondary))
                 .frame(width: 28, height: 28)
+                .background(restingFill, in: .circle)
                 .background(Color(Palette.ink).opacity(highlighted ? 0.08 : 0), in: .circle)
                 .contentShape([.interaction, .focusEffect], .circle)
                 .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.6 : 1)

@@ -8,7 +8,7 @@ if [[ $(uname -m) != arm64 ]]; then
     exit 1
 fi
 
-models=(models/sprime_v2_f16.gguf models/scnet_plain_t80_f32.gguf)
+models=(models/sprime_k13000ema_f16.gguf models/scnet_plain_t80_f32.gguf)
 for model in "${models[@]}"; do
     if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
         echo "Downloading the Separatit model from Git LFS…"
@@ -95,7 +95,7 @@ clang -arch arm64 "-mmacosx-version-min=$deployment_target" -O2 -fobjc-arc \
     -c "$sources/ProcessTap.m" -o "$staging/process-tap.o"
 swiftc -swift-version 5 -target "$swift_target" -O -I engine \
     -import-objc-header "$sources/AudioBridge.h" "$sources/AudioAtomics.swift" \
-    "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/MenuBarPanel.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/SplitMark.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/AudioCapturePermission.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/SeparationEngine.swift" "$sources/StemRender.swift" "$sources/MusicalTyping.swift" "$sources/Tour.swift" \
+    "$sources/StemMixerApp.swift" "$sources/MixerView.swift" "$sources/SettingsView.swift" "$sources/MenuBar.swift" "$sources/MenuBarPanel.swift" "$sources/StemSlider.swift" "$sources/LevelMeter.swift" "$sources/SplitMark.swift" "$sources/Strings.swift" "$sources/Theme.swift" "$sources/MixerModel.swift" "$sources/AudioRoute.swift" "$sources/AudioCapturePermission.swift" "$sources/SystemPlaybackMeter.swift" "$sources/RoutingDevices.swift" "$sources/PracticeMonitor.swift" "$sources/MIDIInstruments.swift" "$sources/SeparationEngine.swift" "$sources/StemRender.swift" "$sources/MusicalTyping.swift" "$sources/Tour.swift" \
     "$sources/OutputRecording.swift" "$staging/plugin-host.o" "$staging/process-tap.o" \
     "$engine/libsrf_stream.a" "$engine/libsrf_scnet.a" "$engine/libsrf_net.a" "$engine/libsrf_dsp.a" \
     "$engine/ggml/src/libggml.a" "$engine/ggml/src/libggml-base.a" \

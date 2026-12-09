@@ -16,9 +16,7 @@ internal sealed class SettingsDialog : Window
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Resources.MergedDictionaries.Add(owner.Resources);
-        SetResourceReference(BackgroundProperty, "Surface");
-        SetResourceReference(ForegroundProperty, "Ink");
+        owner.Themed(this);
         Icon = owner.Icon;
         PreviewKeyDown += (_, args) => { if (args.Key == Key.Escape) Close(); };
         Build(owner, appearance, language, tray);

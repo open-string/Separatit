@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -34,16 +35,14 @@ public partial class MixerWindow : Window
     private bool quitting;
     private string? displayedStatus;
     private bool syncingSwitch;
-    private KeyValuePair<uint, string>[] sourceApps = [];
     private bool finishedTour;
     private string? outputTitle;
     private readonly DispatcherTimer meters;
+    private MMDevice? playbackEndpoint;
+    private long nextPlaybackProbe;
     private readonly Typing typing;
     private bool separate, jam, changing;
-    private uint source;
-    private string? sourceTitle;
     private string? output, isolation, input;
-    private string? playerCable, dryPlayerCable;
     private bool sendToCable, installingCable;
     private int channel, midi = -1;
     private bool keyboard;
@@ -95,11 +94,17 @@ public partial class MixerWindow : Window
         meters.Tick += (_, _) =>
         {
             UpdateStatus();
-            UpdateRecordingTime();
+            bool windowVisible = IsVisible && WindowState != WindowState.Minimized;
+            if (windowVisible)
+            {
+                float peak = audio.SeparationRunning ? audio.InputPeak : ReadSystemPlaybackPeak();
+                InputLight.Update(peak >= .0003f ? Math.Max(peak, .006f) : 0);
+            }
+            if (!audio.SeparationRunning && !jam) return;
             for (int i = 0; i < tracks.Length; i++)
             {
                 float peak = audio.Peak(i);
-                if (IsVisible) tracks[i].Meter.Update(peak);
+                if (windowVisible) tracks[i].Meter.Update(peak);
                 if (trayPanel?.IsVisible == true) trayTracks![i].Meter.Update(peak);
             }
         };
@@ -117,7 +122,11 @@ public partial class MixerWindow : Window
         ApplyTheme();
         UpdateLabels();
         ConfigureTray();
-        StateChanged += (_, _) => { if (showInTray && WindowState == WindowState.Minimized) HideMixer(); };
+        StateChanged += (_, _) =>
+        {
+            if (showInTray && WindowState == WindowState.Minimized) HideMixer();
+            UpdateMeterTimer();
+        };
         IsVisibleChanged += (_, _) => UpdateMeterTimer();
         RefreshControls();
         Loaded += async (_, _) =>
@@ -154,6 +163,15 @@ public partial class MixerWindow : Window
 
     internal Brush BrushFor(string key) => (Brush)FindResource(key);
 
+    // Gives a dialog or panel the mixer's palette, and a title bar that matches it.
+    internal void Themed(Window window, bool round = false)
+    {
+        window.Resources.MergedDictionaries.Add(Resources);
+        window.SetResourceReference(BackgroundProperty, "Surface");
+        window.SetResourceReference(ForegroundProperty, "Ink");
+        TitleBar.Apply(window, dark, ((SolidColorBrush)BrushFor("Surface")).Color, round);
+    }
+
     private void EndingSession(object? sender, SessionEndingCancelEventArgs args) => quitting = true;
 
     private async Task RecoverPlayers()
@@ -170,33 +188,44 @@ public partial class MixerWindow : Window
 
     private void UpdateMeterTimer()
     {
-        bool visible = IsVisible || trayPanel?.IsVisible == true;
-        meters.IsEnabled = visible && (audio.SeparationRunning || jam || recording is not null);
-        if (!meters.IsEnabled && visible)
-            foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Update(0);
+        bool windowVisible = IsVisible && WindowState != WindowState.Minimized;
+        bool trackMetersRunning = audio.SeparationRunning || jam;
+        meters.IsEnabled = windowVisible || (trayPanel?.IsVisible == true && trackMetersRunning);
+        if (!windowVisible || audio.SeparationRunning) ResetPlaybackEndpoint();
+        if (!trackMetersRunning)
+            foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Reset();
     }
 
-    private Route CurrentRoute()
+    private float ReadSystemPlaybackPeak()
     {
-        bool player = source != 0 && !sendToCable;
-        string? capture = player ? (separate ? playerCable : dryPlayerCable) : isolation;
-        return new Route(source, capture, headphoneOutput ?? output,
-            separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine, player && separate);
+        long now = Environment.TickCount64;
+        if (watchedDevices is null || now < nextPlaybackProbe) return 0;
+        try
+        {
+            playbackEndpoint ??= watchedDevices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            return playbackEndpoint.AudioMeterInformation.MasterPeakValue;
+        }
+        catch (COMException)
+        {
+            ResetPlaybackEndpoint();
+            nextPlaybackProbe = now + 1000;
+            return 0;
+        }
     }
+
+    private void ResetPlaybackEndpoint()
+    {
+        playbackEndpoint?.Dispose();
+        playbackEndpoint = null;
+        nextPlaybackProbe = 0;
+    }
+
+    private Route CurrentRoute() => new(0, isolation, headphoneOutput ?? output,
+        separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine);
 
     private async Task ApplyRoute()
     {
         RefreshControls();
-        if (source != 0 && separate && !sendToCable)
-        {
-            var endpoints = Endpoints(DataFlow.Render);
-            // Prefer the basic cable already used for isolation, including an older setup.
-            var cable = endpoints.FirstOrDefault(e => e.IsCable && e.Id == isolation) ?? PrimaryCable(endpoints);
-            if (cable is null) throw new PlayerRoutingException("playerNeedsCable");
-            playerCable = cable.Id;
-            if (!SelectPlayerMonitor(endpoints, cable))
-                throw new PlayerRoutingException("chooseIndependentMonitor");
-        }
         await audio.Configure(CurrentRoute());
         RefreshControls();
     }
@@ -221,7 +250,6 @@ public partial class MixerWindow : Window
         };
         bool wasSeparating = separate;
         separate = false;
-        dryPlayerCable = wasSeparating ? playerRouting.OriginalCable(source) : null;
         if (wasSeparating && CurrentRoute().HasMonitor)
         {
             try
@@ -233,7 +261,6 @@ public partial class MixerWindow : Window
             catch (Exception) { }
         }
         jam = false;
-        dryPlayerCable = null;
         ClearHeadphones();
         try { await audio.Configure(CurrentRoute()); } catch { }
         RefreshControls();
@@ -250,14 +277,13 @@ public partial class MixerWindow : Window
     {
         bool running = audio.SeparationRunning;
         string status = Text(running ? audio.ReceivingSound ? "separating" : "waiting" : separate ? "connecting" : "stopped");
-        string sourceLabel = running && audio.ActiveDevice is { } device ? device : Text("source");
-        if (!force && status == displayedStatus && SourceLabel.Text == sourceLabel) return;
-        SourceLabel.Text = sourceLabel;
-        SourceLabel.ToolTip = sourceLabel;
+        if (!force && status == displayedStatus) return;
         displayedStatus = status;
-        SourceLight.Fill = BrushFor(running ? "Active" : "Rail");
-        SourceLight.ToolTip = running ? status + " · " + sourceLabel + " · " + Text("latency", audio.LatencyMilliseconds) : status;
-        AutomationProperties.SetName(SourceLight, status);
+        string details = running
+            ? status + " · " + (audio.ActiveDevice ?? Text("systemAudio")) + " · " + Text("latency", audio.LatencyMilliseconds)
+            : status;
+        SourceTitle.ToolTip = details;
+        AutomationProperties.SetHelpText(SourceTitle, details);
         UpdateTray(status, running);
     }
 
@@ -272,7 +298,7 @@ public partial class MixerWindow : Window
         AutomationProperties.SetName(SeparateButton, label);
         SeparateButton.ToolTip = label + " (Ctrl+Enter)" + (running ? " · " + Text("latency", audio.LatencyMilliseconds) : "");
         JamButton.Background = BrushFor(jam ? "Ink" : "Circle");
-        JamButton.Foreground = BrushFor(jam ? "Active" : "Secondary");
+        JamButton.Foreground = BrushFor(jam ? "Active" : "Ink");
         tracks[4].Row.Visibility = jam ? Visibility.Visible : Visibility.Collapsed;
         JamControls.Visibility = jam ? Visibility.Visible : Visibility.Collapsed;
         KeyboardButton.Visibility = jam && keyboard ? Visibility.Visible : Visibility.Collapsed;
@@ -280,8 +306,10 @@ public partial class MixerWindow : Window
         InstrumentButton.Visibility = showsInstrument ? Visibility.Visible : Visibility.Collapsed;
         InstrumentScanProgress.Visibility = showsInstrument && manualScan ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(InstrumentScanProgress, Text("scanningPlugins"));
-        InstrumentButton.Content = "♪ " + (plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano"));
+        InstrumentButton.Content = plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano");
         InstrumentButton.ToolTip = InstrumentButton.Content;
+        // The symbols of Segoe Fluent Icons (Segoe MDL2 Assets on Windows 10): keyboard, music note, microphone.
+        InputButton.Tag = keyboard ? "\uE765" : midi >= 0 ? "\uE8D6" : "\uE720";
         InputButton.ToolTip = InputButton.Content;
         PluginButton.Visibility = showsInstrument && plugin is not null ? Visibility.Visible : Visibility.Collapsed;
         RefreshRecordingControls();
@@ -310,73 +338,17 @@ public partial class MixerWindow : Window
     {
         if (changing || installingCable) return;
         bool previous = separate;
-        if (!separate)
+        if (!separate && (!sendToCable || !ProcessAudio.IsSupported))
         {
-            if (source == 0 && (!sendToCable || !ProcessAudio.IsSupported))
-            {
-                if (isolation is null) { if (!IsVisible) RestoreWindow(); await PickIsolation(); }
-                if (isolation is null || !HasIndependentOutput(headphoneOutput ?? output, isolation)) return;
-            }
-            else if (source != 0 && !sendToCable && PrimaryCable(Endpoints(DataFlow.Render)) is null)
-            {
-                if (!IsVisible) RestoreWindow();
-                if (MessageBox.Show(this, Text("playerNeedsCable"), "Separatit", MessageBoxButton.OKCancel,
-                    MessageBoxImage.Information) == MessageBoxResult.OK) await InstallCable();
-                if (PrimaryCable(Endpoints(DataFlow.Render)) is null) return;
-            }
+            if (isolation is null) { if (!IsVisible) RestoreWindow(); await PickIsolation(); }
+            if (isolation is null || !HasIndependentOutput(headphoneOutput ?? output, isolation)) return;
         }
         ShowNotice(null);
         await EditRoute(() =>
         {
-            dryPlayerCable = separate ? playerRouting.OriginalCable(source) : null;
             separate = !separate;
         });
         if (separate != previous) TourAction(SeparateButton);
-    }
-
-    private bool SelectPlayerMonitor(Endpoint[] endpoints, Endpoint cable)
-    {
-        using var devices = new MMDeviceEnumerator();
-        string? current = headphoneOutput ?? output;
-        if (current is null && devices.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia))
-        {
-            using var system = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            current = system.ID;
-        }
-        var speakers = endpoints.Where(e => !e.IsCable).ToArray();
-        if (speakers.Any(e => e.Id == current)) return true;
-        if (speakers.Length == 0) return false;
-
-        // Older setups used VB-CABLE as the Windows default. Keep Windows as it is
-        // and ask inside the mixer only if the listening device is ambiguous.
-        var playing = PlayerSessions.Read(devices, source, cable.Id).Where(s => s.Active).Select(s => s.Endpoint).ToHashSet();
-        var audible = speakers.Where(e => playing.Contains(e.Id)).ToArray();
-        Endpoint? chosen = audible.Length == 1 ? audible[0] : speakers.Length == 1 ? speakers[0] : null;
-        if (chosen is null)
-        {
-            if (!IsVisible) RestoreWindow();
-            var dialog = new Window { Owner = this, Title = Text("chooseOutput"), Width = 370,
-                SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            dialog.Resources.MergedDictionaries.Add(Resources);
-            dialog.SetResourceReference(BackgroundProperty, "Surface");
-            var choices = new StackPanel { Margin = new Thickness(16) };
-            foreach (var speaker in speakers)
-            {
-                var button = new Button { Content = speaker.Name, HorizontalContentAlignment = HorizontalAlignment.Left,
-                    Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 3, 0, 3) };
-                button.Click += (_, _) => { chosen = speaker; dialog.DialogResult = true; };
-                choices.Children.Add(button);
-            }
-            dialog.Content = choices;
-            dialog.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) dialog.DialogResult = false; };
-            if (dialog.ShowDialog() != true || chosen is null) return false;
-        }
-        output = chosen.Id;
-        outputTitle = chosen.Name;
-        UpdateOutputTitle();
-        SaveSettings();
-        return true;
     }
 
     private bool HasIndependentOutput(string? id, string isolated)
@@ -432,75 +404,6 @@ public partial class MixerWindow : Window
 
     private async void ShowKeyboard(object sender, RoutedEventArgs e) => await PickKeyboard();
 
-    private async void ShowSource(object sender, RoutedEventArgs e)
-    {
-        var menu = Menu(SourceButton);
-        void Populate()
-        {
-            menu.Items.Clear();
-            Add(menu, Text("systemAudio"), () => SetSource(0, Text("systemAudio")), source == 0);
-            if (sourceApps.Length > 0) menu.Items.Add(new Separator());
-            foreach (var app in sourceApps)
-                Add(menu, app.Value, () => SetSource(app.Key, app.Value), source == app.Key);
-        }
-        Populate();
-        menu.IsOpen = true;
-        try
-        {
-            var apps = await Task.Run(ListSourceApps);
-            if (quitting || SourceButton.ContextMenu != menu || sourceApps.SequenceEqual(apps)) return;
-            sourceApps = apps;
-            if (menu.IsOpen) Populate();
-        }
-        catch (Win32Exception error) { ShowNotice(error.Message); }
-    }
-
-    private static KeyValuePair<uint, string>[] ListSourceApps()
-    {
-        var entries = new Dictionary<uint, string>();
-        foreach (var process in Process.GetProcesses())
-        {
-            using (process)
-            {
-                try
-                {
-                    if (process.Id == Environment.ProcessId || process.MainWindowHandle == IntPtr.Zero) continue;
-                    string name = process.ProcessName;
-                    try
-                    {
-                        var description = process.MainModule?.FileVersionInfo.FileDescription;
-                        if (!string.IsNullOrWhiteSpace(description)) name = description;
-                    }
-                    catch (Win32Exception) { }
-                    entries[(uint)process.Id] = name;
-                }
-                catch (InvalidOperationException) { }
-                catch (Win32Exception) { }
-            }
-        }
-        return entries.OrderBy(item => item.Value, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.Key).ToArray();
-    }
-
-    private async Task SetSource(uint id, string title)
-    {
-        if (!ProcessAudio.IsSupported && sendToCable && id != 0)
-        {
-            ShowNotice(Text("olderWindowsCapture"));
-            return;
-        }
-        uint previous = source;
-        await EditRoute(() =>
-        {
-            source = id;
-            dryPlayerCable = id != 0 ? isolation : null;
-            if (id == 0 && isolation is null && !sendToCable) separate = false;
-            sourceTitle = id == 0 ? null : title;
-            SourceButton.Content = title;
-            SourceButton.ToolTip = title;
-        });
-        if (source != previous) TourAction(SourceButton);
-    }
-
     private void ShowOutput(object sender, RoutedEventArgs e)
     {
         var menu = Menu((Button)sender);
@@ -551,7 +454,7 @@ public partial class MixerWindow : Window
         if (changing) return;
         if (send && id is not null)
         {
-            if (!ProcessAudio.IsSupported && (source != 0 || (separate && isolation is null)))
+            if (!ProcessAudio.IsSupported && separate && isolation is null)
             {
                 ShowNotice(Text("olderWindowsCapture"));
                 return;
@@ -570,7 +473,7 @@ public partial class MixerWindow : Window
         {
             output = id;
             sendToCable = send;
-            if (!send && isolation is null && source == 0) separate = false;
+            if (!send && isolation is null) separate = false;
             headphoneOutput = null;
             outputTitle = id is null ? null : name;
             UpdateOutputTitle();
@@ -752,12 +655,18 @@ public partial class MixerWindow : Window
         SaveSettings();
     }
 
+    private void PinChanged(object sender, RoutedEventArgs args)
+    {
+        Topmost = PinButton.IsChecked == true;
+        if (IsLoaded) SaveSettings();
+    }
+
     private void UpdateLabels()
     {
-        SourceButton.Content = (sourceTitle ?? Text("systemAudio"));
-        AutomationProperties.SetName(SourceButton, Text("source"));
+        SourceTitle.Text = Text("systemAudio");
+        PinButton.ToolTip = Text("keepOnTop");
+        AutomationProperties.SetName(PinButton, Text("keepOnTop"));
         UpdateOutputTitle();
-        SourceButton.ToolTip = sourceTitle ?? Text("chooseSource");
         AutomationProperties.SetName(OutputButton, Text("chooseOutput"));
         if (keyboard || (input is null && midi < 0))
             InputButton.Content = Text(keyboard ? "computerKeyboard" : "chooseInput");
@@ -796,9 +705,7 @@ public partial class MixerWindow : Window
             ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
-        dialog.Resources.MergedDictionaries.Add(Resources);
-        dialog.SetResourceReference(BackgroundProperty, "Surface");
-        dialog.SetResourceReference(ForegroundProperty, "Ink");
+        Themed(dialog);
         dialog.PreviewKeyDown += (_, args) => { if (args.Key == Key.Escape) dialog.DialogResult = false; };
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock
@@ -830,7 +737,7 @@ public partial class MixerWindow : Window
         if (dialog.ShowDialog() != true) return;
         if (disabled)
         {
-            await EditRoute(() => { isolation = null; if (source == 0 && !sendToCable) separate = false; });
+            await EditRoute(() => { isolation = null; if (!sendToCable) separate = false; });
             SaveSettings();
         }
         else if (choice.SelectedItem is Endpoint endpoint)
@@ -844,7 +751,13 @@ public partial class MixerWindow : Window
 
     private ContextMenu Menu(Button button)
     {
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var menu = new ContextMenu
+        {
+            PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            Style = (Style)FindResource("MenuSurface")
+        };
+        // A context menu sits outside the window's tree, so it takes the palette with it.
+        menu.Resources.MergedDictionaries.Add(Resources);
         button.ContextMenu = menu;
         return menu;
     }
@@ -915,16 +828,41 @@ public partial class MixerWindow : Window
         else if (jam && keyboard && typing.KeyDown(e.Key, e.IsRepeat)) e.Handled = true;
     }
 
+    // The Mac app's palette, in light and dark.
+    private static readonly (string Key, string Light, string Dark)[] Palette =
+    [
+        ("Surface", "#FFFFFF", "#202020"),
+        ("Ink", "#252525", "#F5F5F5"),
+        ("Secondary", "#6B6B6B", "#A3A3A3"),
+        ("Rail", "#D8D8D8", "#505050"),
+        ("MeterIdle", "#ECECEC", "#343434"),
+        // The bright green of the app icon. Text on it is black.
+        ("Accent", "#12CF52", "#12CF52"),
+        // Marks Sing/Jam while it is on. It sits on ink, so it is darker in dark mode.
+        ("Active", "#34C759", "#087740"),
+        ("Circle", "#EEEEEE", "#333333"),
+        ("Hover", "#14000000", "#2AFFFFFF"),
+        ("Record", "#D92D20", "#FF5A4F"),
+        ("RecordFill", "#2ED92D20", "#2EFF5A4F"),
+        // Menus and the guide's card. In dark mode they are lighter than the window they float over.
+        ("Card", "#FFFFFF", "#3A3A3A"),
+        ("Edge", "#1F000000", "#26FFFFFF"),
+    ];
+
+    private bool dark;
+
     private void ApplyTheme()
     {
-        bool dark = appearance == "Dark" || (appearance == "System" &&
+        dark = appearance == "Dark" || (appearance == "System" &&
             Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0);
-        var colors = dark
-            ? new[] { "#202020", "#F5F5F5", "#A3A3A3", "#505050", "#343434", "#47CC73", "#333333", "#2AFFFFFF" }
-            : new[] { "#FFFFFF", "#252525", "#6B6B6B", "#D8D8D8", "#ECECEC", "#12C854", "#EEEEEE", "#14000000" };
-        string[] keys = ["Surface", "Ink", "Secondary", "Rail", "MeterIdle", "Active", "Circle", "Hover"];
-        for (int i = 0; i < keys.Length; i++)
-            Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])!);
+        foreach (var (key, light, night) in Palette)
+            Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light)!);
+        InputLight.Idle = BrushFor("Rail");
+        InputLight.Lit = ((SolidColorBrush)BrushFor("Accent")).Color;
+        InputLight.InvalidateVisual();
+        TitleBar.Apply(this, dark, ((SolidColorBrush)BrushFor("Surface")).Color);
+        foreach (Window owned in OwnedWindows) TitleBar.Apply(owned, dark, ((SolidColorBrush)BrushFor("Surface")).Color);
+        if (trayPanel is not null) TitleBar.Apply(trayPanel, dark, ((SolidColorBrush)BrushFor("Surface")).Color, round: true);
         foreach (var track in tracks.Concat(trayTracks ?? [])) track.ApplyTheme();
         masterTrack.ApplyTheme();
         trayMaster?.ApplyTheme();
@@ -934,7 +872,9 @@ public partial class MixerWindow : Window
     private static string DefaultSettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.json");
     // Releases up to 0.1.5 used the "Seperatit" spelling for the settings folder.
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
-    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false, string? Engine = null, int? MasterVolume = null, bool MasterMuted = false);
+    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray,
+        bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false, string? Engine = null,
+        int? MasterVolume = null, bool MasterMuted = false, bool KeepOnTop = false);
 
     internal static string? SavedLanguage()
     {
@@ -960,6 +900,7 @@ public partial class MixerWindow : Window
             labels.Code = data.Language ?? Labels.SystemLanguage();
             finishedTour = data.FinishedTour;
             showInTray = data.Tray ?? true;
+            PinButton.IsChecked = data.KeepOnTop;
             Engine = data.Engine switch
             {
                 "Gpu" => EngineMode.Gpu, "Cpu" => EngineMode.Cpu, "Automatic" => EngineMode.Automatic,
@@ -990,7 +931,9 @@ public partial class MixerWindow : Window
             string temp = settingsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit, Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted)));
+                var preferences = new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit,
+                    Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted, Topmost);
+                File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(preferences));
                 File.Move(temp, settingsFile, true);
             }
             finally { File.Delete(temp); }

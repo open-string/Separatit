@@ -11,7 +11,6 @@ enum RouteError: Error {
     }
 
     case noOutput
-    case sourceLost
     case interrupted
     case noAudio(suggestsPermission: Bool)
     case noFeedbackGuard
@@ -150,22 +149,30 @@ final class AudioRoute {
     private(set) var midiMonitor: MIDIPracticeMonitor?
     private(set) var instrumentLoadFailed = false
     private let splitVirtualTracks: Bool
+    private let playbackMonitor: Bool
+    let separationTier: SeparationTier
+    private let requestedMonitorFade = AtomicFlag()
+    private let completedMonitorFade = AtomicFlag()
+    private var fadeFramesRemaining: Int?
     private var leftChannel = 0
     private var rightChannel: Int?
     private let controls: MixControls
     private let meters: MixMeters
     private var jamGain: JamGain
-    private var outputRate: Double = 0
+    private(set) var outputRate: Double = 0
     private let recording = OSAllocatedUnfairLock<OutputRecording?>(initialState: nil)
     private let recordingArmed = AtomicFlag()
     private let recordingError = AtomicFlag()
 
     init(request: RouteRequest, controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes,
-         models: SeparationModelCache, stillCurrent: () -> Bool) throws {
+         models: SeparationModelCache, playConnectionCue: Bool = true,
+         stillCurrent: () -> Bool) throws {
         self.controls = controls
         self.meters = meters
         jamGain = JamGain(level: controls.jamTarget, rate: request.output.rate)
         let output = request.output
+        playbackMonitor = !output.loopback
+        separationTier = request.tier
         splitVirtualTracks = output.loopback && output.outputs == 2 && output.uid != VirtualAudioDevice.systemInput.uid
         let tapProcesses: [AudioObjectID]?
         let loopback: AudioEndpoint?
@@ -224,7 +231,7 @@ final class AudioRoute {
             ]
             if let tapProcesses {
                 var descriptionUID: NSString?
-                let status = SeparatitCreateProcessTap(tapProcesses.map(NSNumber.init(value:)), request.source == .system,
+                let status = SeparatitCreateProcessTap(tapProcesses.map(NSNumber.init(value:)), request.source == .system, true,
                                                         &tap, &descriptionUID)
                 try check(status, .createCapture, permission: true)
                 guard let uid = HAL.string(tap, kAudioTapPropertyUID) ?? descriptionUID as String? else {
@@ -284,7 +291,8 @@ final class AudioRoute {
             }
             if captureChannel != nil {
                 renderer = try StemRender(rate: Int(rate.rounded()), model: models.acquire(request.tier),
-                                          controls: controls, meters: meters)
+                                          controls: controls, meters: meters, monitorTransition: playbackMonitor,
+                                          playConnectionCue: playConnectionCue)
             }
 
             guard stillCurrent() else { throw CancellationError() }
@@ -313,25 +321,32 @@ final class AudioRoute {
     var hasFailed: Bool { renderer?.workerFailed == true }
     var missedFrames: Int64 { renderer?.missedFrames ?? 0 }
     var recordingFailed: Bool { recordingError.load() }
+    var recordsStereo: Bool { rightChannel != nil }
 
-    func startRecording() throws {
-        guard proc != nil, renderer != nil, instrumentChannel != nil || midiMonitor != nil,
-              !recordingArmed.load() else { throw OutputRecording.Failure.unavailable }
-        let take = try OutputRecording(rate: outputRate, stereo: rightChannel != nil)
+    func attachRecording(_ take: OutputRecording) -> Bool {
+        guard proc != nil, take.matches(rate: outputRate, stereo: recordsStereo),
+              !recordingArmed.load() else { return false }
         recording.withLock { $0 = take }
         recordingError.store(false)
         recordingArmed.store(true)
+        return true
     }
 
-    func finishRecording(interrupted: Bool) throws -> RecordingTake? {
+    func detachRecording() {
         recordingArmed.store(false)
-        let take = recording.withLock { active in
-            let take = active
-            active = nil
-            return take
-        }
-        return try take?.finish(interrupted: interrupted)
+        recording.withLock { $0 = nil }
     }
+
+    func fadeOutMonitor() {
+        guard playbackMonitor, proc != nil else { return }
+        requestedMonitorFade.store(true)
+        let deadline = ContinuousClock.now + .milliseconds(60)
+        while !completedMonitorFade.load() && ContinuousClock.now < deadline {
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+    }
+
+    func cancelMonitorFade() { requestedMonitorFade.store(false) }
 
     func stop() {
         legacyOutput?.stop()
@@ -399,7 +414,8 @@ final class AudioRoute {
         if let renderer, let captureChannel {
             let inputL = AudioChannel.find(captureChannel, in: inputs)
             let inputR = AudioChannel.find(captureChannel + 1, in: inputs)
-            renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: mixRight)
+            renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: mixRight,
+                            monitorTransition: !recordingArmed.load())
         }
 
         // Practice audio is mixed at the device rate after the model's delay line.
@@ -429,6 +445,19 @@ final class AudioRoute {
                 take.append(outputL, outputR, splitVirtualTracks: splitVirtualTracks)
                 if take.writeError != noErr { recordingError.store(true) }
             }
+        }
+        let fadingOut = requestedMonitorFade.load()
+        if fadingOut || fadeFramesRemaining != nil {
+            let length = max(1, Int(outputRate * 0.012))
+            var remaining = fadeFramesRemaining ?? length
+            for frame in 0..<min(outputL.frames, outputR?.frames ?? outputL.frames) {
+                remaining = fadingOut ? max(0, remaining - 1) : min(length, remaining + 1)
+                let gain = Float(remaining) / Float(length)
+                outputL[frame] *= gain
+                if let outputR { outputR[frame] *= gain }
+            }
+            fadeFramesRemaining = !fadingOut && remaining == length ? nil : remaining
+            completedMonitorFade.store(fadingOut && remaining == 0)
         }
     }
 

@@ -22,10 +22,7 @@ struct MenuBarPanel: View {
                 if model.practiceEnabled { TrackRow(jamOf: model, language: language) }
             }
             .padding(.top, 10)
-            if model.recordingState != .idle {
-                RecordingControls(model: model, language: language)
-                    .padding(.top, 8)
-            }
+            RecordingNotice(model: model, language: language)
             footer
                 .padding(.top, 6)
         }
@@ -54,6 +51,9 @@ struct MenuBarPanel: View {
                 .accessibilityElement(children: .combine)
             }
             Spacer(minLength: 12)
+            if model.recordingState != .idle {
+                RecordingButton(model: model, language: language)
+            }
             SeparationSwitch(model: model, strings: strings)
                 // Its right edge lines up with the mute buttons' circles.
                 .padding(.trailing, 6)
@@ -62,11 +62,11 @@ struct MenuBarPanel: View {
 
     /// A short status names the source too. Waiting and errors are sentences, and stand alone.
     private var status: String {
-        let status = model.separationStatus(strings), source = model.sourceName ?? strings.systemAudio
+        let status = model.separationStatus(strings), source = language.practiceText("systemAudio")
         guard model.enabled else { return "\(status) · \(source)" }
         return switch model.phase {
         case .idle, .starting, .mixing: "\(status) · \(source)"
-        case .waitingForApplication, .waiting, .failed: status
+        case .waiting, .failed: status
         }
     }
 

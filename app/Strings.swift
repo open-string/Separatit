@@ -58,10 +58,6 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 /// Everything the app says. Every language must fill in every field, or the build fails.
 struct Strings {
-    let systemAudio: String
-    let noApps: String
-    let source: String
-    let chooseSource: String
     let start: String
     let startHelp: String
     let stop: String
@@ -111,7 +107,6 @@ struct Strings {
     let performanceNote: String
 
     let noOutput: String
-    let sourceLost: String
     let interrupted: String
     let noAudio: String
     let noFeedbackGuard: String
@@ -160,7 +155,6 @@ struct Strings {
     func message(_ error: RouteError) -> String {
         switch error {
         case .noOutput: noOutput
-        case .sourceLost: sourceLost
         case .interrupted: interrupted
         case .noAudio: noAudio
         case .noFeedbackGuard: noFeedbackGuard
@@ -192,10 +186,6 @@ struct Strings {
 
 extension Strings {
     static let english = Strings(
-        systemAudio: "System Audio",
-        noApps: "Apps you open will appear here",
-        source: "Source",
-        chooseSource: "Choose an audio source",
         start: "Start Separating",
         startHelp: "Separate the selected source",
         stop: "Stop Separating",
@@ -207,7 +197,7 @@ extension Strings {
         status: { "Status: \($0)" },
         stopped: "Stopped",
         connecting: "Connecting",
-        waiting: "Waiting for sound. Play the selected source.",
+        waiting: "Waiting for sound. Play system audio.",
         separating: "Separating",
         latency: { "The model adds about \($0) ms of latency" },
         vocals: "Vocals", bass: "Bass", drums: "Drums", other: "Other",
@@ -229,7 +219,6 @@ extension Strings {
         aboutMilliseconds: { "about \($0) ms" },
         performanceNote: "Power Saving leaves more room for brief spikes in system load. Low Latency uses more GPU and CPU. Separation restarts briefly when you change this.",
         noOutput: "No system output found. Connect speakers or headphones and try again.",
-        sourceLost: "The audio source disconnected. Play it again or choose another source.",
         interrupted: "Separation was interrupted. Start it again.",
         noAudio: "No system audio received. Check the recording permission and output device, then try again.",
         noFeedbackGuard: "Couldn’t set up system audio without feedback. Try again.",
@@ -249,10 +238,6 @@ extension Strings {
     )
 
     static let simplifiedChinese = Strings(
-        systemAudio: "系统音频",
-        noApps: "打开应用后，应用会出现在这里",
-        source: "音源",
-        chooseSource: "选择音源",
         start: "开始分离",
         startHelp: "分离所选音源",
         stop: "停止分离",
@@ -264,7 +249,7 @@ extension Strings {
         status: { "状态：\($0)" },
         stopped: "已停止",
         connecting: "正在连接",
-        waiting: "等待声音，请播放所选音源",
+        waiting: "等待声音，请播放系统音频",
         separating: "分离中",
         latency: { "模型处理延迟约 \($0) 毫秒" },
         vocals: "人声", bass: "贝斯", drums: "鼓", other: "其他乐器",
@@ -286,7 +271,6 @@ extension Strings {
         aboutMilliseconds: { "约 \($0) 毫秒" },
         performanceNote: "省电模式会保留更多缓冲，以应对短时的系统负载波动。低延迟模式占用更多 GPU 和 CPU。更改后，分离会短暂重新开始。",
         noOutput: "找不到系统输出。请连接扬声器或耳机后重试。",
-        sourceLost: "音源已断开。请重新播放该应用，或选择其他音源。",
         interrupted: "分离中断，请重新开始。",
         noAudio: "未收到系统音频。请检查录制权限和输出设备后重试。",
         noFeedbackGuard: "无法建立安全的系统音频回路，请重试。",
@@ -306,10 +290,6 @@ extension Strings {
     )
 
     static let traditionalChinese = Strings(
-        systemAudio: "系統音訊",
-        noApps: "打開 App 後，App 會顯示在這裡",
-        source: "音源",
-        chooseSource: "選擇音源",
         start: "開始分離",
         startHelp: "分離所選音源",
         stop: "停止分離",
@@ -321,7 +301,7 @@ extension Strings {
         status: { "狀態：\($0)" },
         stopped: "已停止",
         connecting: "正在連接",
-        waiting: "等待聲音，請播放所選音源",
+        waiting: "等待聲音，請播放系統音訊",
         separating: "分離中",
         latency: { "模型處理延遲約 \($0) 毫秒" },
         vocals: "人聲", bass: "貝斯", drums: "鼓", other: "其他樂器",
@@ -343,7 +323,6 @@ extension Strings {
         aboutMilliseconds: { "約 \($0) 毫秒" },
         performanceNote: "省電模式會保留更多緩衝，以因應短暫的系統負載波動。低延遲模式會使用更多 GPU 和 CPU。變更後，分離會短暫重新開始。",
         noOutput: "找不到系統輸出。請連接喇叭或耳機後再試一次。",
-        sourceLost: "音源已中斷連線。請重新播放該 App，或選擇其他音源。",
         interrupted: "分離中斷，請重新開始。",
         noAudio: "未收到系統音訊。請檢查錄製權限和輸出裝置後再試一次。",
         noFeedbackGuard: "無法建立安全的系統音訊迴路，請再試一次。",
@@ -363,10 +342,6 @@ extension Strings {
     )
 
     static let japanese = Strings(
-        systemAudio: "システムオーディオ",
-        noApps: "開いたアプリがここに表示されます",
-        source: "音源",
-        chooseSource: "音源を選択",
         start: "分離を開始",
         startHelp: "選択した音源を分離します",
         stop: "分離を停止",
@@ -378,7 +353,7 @@ extension Strings {
         status: { "状態：\($0)" },
         stopped: "停止中",
         connecting: "接続中",
-        waiting: "音声を待っています。選択した音源を再生してください。",
+        waiting: "音声を待っています。システムオーディオを再生してください。",
         separating: "分離中",
         latency: { "モデルの処理による遅延は約\($0)ミリ秒です" },
         vocals: "ボーカル", bass: "ベース", drums: "ドラム", other: "その他",
@@ -400,7 +375,6 @@ extension Strings {
         aboutMilliseconds: { "約\($0)ミリ秒" },
         performanceNote: "省電力モードは一時的な負荷の増加に備えてバッファを多めに取ります。低遅延モードでは GPU と CPU の負荷が増えます。変更すると、分離がいったん再開されます。",
         noOutput: "システムの出力が見つかりません。スピーカーまたはヘッドフォンを接続して、もう一度お試しください。",
-        sourceLost: "音源との接続が切れました。もう一度再生するか、別の音源を選択してください。",
         interrupted: "分離が中断されました。もう一度開始してください。",
         noAudio: "システムオーディオを受信できません。録音の許可と出力デバイスを確認して、もう一度お試しください。",
         noFeedbackGuard: "ハウリングを防ぐシステムオーディオの経路を準備できませんでした。もう一度お試しください。",
@@ -420,10 +394,6 @@ extension Strings {
     )
 
     static let korean = Strings(
-        systemAudio: "시스템 오디오",
-        noApps: "앱을 열면 여기에 표시됩니다",
-        source: "음원",
-        chooseSource: "음원 선택",
         start: "분리 시작",
         startHelp: "선택한 음원을 분리합니다",
         stop: "분리 중지",
@@ -435,7 +405,7 @@ extension Strings {
         status: { "상태: \($0)" },
         stopped: "중지됨",
         connecting: "연결 중",
-        waiting: "소리를 기다리는 중입니다. 선택한 음원을 재생하세요.",
+        waiting: "소리를 기다리는 중입니다. 시스템 오디오를 재생하세요.",
         separating: "분리 중",
         latency: { "모델 처리 지연 시간은 약 \($0)ms입니다" },
         // "기타" also means guitar, so the fourth stem avoids it.
@@ -458,7 +428,6 @@ extension Strings {
         aboutMilliseconds: { "약 \($0)ms" },
         performanceNote: "절전 모드는 일시적인 시스템 부하 증가에 대비해 버퍼를 더 확보합니다. 낮은 지연 모드는 GPU와 CPU를 더 많이 사용합니다. 변경하면 분리가 잠시 다시 시작됩니다.",
         noOutput: "시스템 출력을 찾을 수 없습니다. 스피커나 헤드폰을 연결한 후 다시 시도하세요.",
-        sourceLost: "음원 연결이 끊어졌습니다. 다시 재생하거나 다른 음원을 선택하세요.",
         interrupted: "분리가 중단되었습니다. 다시 시작하세요.",
         noAudio: "시스템 오디오가 수신되지 않습니다. 녹음 권한과 출력 기기를 확인한 후 다시 시도하세요.",
         noFeedbackGuard: "피드백 없는 시스템 오디오 경로를 만들 수 없습니다. 다시 시도하세요.",
@@ -478,10 +447,6 @@ extension Strings {
     )
 
     static let spanish = Strings(
-        systemAudio: "Audio del sistema",
-        noApps: "Las apps que abras aparecerán aquí",
-        source: "Fuente de audio",
-        chooseSource: "Elegir una fuente de audio",
         start: "Iniciar separación",
         startHelp: "Separar la fuente seleccionada",
         stop: "Detener separación",
@@ -493,7 +458,7 @@ extension Strings {
         status: { "Estado: \($0)" },
         stopped: "Detenido",
         connecting: "Conectando",
-        waiting: "Esperando sonido. Reproduce la fuente seleccionada.",
+        waiting: "Esperando sonido. Reproduce audio del sistema.",
         separating: "Separando",
         latency: { "El modelo añade unos \($0) ms de latencia" },
         vocals: "Voces", bass: "Bajo", drums: "Batería", other: "Otros",
@@ -515,7 +480,6 @@ extension Strings {
         aboutMilliseconds: { "unos \($0) ms" },
         performanceNote: "Ahorro de energía deja más margen para picos breves de carga. Baja latencia usa más GPU y CPU. La separación se reinicia brevemente al cambiar este ajuste.",
         noOutput: "No se encontró ninguna salida. Conecta unos altavoces o auriculares y vuelve a intentarlo.",
-        sourceLost: "La fuente de audio se desconectó. Vuelve a reproducirla o elige otra.",
         interrupted: "La separación se interrumpió. Vuelve a iniciarla.",
         noAudio: "No se recibe audio del sistema. Revisa el permiso de grabación y el dispositivo de salida, y vuelve a intentarlo.",
         noFeedbackGuard: "No se pudo configurar el audio del sistema sin realimentación. Vuelve a intentarlo.",
@@ -535,10 +499,6 @@ extension Strings {
     )
 
     static let french = Strings(
-        systemAudio: "Audio du système",
-        noApps: "Les apps que vous ouvrez apparaîtront ici",
-        source: "Source audio",
-        chooseSource: "Choisir une source audio",
         start: "Démarrer la séparation",
         startHelp: "Séparer la source sélectionnée",
         stop: "Arrêter la séparation",
@@ -550,7 +510,7 @@ extension Strings {
         status: { "État : \($0)" },
         stopped: "Arrêté",
         connecting: "Connexion",
-        waiting: "En attente de son. Lancez la lecture de la source sélectionnée.",
+        waiting: "En attente de son. Lancez la lecture sur votre ordinateur.",
         separating: "Séparation en cours",
         latency: { "Le modèle ajoute environ \($0) ms de latence" },
         vocals: "Voix", bass: "Basse", drums: "Batterie", other: "Autres",
@@ -572,7 +532,6 @@ extension Strings {
         aboutMilliseconds: { "environ \($0) ms" },
         performanceNote: "Économie d’énergie laisse davantage de marge lors de brefs pics de charge. Faible latence sollicite davantage le GPU et le processeur. La séparation redémarre brièvement après ce changement.",
         noOutput: "Aucune sortie détectée. Connectez des haut-parleurs ou un casque, puis réessayez.",
-        sourceLost: "La source audio s’est déconnectée. Relancez sa lecture ou choisissez-en une autre.",
         interrupted: "La séparation a été interrompue. Relancez-la.",
         noAudio: "Aucun son du système n’est reçu. Vérifiez l’autorisation d’enregistrement et le périphérique de sortie, puis réessayez.",
         noFeedbackGuard: "Impossible de configurer l’audio du système sans effet Larsen. Réessayez.",
@@ -592,10 +551,6 @@ extension Strings {
     )
 
     static let german = Strings(
-        systemAudio: "Systemaudio",
-        noApps: "Geöffnete Apps werden hier angezeigt",
-        source: "Audioquelle",
-        chooseSource: "Audioquelle auswählen",
         start: "Trennung starten",
         startHelp: "Ausgewählte Quelle trennen",
         stop: "Trennung stoppen",
@@ -607,7 +562,7 @@ extension Strings {
         status: { "Status: \($0)" },
         stopped: "Gestoppt",
         connecting: "Verbindung wird hergestellt",
-        waiting: "Warten auf Ton. Spiele die ausgewählte Quelle ab.",
+        waiting: "Warten auf Ton. Spiele Systemaudio ab.",
         separating: "Trennung läuft",
         latency: { "Das Modell verursacht etwa \($0) ms Latenz" },
         vocals: "Gesang", bass: "Bass", drums: "Schlagzeug", other: "Andere",
@@ -629,7 +584,6 @@ extension Strings {
         aboutMilliseconds: { "etwa \($0) ms" },
         performanceNote: "Energiesparen bietet mehr Puffer für kurze Lastspitzen. Niedrige Latenz beansprucht GPU und CPU stärker. Beim Ändern wird die Trennung kurz neu gestartet.",
         noOutput: "Keine Systemausgabe gefunden. Schließe Lautsprecher oder Kopfhörer an und versuche es erneut.",
-        sourceLost: "Die Verbindung zur Audioquelle wurde getrennt. Spiele sie erneut ab oder wähle eine andere.",
         interrupted: "Die Trennung wurde unterbrochen. Starte sie erneut.",
         noAudio: "Es kommt kein Systemaudio an. Prüfe die Aufnahmeberechtigung und das Ausgabegerät und versuche es erneut.",
         noFeedbackGuard: "Systemaudio konnte nicht rückkopplungsfrei eingerichtet werden. Versuche es erneut.",

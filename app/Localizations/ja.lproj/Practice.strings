@@ -14,6 +14,8 @@
 "headphonesConnected" = "ヘッドホンを接続しました";
 "midiFailed" = "MIDI 音源を起動できませんでした。";
 "virtualFailed" = "仮想出力を作成できませんでした。";
+"systemAudio" = "システムオーディオ";
+"keepOnTop" = "ウインドウを常に手前に表示";
 "systemAudioOnly" = "仮想オーディオドライバ経由でシステムのデフォルト出力を分離します。";
 "systemAudioDriver.title" = "仮想オーディオドライバをインストールしますか？";
 "systemAudioDriver.message" = "この Mac でシステムオーディオを分離するには、付属のドライバが必要です。インストールには管理者の承認が必要です。";
@@ -58,7 +60,6 @@
 "dontSave" = "保存しない";
 "cancel" = "キャンセル";
 "recordingStatus" = "録音中";
-"recordingUnavailable" = "分離を開始し、Sing/Jam の入力を選ぶと録音できます。";
 "discardFailed" = "録音を削除できませんでした。";
 "computerKeyboard" = "コンピュータのキーボード";
 "musicalTyping" = "ミュージックタイピング";
@@ -67,7 +68,7 @@
 "typingSustain" = "サスティン";
 "typingControls" = "Z/X オクターブ · C/V ベロシティ · 1/2 ベンド · 3–8 モジュレーション";
 "tour.source.title" = "音楽を再生。";
-"tour.source.body" = "アプリまたはシステムの出力を音源に選びます。";
+"tour.source.body" = "パソコンで音を再生すると、システムオーディオが伴奏になります。";
 "tour.separate.title" = "リアルタイムで4つのステムに。";
 "tour.separate.body" = "スイッチをオンに。ボーカル、ベース、ドラム、その他を、それぞれの音量で。";
 "tour.vocals.title" = "ボーカルをミュートして、歌おう。";

@@ -14,6 +14,8 @@
 "headphonesConnected" = "Auriculares conectados";
 "midiFailed" = "No se pudo abrir el instrumento MIDI.";
 "virtualFailed" = "No se pudo crear la salida virtual.";
+"systemAudio" = "Audio del sistema";
+"keepOnTop" = "Mantener la ventana encima";
 "systemAudioOnly" = "Separa la salida predeterminada mediante un controlador de audio virtual.";
 "systemAudioDriver.title" = "¿Instalar el controlador de audio virtual?";
 "systemAudioDriver.message" = "Separatit necesita el controlador incluido para separar el audio del sistema en este Mac. macOS solicitará la autorización de un administrador.";
@@ -58,7 +60,6 @@
 "dontSave" = "No guardar";
 "cancel" = "Cancelar";
 "recordingStatus" = "Grabando";
-"recordingUnavailable" = "Inicia la separación y elige una entrada de Sing/Jam para grabar.";
 "discardFailed" = "No se pudo eliminar la grabación.";
 "computerKeyboard" = "Teclado del ordenador";
 "musicalTyping" = "Escritura musical";
@@ -67,7 +68,7 @@
 "typingSustain" = "Sostenido";
 "typingControls" = "Z/X Octava · C/V Vel. · 1/2 Bend · 3–8 Mod.";
 "tour.source.title" = "Reproduce audio.";
-"tour.source.body" = "Elige una app o la salida del sistema como fuente.";
+"tour.source.body" = "Reproduce audio en tu equipo para usarlo como acompañamiento.";
 "tour.separate.title" = "Cuatro pistas, en directo.";
 "tour.separate.body" = "Activa el interruptor. Voces, bajo, batería y otros, cada pista con su volumen.";
 "tour.vocals.title" = "Silencia las voces y canta.";

@@ -14,6 +14,8 @@
 "headphonesConnected" = "헤드폰 연결 완료";
 "midiFailed" = "MIDI 악기를 열 수 없습니다.";
 "virtualFailed" = "가상 출력을 만들 수 없습니다.";
+"systemAudio" = "시스템 오디오";
+"keepOnTop" = "창을 항상 위에 표시";
 "systemAudioOnly" = "가상 오디오 드라이버를 통해 시스템 기본 출력을 분리합니다.";
 "systemAudioDriver.title" = "가상 오디오 드라이버를 설치할까요?";
 "systemAudioDriver.message" = "이 Mac에서 시스템 오디오를 분리하려면 함께 제공된 드라이버가 필요합니다. 설치에는 관리자 승인이 필요합니다.";
@@ -58,7 +60,6 @@
 "dontSave" = "저장 안 함";
 "cancel" = "취소";
 "recordingStatus" = "녹음 중";
-"recordingUnavailable" = "분리를 시작하고 Sing/Jam 입력을 선택하면 녹음할 수 있습니다.";
 "discardFailed" = "녹음을 삭제할 수 없습니다.";
 "computerKeyboard" = "컴퓨터 키보드";
 "musicalTyping" = "음악 타이핑";
@@ -67,7 +68,7 @@
 "typingSustain" = "서스테인";
 "typingControls" = "Z/X 옥타브 · C/V 벨로시티 · 1/2 벤드 · 3–8 모듈레이션";
 "tour.source.title" = "오디오를 재생하세요.";
-"tour.source.body" = "앱이나 시스템 출력을 음원으로 선택하세요.";
+"tour.source.body" = "컴퓨터에서 소리를 재생하면 시스템 오디오가 반주로 사용됩니다.";
 "tour.separate.title" = "실시간으로, 네 개의 스템.";
 "tour.separate.body" = "스위치를 켜세요. 보컬, 베이스, 드럼, 그 외를 각각의 음량으로.";
 "tour.vocals.title" = "보컬을 끄고 따라 부르세요.";

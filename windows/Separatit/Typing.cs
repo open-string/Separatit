@@ -123,9 +123,9 @@ internal sealed class Typing(Action<int, int> play, Action<uint> send)
         panel = new Window
         {
             Owner = owner, Title = owner.Text("musicalTyping"), Width = 376, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
-            Background = owner.BrushFor("Surface"), Foreground = owner.BrushFor("Ink"), ShowInTaskbar = false
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false
         };
+        owner.Themed(panel);
         var body = new StackPanel { Margin = new Thickness(16) };
         var surface = new Canvas { Width = 340, Height = 92 };
         if (DrumKit)
