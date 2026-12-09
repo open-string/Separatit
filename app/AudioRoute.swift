@@ -283,7 +283,7 @@ final class AudioRoute {
             }
             if captureChannel != nil {
                 renderer = try StemRender(rate: Int(rate.rounded()), model: models.acquire(request.tier),
-                                          controls: controls, meters: meters)
+                                          controls: controls, meters: meters, monitorTransition: !output.loopback)
             }
 
             guard stillCurrent() else { throw CancellationError() }
@@ -394,7 +394,8 @@ final class AudioRoute {
         if let renderer, let captureChannel {
             let inputL = AudioChannel.find(captureChannel, in: inputs)
             let inputR = AudioChannel.find(captureChannel + 1, in: inputs)
-            renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: mixRight)
+            renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: mixRight,
+                            monitorTransition: !recordingArmed.load())
         }
 
         // Practice audio is mixed at the device rate after the model's delay line.

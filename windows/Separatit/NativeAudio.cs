@@ -79,6 +79,16 @@ internal static class NativeAudio
     internal static extern int sep_split_process(IntPtr stream, [In] float[] left, [In] float[] right, int frames, [Out] float[] output);
 
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr sep_handoff_open(int delay);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void sep_handoff_close(IntPtr handoff);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int sep_handoff_prepare(IntPtr handoff, [In] float[] left, [In] float[] right,
+        int frames, int dry, int cue, int wetReady, [Out] float[] output);
+
+    [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr sep_capture_open(uint pid, int include, byte[] error, int length);
     [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void sep_capture_close(IntPtr capture);

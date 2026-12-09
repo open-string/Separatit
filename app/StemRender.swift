@@ -164,6 +164,9 @@ final class StemRender {
     private let left: UnsafeMutablePointer<Float>
     private let right: UnsafeMutablePointer<Float>
     private let stems: UnsafeMutablePointer<Float>
+    private let bridge: UnsafeMutablePointer<Float>
+    private let handoff: OpaquePointer?
+    private var handoffRunning: Bool
     private let fifo: UnsafeMutablePointer<SIMD2<Float>>
     private var writeIndex = 0
     private var readIndex = 0
@@ -176,19 +179,23 @@ final class StemRender {
     let hasSignal = AtomicFlag()
     let latencyMilliseconds: Int
 
-    init(rate: Int, model: SeparationEngine, controls: MixControls, meters: MixMeters) {
+    init(rate: Int, model: SeparationEngine, controls: MixControls, meters: MixMeters, monitorTransition: Bool) {
         self.model = model
         self.controls = controls
         self.meters = meters
         currentGain = controls.target
         ramp = 1 / (0.004 * Float(Self.modelRate))
-        latencyMilliseconds = Int(srf_stream_delay_samples(model.handle)) * 1000 / Self.modelRate
+        let delay = srf_stream_delay_samples(model.handle)
+        latencyMilliseconds = Int(delay) * 1000 / Self.modelRate
+        handoff = monitorTransition ? srf_handoff_open(delay) : nil
+        handoffRunning = handoff != nil
         toModel = StereoRateConverter(from: rate, to: Self.modelRate)
         fromModel = StereoRateConverter(from: Self.modelRate, to: rate)
         let capacity = (Self.chunk * Self.modelRate + rate - 1) / rate + 1
         left = .allocate(capacity: capacity)
         right = .allocate(capacity: capacity)
         stems = .allocate(capacity: capacity * 8)
+        bridge = .allocate(capacity: capacity * 3)
         fifo = .allocate(capacity: Self.fifoSize)
         // Whole-frame rounding between the two converters can temporarily borrow output frames.
         writeIndex = rate == Self.modelRate ? 0 : (rate + Self.modelRate - 1) / Self.modelRate + 1
@@ -202,13 +209,16 @@ final class StemRender {
         left.deallocate()
         right.deallocate()
         stems.deallocate()
+        bridge.deallocate()
+        srf_handoff_close(handoff)
         fifo.deallocate()
     }
 
     var workerFailed: Bool { srf_stream_error(engine) != nil }
     var missedFrames: Int64 { Int64(srf_stream_starved(engine)) }
 
-    func render(inputL: AudioChannel?, inputR: AudioChannel?, outputL: AudioChannel, outputR: AudioChannel?) {
+    func render(inputL: AudioChannel?, inputR: AudioChannel?, outputL: AudioChannel, outputR: AudioChannel?,
+                monitorTransition: Bool) {
         let frames = min(outputL.frames, outputR?.frames ?? outputL.frames)
         guard frames > 0 else { return }
 
@@ -237,7 +247,16 @@ final class StemRender {
                 }
             }
             if modelFrames > 0 {
+                let missedBefore = handoffRunning ? srf_stream_starved(engine) : 0
                 guard srf_stream_process(engine, left, right, Int32(modelFrames), stems) == 0 else { return }
+                var useBridge = false
+                if handoffRunning {
+                    let unity = target == SIMD4<Float>(repeating: 1)
+                    useBridge = srf_handoff_prepare(handoff, left, right, Int32(modelFrames),
+                        monitorTransition && unity ? 1 : 0, monitorTransition ? 1 : 0,
+                        srf_stream_starved(engine) == missedBefore ? 1 : 0, bridge) != 0
+                    handoffRunning = useBridge
+                }
                 var nextWrite = writeIndex
                 for frame in 0..<modelFrames {
                     currentGain += ((target - currentGain).clamped(lowerBound: SIMD4(repeating: -ramp), upperBound: SIMD4(repeating: ramp)))
@@ -251,6 +270,9 @@ final class StemRender {
                         sample += mixed
                         // Nested on purpose: max with three arguments is variadic and can allocate.
                         peaks[stem] = max(peaks[stem], max(abs(mixed.x), abs(mixed.y)))
+                    }
+                    if useBridge {
+                        sample = sample * bridge[frame] + SIMD2(bridge[modelFrames + frame], bridge[2 * modelFrames + frame])
                     }
                     fromModel.push(sample) {
                         fifo[nextWrite] = $0

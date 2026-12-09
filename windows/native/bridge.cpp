@@ -185,6 +185,15 @@ API int sep_split_process(srf_stream* stream, const float* left, const float* ri
     return srf_stream_process(stream, left, right, frames, out);
 }
 
+API srf_handoff* sep_handoff_open(int delay) { return srf_handoff_open(delay); }
+
+API void sep_handoff_close(srf_handoff* handoff) { srf_handoff_close(handoff); }
+
+API int sep_handoff_prepare(srf_handoff* handoff, const float* left, const float* right, int frames,
+                            int dry, int cue, int wet_ready, float* out) {
+    return srf_handoff_prepare(handoff, left, right, frames, dry, cue, wet_ready, out);
+}
+
 // Uses the public AUDIOCLIENT_ACTIVATION_PARAMS wire layout. This also builds
 // with Windows SDKs whose headers predate the process-loopback definitions.
 API Capture* sep_capture_open(DWORD pid, int include, char* error, int length) {
