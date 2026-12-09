@@ -1380,6 +1380,7 @@ typedef struct {
 typedef struct {
     int32_t frames;
     float eps;
+    int32_t skip;
 } ggml_metal_kargs_srf_depthwise_rms;
 
 typedef struct {
@@ -1388,6 +1389,9 @@ typedef struct {
     int32_t valid;
     int32_t first;
     int32_t count;
+    int32_t fresh;
+    int32_t cache_frames;
+    int32_t save_first;
 } ggml_metal_kargs_srf_grn;
 
 typedef struct {
