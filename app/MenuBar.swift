@@ -265,18 +265,23 @@ private final class RunningDot: NSView {
     }
 }
 
-/// Hands over the window that a SwiftUI view ends up in.
+/// Configures the AppKit window that hosts the SwiftUI mixer.
 struct WindowReader: NSViewRepresentable {
+    let level: NSWindow.Level
     let found: (NSWindow) -> Void
 
-    func makeNSView(context: Context) -> NSView { Reader(found: found) }
+    func makeNSView(context: Context) -> Reader { Reader(level: level, found: found) }
 
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ view: Reader, context: Context) { view.level = level }
 
-    private final class Reader: NSView {
+    final class Reader: NSView {
+        var level: NSWindow.Level {
+            didSet { applyLevel() }
+        }
         private let found: (NSWindow) -> Void
 
-        init(found: @escaping (NSWindow) -> Void) {
+        init(level: NSWindow.Level, found: @escaping (NSWindow) -> Void) {
+            self.level = level
             self.found = found
             super.init(frame: .zero)
         }
@@ -286,7 +291,13 @@ struct WindowReader: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            applyLevel()
             if let window { found(window) }
+        }
+
+        private func applyLevel() {
+            guard let window, window.level != level else { return }
+            window.level = level
         }
     }
 }

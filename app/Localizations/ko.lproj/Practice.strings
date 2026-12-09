@@ -15,6 +15,7 @@
 "midiFailed" = "MIDI 악기를 열 수 없습니다.";
 "virtualFailed" = "가상 출력을 만들 수 없습니다.";
 "systemAudio" = "시스템 오디오";
+"keepOnTop" = "창을 항상 위에 표시";
 "systemAudioOnly" = "가상 오디오 드라이버를 통해 시스템 기본 출력을 분리합니다.";
 "systemAudioDriver.title" = "가상 오디오 드라이버를 설치할까요?";
 "systemAudioDriver.message" = "이 Mac에서 시스템 오디오를 분리하려면 함께 제공된 드라이버가 필요합니다. 설치에는 관리자 승인이 필요합니다.";

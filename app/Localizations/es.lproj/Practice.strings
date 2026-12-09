@@ -15,6 +15,7 @@
 "midiFailed" = "No se pudo abrir el instrumento MIDI.";
 "virtualFailed" = "No se pudo crear la salida virtual.";
 "systemAudio" = "Audio del sistema";
+"keepOnTop" = "Mantener la ventana encima";
 "systemAudioOnly" = "Separa la salida predeterminada mediante un controlador de audio virtual.";
 "systemAudioDriver.title" = "¿Instalar el controlador de audio virtual?";
 "systemAudioDriver.message" = "Separatit necesita el controlador incluido para separar el audio del sistema en este Mac. macOS solicitará la autorización de un administrador.";

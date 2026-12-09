@@ -34,12 +34,14 @@
     </Setter.Value>
    </Setter>
   </Style>
-  <Style x:Key="RoundIconButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+  <Style x:Key="RoundIconButton" TargetType="ButtonBase">
    <Setter Property="Width" Value="28" />
    <Setter Property="Height" Value="28" />
+   <Setter Property="Foreground" Value="{DynamicResource Secondary}" />
+   <Setter Property="Background" Value="Transparent" />
    <Setter Property="Template">
     <Setter.Value>
-     <ControlTemplate TargetType="Button">
+     <ControlTemplate TargetType="ButtonBase">
       <Border x:Name="Fill" CornerRadius="14" Background="{TemplateBinding Background}"
         BorderBrush="Transparent" BorderThickness="1">
        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -164,7 +166,9 @@
  <Grid x:Name="MixerSurface">
  <StackPanel Margin="36,12,24,18">
   <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions>
+    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+   </Grid.ColumnDefinitions>
    <StackPanel>
     <DockPanel LastChildFill="True" HorizontalAlignment="Left">
      <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
@@ -179,6 +183,34 @@
    </StackPanel>
    <ToggleButton Grid.Column="1" x:Name="SeparateButton" Margin="8,0,0,0" Content="Separatit" FontWeight="Medium" Style="{StaticResource MixerSwitch}"
      Checked="SwitchChanged" Unchecked="SwitchChanged" AutomationProperties.Name="Separatit" />
+   <ToggleButton Grid.Column="2" x:Name="PinButton" Margin="8,0,0,0" VerticalAlignment="Center"
+     Checked="PinChanged" Unchecked="PinChanged" AutomationProperties.Name="Keep Window on Top">
+    <ToggleButton.Style>
+     <Style TargetType="ToggleButton" BasedOn="{StaticResource RoundIconButton}">
+      <Style.Triggers>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Circle}" />
+        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+       </Trigger>
+      </Style.Triggers>
+     </Style>
+    </ToggleButton.Style>
+    <Path Width="14" Height="14" Stretch="Uniform" RenderTransformOrigin="0.5,0.5"
+      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+      StrokeThickness="1.25" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+      Data="M 6,1 H 12 V 3 L 11,4 V 7 L 14,10 V 11 H 4 V 10 L 7,7 V 4 L 6,3 Z M 9,11 V 16">
+     <Path.RenderTransform><RotateTransform Angle="45" /></Path.RenderTransform>
+     <Path.Style>
+      <Style TargetType="Path">
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+         <Setter Property="Fill" Value="{DynamicResource Ink}" />
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </Path.Style>
+    </Path>
+   </ToggleButton>
   </Grid>
   <TextBlock x:Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"
     Foreground="{DynamicResource Secondary}" />

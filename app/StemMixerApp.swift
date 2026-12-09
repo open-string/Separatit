@@ -51,13 +51,14 @@ import SwiftUI
 @main struct StemMixerApp: App {
     @NSApplicationDelegateAdaptor(MixerAppDelegate.self) private var delegate
     @Environment(\.openWindow) private var openWindow
+    @AppStorage("keepMixerOnTop") private var isPinned = false
 
     init() { AppLanguage.saved.applyToSystemMenus() }
 
     var body: some Scene {
         Window("Separatit", id: "mixer") {
-            MixerView(model: delegate.mixer)
-                .background(WindowReader { window in
+            MixerView(model: delegate.mixer, isPinned: $isPinned)
+                .background(WindowReader(level: isPinned ? .floating : .normal) { window in
                     delegate.menuBar.attach(window) { openWindow(id: "mixer") }
                 })
         }

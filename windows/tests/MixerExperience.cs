@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -167,6 +169,15 @@ internal static partial class Program
         Click(TourButton("tour.skip"));
         window.ResetMix();
         var separation = (ToggleButton)window.FindName("SeparateButton");
+        var pin = window.PinButton;
+        var pinToggle = (IToggleProvider)new ToggleButtonAutomationPeer(pin).GetPattern(PatternInterface.Toggle);
+        Check(!window.Topmost && pinToggle.ToggleState == ToggleState.Off &&
+            pin.TranslatePoint(new Point(), window).X > separation.TranslatePoint(new Point(separation.ActualWidth, 0), window).X,
+            "The pin should start off and sit to the right of the separation switch.");
+        pinToggle.Toggle();
+        Check(window.Topmost && pinToggle.ToggleState == ToggleState.On, "Pinning did not make the mixer topmost.");
+        pinToggle.Toggle();
+        Check(!window.Topmost && pinToggle.ToggleState == ToggleState.Off, "Unpinning did not restore normal window order.");
         window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
             var route = window.OwnedWindows.Cast<Window>().Single(w => w.IsVisible);
@@ -184,6 +195,7 @@ internal static partial class Program
         window.SetAppearance("Dark");
         window.SetLanguage("zh-Hans");
         Check(window.SourceTitle.Text == "系统音频" && window.VolumeLabel.Text == "音量", "Language did not change.");
+        Check(AutomationProperties.GetName(pin) == "窗口置顶", "The pin's accessibility label was not translated.");
         window.UpdateLayout();
         var labelRight = window.VolumeLabel.TranslatePoint(new Point(window.VolumeLabel.ActualWidth, 0), window).X;
         var meterLeft = window.InputMeter.TranslatePoint(new Point(), window).X;
@@ -238,6 +250,7 @@ internal static partial class Program
             using var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings));
             return saved.RootElement.GetProperty("MasterVolume").GetInt32() == 24;
         }, 3000), "The tray master was not saved after its debounce.");
+        pinToggle.Toggle();
         using (var old = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings)))
         {
             var legacy = System.Text.Json.Nodes.JsonNode.Parse(old.RootElement.GetRawText())!.AsObject();
@@ -255,6 +268,8 @@ internal static partial class Program
             Check(!restored.TourLayer.IsVisible && restored.Text("tour.show") == window.Text("tour.show"), "First-run and language preferences were lost.");
             Check(restored.Engine == EngineMode.Cpu, "A saved CPU preference was lost during migration.");
             Check(Master(restored).Value == 24, "Master volume did not survive reopening.");
+            Check(restored.Topmost && restored.PinButton.IsChecked == true, "The saved pin was not restored.");
+            restored.PinButton.IsChecked = false;
             var dialog = new SettingsDialog(restored, "System", "en", false);
             dialog.Show();
             var engine = Children<ComboBox>(dialog).Single(c => AutomationProperties.GetAutomationId(c) == "engineMode");
@@ -270,6 +285,7 @@ internal static partial class Program
         finally { if (!closed) restored.RequestQuit(); }
         var reopened = new MixerWindow(settings);
         Check(reopened.Engine == EngineMode.Gpu, "GPU preference did not survive reopening.");
+        Check(!reopened.Topmost && reopened.PinButton.IsChecked == false, "Unpinning was not saved.");
         reopened.RequestQuit();
         window.SetLanguage("de");
         var source = (TextBlock)window.FindName("SourceTitle");

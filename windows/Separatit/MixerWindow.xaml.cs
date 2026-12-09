@@ -608,10 +608,18 @@ public partial class MixerWindow : Window
         SaveSettings();
     }
 
+    private void PinChanged(object sender, RoutedEventArgs args)
+    {
+        Topmost = PinButton.IsChecked == true;
+        if (IsLoaded) SaveSettings();
+    }
+
     private void UpdateLabels()
     {
         SourceTitle.Text = Text("systemAudio");
         VolumeLabel.Text = Text("volumeLabel");
+        PinButton.ToolTip = Text("keepOnTop");
+        AutomationProperties.SetName(PinButton, Text("keepOnTop"));
         UpdateOutputTitle();
         AutomationProperties.SetName(OutputButton, Text("chooseOutput"));
         if (keyboard || (input is null && midi < 0))
@@ -792,7 +800,9 @@ public partial class MixerWindow : Window
     private static string DefaultSettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Separatit", "settings.json");
     // Releases up to 0.1.5 used the "Seperatit" spelling for the settings folder.
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
-    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray, bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false, string? Engine = null, int? MasterVolume = null, bool MasterMuted = false);
+    private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray,
+        bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false, string? Engine = null,
+        int? MasterVolume = null, bool MasterMuted = false, bool KeepOnTop = false);
 
     internal static string? SavedLanguage()
     {
@@ -818,6 +828,7 @@ public partial class MixerWindow : Window
             labels.Code = data.Language ?? Labels.SystemLanguage();
             finishedTour = data.FinishedTour;
             showInTray = data.Tray ?? true;
+            PinButton.IsChecked = data.KeepOnTop;
             Engine = data.Engine switch
             {
                 "Gpu" => EngineMode.Gpu, "Cpu" => EngineMode.Cpu, "Automatic" => EngineMode.Automatic,
@@ -848,7 +859,9 @@ public partial class MixerWindow : Window
             string temp = settingsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit, Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted)));
+                var preferences = new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit,
+                    Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted, Topmost);
+                File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(preferences));
                 File.Move(temp, settingsFile, true);
             }
             finally { File.Delete(temp); }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MixerView: View {
     @ObservedObject var model: MixerModel
+    @Binding var isPinned: Bool
     @AppStorage(AppLanguage.key) private var language = AppLanguage.english
     @AppStorage("answeredSystemAudioDriverPrompt") private var answeredSystemAudioDriverPrompt = false
     @AppStorage(TourStep.finishedKey) private var finishedTour = false
@@ -98,7 +99,7 @@ struct MixerView: View {
         }
     }
 
-    // The switch sits above the mute column, with its name beside it.
+    // Keep window controls together on the right of the header.
     private var header: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
@@ -110,10 +111,27 @@ struct MixerView: View {
                 sourceDetails
             }
             Spacer(minLength: 16)
-            SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
-                .tourTarget(.separate)
-                .frame(height: 40)
+            HStack(spacing: 8) {
+                SeparationSwitch(model: model, strings: strings, width: Column.mute, showsName: true)
+                    .tourTarget(.separate)
+                pinButton
+            }
+            .frame(height: 40)
         }
+    }
+
+    private var pinButton: some View {
+        let label = language.practiceText("keepOnTop")
+        return Toggle(isOn: $isPinned) {
+            Label(label, systemImage: isPinned ? "pin.fill" : "pin")
+                .labelStyle(.iconOnly)
+        }
+        .toggleStyle(.button)
+        .buttonStyle(IconButtonStyle(emphasized: isPinned,
+                                     restingFill: Color(Palette.ink).opacity(isPinned ? 0.08 : 0)))
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("keepOnTop")
+        .help(label)
     }
 
     private var sourceDetails: some View {

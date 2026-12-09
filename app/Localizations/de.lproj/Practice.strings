@@ -15,6 +15,7 @@
 "midiFailed" = "Das MIDI-Instrument konnte nicht geöffnet werden.";
 "virtualFailed" = "Der virtuelle Ausgang konnte nicht erstellt werden.";
 "systemAudio" = "Systemaudio";
+"keepOnTop" = "Fenster im Vordergrund behalten";
 "systemAudioOnly" = "Trennt die Standardausgabe über einen virtuellen Audiotreiber.";
 "systemAudioDriver.title" = "Virtuellen Audiotreiber installieren?";
 "systemAudioDriver.message" = "Separatit benötigt den mitgelieferten Treiber, um Systemaudio auf diesem Mac zu trennen. macOS fragt nach der Zustimmung eines Administrators.";
