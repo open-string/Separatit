@@ -1,37 +1,57 @@
-# SubRoformer streaming engine
+# Separatit streaming separation engine
 
-Separatit runs Sonicanvas’s S′ Balanced streaming adaptation of SubRoformer. The C API accepts a 48 kHz stereo stream and returns four stereo stems in the order vocals, bass, drums, other. Both apps load the same FP16 GGUF file. [C interface](include/srf_stream.h) · [Bundled checkpoint](../models/sprime_k13000ema_f16.gguf) · [Model and paper citation](../README.md#model-and-citation)
+Native C/C++ streaming engine shared by the macOS and Windows apps. Its C ABI ([include/srf_stream.h](include/srf_stream.h)) takes a **48 kHz planar stereo** stream and returns **four stereo stems**: `vocals`, `bass`, `drums`, `other`.
 
-The bundled checkpoint is 58,031,904 bytes. Its Git LFS SHA-256 is `eb089555eaabe18a7b735d37e82073f77a2a22efcb5a226cb9695a8235a9528e`.
+## Bundled models
 
-Inference runs on a worker thread. The audio callback uses preallocated queues and keeps the playback clock aligned when a block arrives late. The Mac app preloads the selected model and warms its Metal graphs at launch. The three Metal modes have about 337, 417 and 577 ms of engine delay. The default Power Saving mode includes an extra 80 ms of playback reserve.
+Both apps bundle two GGUF checkpoints via Git LFS ([model details and citation](../README.md#model-and-citation)):
 
-- `src/dsp.cpp` — streaming analysis and synthesis filter banks
-- `src/net.cpp` — the network: GGUF loading, the ggml graph of one streaming step, K/V caches
-- `src/srf_stream.cpp` — the C interface, worker thread and delay line
-- `ggml_custom/` — a vendored copy of [ggml](https://github.com/ggml-org/ggml) whose CPU and Metal backends carry fused SubRoFormer ops (`ggml_srf_*`)
-- `src/synth_drums.cpp` and `src/feedback_canceller.cpp` — the Sing/Jam drum kit and microphone feedback canceller
-- `plugins/` — native VST2 and VST3 instrument hosting and discovery. The Mac app also hosts Audio Units through Audio Toolbox.
-- `virtual-audio/` — the macOS HAL driver for the two-channel virtual output and the system-audio input on macOS 14.1–14.3
-- `tools/srf_compare.cpp` — runs a backend over a music file and compares the stems of two runs (`-DSRF_BUILD_TOOLS=ON`; see CONTRIBUTING.md)
+| Model | File | Size | SHA-256 | Backends | Engine latency |
+| --- | --- | --- | --- | --- | --- |
+| **SubRoformer S′ v2** *(Balanced)* | [`sprime_v2_f16.gguf`](../models/sprime_v2_f16.gguf) | 58,031,904 B | `ab8ad67d615a227551bb202962c43492ee6d13bfdc5bd74a96668c53a79e4638` | Metal, Vulkan (`gpu`), CPU | Low Latency ~337 ms · Standard ~417 ms · Power Saving ~577 ms on Metal *(+80 ms reserve)*, ~497 ms elsewhere |
+| **Plain SCNet** *(Lightweight / CPU)* | [`scnet_plain_t80_f32.gguf`](../models/scnet_plain_t80_f32.gguf) | 42,505,824 B | `bd43949784a40b85528b15a8027ece4167ddeab98012169b4cb8f97b56fd55a1` | CPU *(Accelerate on Apple Silicon; Eigen + OpenBLAS AVX2/FMA on Windows x64)* | ~1157 ms *(906 ms algorithmic at 80/32/4 frames + 44.1↔48 kHz resamplers + margin)* |
 
-## Backends
+## Runtime & threading
 
-| Name | Device | Ops |
-| --- | --- | --- |
-| `metal` | Apple GPU (macOS app) | fused SRF ops, F16 activations |
-| `gpu` | the first discrete GPU, e.g. through Vulkan (Windows app) | standard ggml ops |
-| `cpu` | CPU (tests) | fused SRF ops |
-| `dev:<name>` | one ggml device by name, e.g. `dev:Vulkan0` | fused on CPU / Metal, standard elsewhere |
+- **Real-time audio callback:** Inference runs on a worker thread. The audio thread uses preallocated lock-free FIFOs (`src/audio_fifo.hpp`) over a fixed delay line, filling late slots with zeros so playback stays clock-aligned.
+- **Warm-up and silence bypass:** macOS preloads the active model and warms Metal graphs (including cache rotations) at launch. SCNet skips inference on silent windows while preserving normalization state.
 
-On backends without the fused kernels, `net.cpp` composes each fused op from standard ggml ops:
+## Directory layout
 
-| Fused op | Standard ops |
+| Path | Responsibility |
 | --- | --- |
-| RoPE | `ggml_rope_ext`; the model's RoPE table is base-10000 RoPE in fp16, which is checked at load |
-| attention | `ggml_flash_attn_ext` where supported, otherwise matrix multiplies and softmax |
-| everything else | elementwise ops and normalizations |
+| `include/` | Public C headers (`srf_stream.h`, `stem_plugins.h`, `synth_drums.h`, `feedback_canceller.h`) |
+| `src/dsp.cpp` | SubRoformer streaming analysis and synthesis filter banks |
+| `src/net.cpp` | SubRoformer GGUF loader, single-step `ggml` graph, and K/V caches |
+| `src/srf_stream.cpp` | C ABI wrapper, worker thread, delay line, and P95 step profiler |
+| `src/scnet/` | Plain SCNet CPU engine, 160:147 polyphase resampler, and silence bypass |
+| `src/synth_drums.cpp`, `src/feedback_canceller.cpp` | Sing/Jam synth drum kit and microphone acoustic feedback canceller (AFC) |
+| `ggml_custom/` | Vendored [ggml](https://github.com/ggml-org/ggml) with fused SubRoformer kernels (`ggml_srf_*`, including TimeMix) on CPU and Metal |
+| `plugins/` | Native VST2/VST3 host and discovery (macOS also hosts Audio Units via Audio Toolbox) |
+| `virtual-audio/` | macOS Core Audio HAL driver ([virtual-audio/README.md](virtual-audio/README.md)) |
+| `tools/` | Comparison, ABI, and benchmark tools (`srf_compare`, `scnet_abi_check`, `srf_metal_time_mix_test`, tests) |
 
-`SRF_NET_STD_OPS=1` forces this path on CPU and Metal so it can be compared against the fused ops.
+## SubRoformer backends & op fallback
 
-The macOS build (`scripts/build.sh`) compiles the engine with CMake, embeds the Metal shaders and copies the S′ GGUF model from `models/` into the app bundle. The Windows build enables `SRF_USE_VULKAN` (`windows/native/CMakeLists.txt`).
+| Backend | Target device | Kernels |
+| --- | --- | --- |
+| `metal` | Apple Silicon GPU (macOS app) | Fused `ggml_srf_*` ops, FP16 activations |
+| `gpu` | First discrete GPU, e.g. Vulkan (Windows app) | Standard `ggml` ops |
+| `cpu` | Host CPU (tests) | Fused `ggml_srf_*` ops |
+| `dev:<name>` | Explicit `ggml` device (e.g. `dev:Vulkan0`) | Fused on CPU/Metal; standard elsewhere |
+
+Without fused kernels, `src/net.cpp` composes each op from standard `ggml` primitives:
+
+| Fused op | Standard fallback |
+| --- | --- |
+| RoPE | `ggml_rope_ext` (checked against the model’s base-10000 FP16 RoPE table at load) |
+| Attention | `ggml_flash_attn_ext` when supported, else matrix multiplies + softmax |
+| Other ops | Standard elementwise ops and normalizations |
+
+Set `SRF_NET_STD_OPS=1` to force standard ops on CPU or Metal for accuracy checks.
+
+## Build integration
+
+- **macOS:** `scripts/build.sh` compiles `srf_stream` with `SRF_USE_METAL=ON` (embedded Metal shaders) and Accelerate, then bundles both models into `Separatit.app`.
+- **Windows:** `windows/native/CMakeLists.txt` enables `SRF_USE_VULKAN=ON`, fetches Eigen and OpenBLAS for x64 SCNet, and builds `separatit_native.dll`.
+- **Tools and tests:** Configure CMake with `-DSRF_BUILD_TOOLS=ON` to build `srf_compare` and the CTest suite ([CONTRIBUTING.md](../CONTRIBUTING.md#comparing-backends-with-srf_compare)).

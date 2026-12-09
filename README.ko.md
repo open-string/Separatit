@@ -8,26 +8,12 @@
   Separatit
 </h1>
 
-<p align="center"><strong>컴퓨터에서 재생 중인 모든 오디오를 보컬, 베이스, 드럼, 그 외 악기로 실시간 분리합니다.</strong></p>
-
-<p align="center">
-  <a href="#다운로드"><strong>다운로드</strong></a> ·
-  <a href="https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s">데모 보기</a> ·
-  <a href="#macos에서-사용하기" title="macOS 사용법">macOS</a> ·
-  <a href="#windows베타" title="Windows 사용법">Windows</a>
-</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
-    <img src="docs/media/readme-hero-light.webp" alt="Separatit의 4트랙 믹서, 네 개의 오디오 파형, 내장 드럼 패드" width="100%">
-  </picture>
-</p>
+<p align="center"><strong>보컬, 베이스, 드럼, 그 외 악기를 실시간으로 분리합니다. 100% 로컬 실행.</strong></p>
 
 <p align="center">
   <a href="README.md">English</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.zh-Hans.md">简体中文</a> ·
+  <a href="README.zh-Hant.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
   <strong>한국어</strong> ·
   <a href="README.es.md">Español</a> ·
@@ -35,93 +21,112 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
-Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 같은 앱 하나의 소리를 받아 네 개의 스테레오 트랙으로 실시간 분리합니다. 보컬을 줄이고 따라 부르거나, 베이스를 음소거하고 직접 연주할 수 있습니다. 오디오는 SubRoformer 기반의 [S′ Balanced 모델](#모델-및-인용)을 사용해 컴퓨터 안에서 처리합니다.
+<p align="center">
+  <a href="#다운로드"><strong>다운로드</strong></a> ·
+  <a href="https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s">데모 보기</a> ·
+  <a href="#macos">macOS</a> ·
+  <a href="#windows베타">Windows</a> ·
+  <a href="#소스에서-빌드하기">소스에서 빌드하기</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
+    <img src="docs/media/readme-hero-light.webp" alt="Separatit 실시간 4트랙 믹서와 내장 드럼 패드" width="100%">
+  </picture>
+</p>
+
+Separatit은 컴퓨터에서 재생 중인 모든 오디오(시스템 전체 또는 앱 하나)를 보컬, 베이스, 드럼, 그 외 네 개의 스테레오 스템으로 실시간 분리합니다. 보컬을 음소거해 따라 부르거나, 원하는 악기를 빼고 직접 연주하거나, 믹스를 OBS나 DAW로 보낼 수 있습니다.
+
+[SubRoformer](https://arxiv.org/abs/2611.08130) 연구 모델을 기반으로 스트리밍 파인튜닝과 저수준 최적화(C++, Metal, Vulkan)를 더해, 학계의 음원 분리 기술을 빠르고 실용적인 오픈소스 데스크톱 도구로 구현했습니다. 모든 처리는 컴퓨터 내부에서 이루어지며 클라우드로 전송되지 않습니다([모델 및 인용](#모델-및-인용)).
 
 ## 다운로드
 
 | 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| macOS | [공증된 DMG](https://openstring.fyi/download#mac) | Apple Silicon, macOS 14.1 이상 |
-| Windows | [Windows 베타](https://openstring.fyi/download#windows) | Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
+| **macOS** | [공증된 DMG](https://openstring.fyi/download#mac) | Apple Silicon, macOS 14.1 이상 |
+| **Windows(베타)** | [Windows x64 설치 파일](https://openstring.fyi/download#windows) | Windows 10(1809+) 또는 11 x64, 외장 Vulkan GPU(NVIDIA, AMD Radeon, Intel Arc) 권장 또는 AVX2/FMA 지원 CPU |
 
-아래 macOS 사용법은 이 저장소의 0.2.0 빌드 16을 기준으로 합니다. [GitHub 릴리스](https://github.com/open-string/Seperatit/releases)
+설치 파일과 릴리스 노트는 [GitHub Releases](https://github.com/open-string/Seperatit/releases)에서도 확인할 수 있습니다.
 
-## 기능
+## 주요 기능
 
-- **모든 음원**: 시스템 전체 출력을 분리하거나, 실행 중인 앱 하나를 고를 수 있습니다.
-- **네 개의 트랙**: 보컬, 베이스, 드럼, 그 외. 트랙마다 볼륨, 음소거, 레벨 미터(−48~0 dBFS)가 있습니다. 슬라이더를 두 번 클릭하면 100%로 돌아갑니다.
-- Mac에서는 GPU 분리 지연을 세 단계로 설정할 수 있습니다. 저지연은 약 337 ms(M4 이상 권장), 표준은 약 417 ms, 기본 절전 모드는 약 577 ms입니다. 절전 모드는 GPU를 가장 적게 사용합니다. 실제 재생에는 출력 장치의 지연도 더해집니다.
-- Mac의 경량 모드는 CPU에서 SCNet을 실행하며 분리 지연은 약 1157ms입니다.
-- **Sing/Jam**에서 마이크로 노래하거나 MIDI, 컴퓨터 키보드, 화면의 드럼 패드로 연주할 수 있습니다. 기본 악기는 내장 신시사이저 드럼 키트입니다. Mac과 Windows 모두 VST3 및 VST2 악기를 지원하며 Mac에서는 Audio Unit도 사용할 수 있습니다.
-- **다른 앱으로 보내기**: 믹스를 2트랙 가상 출력(macOS)이나 VB-CABLE(Windows)로 보내 OBS 등에서 사용할 수 있습니다.
-- **8개 언어**: 영어, 중국어 간체, 중국어 번체, 일본어, 한국어, 스페인어, 프랑스어, 독일어를 지원하며, 라이트 모드와 다크 모드를 지원합니다.
+- **모든 음원**: 시스템 전체 출력 또는 실행 중인 앱 하나를 분리합니다.
+- **네 개의 스테레오 스템**: **보컬**, **베이스**, **드럼**, **그 외**별로 음량, 음소거, 레벨 미터(−48~0 dBFS)를 제공합니다(슬라이더 더블 클릭 시 100%로 복원).
+- **로컬 GPU 및 CPU 엔진**: Apple Silicon(Metal)과 Windows 외장 GPU(Vulkan)에서 SubRoformer S′ v2를 실행하며, CPU 전용 SCNet 폴백을 함께 제공합니다.
+- **Sing/Jam 및 WAV 녹음**: 마이크(피드백 억제 포함)로 노래하거나 MIDI, 컴퓨터 키보드, 화면 드럼 패드로 연주할 수 있습니다. 내장 드럼·피아노, VST3/VST2(macOS는 Audio Unit 포함), 로컬 WAV 녹음을 지원합니다.
+- **2트랙 가상 출력**: 동봉된 macOS HAL 드라이버나 Windows VB-CABLE을 통해 채널 1(반주 + MIDI/키보드)과 채널 2(마이크)를 OBS나 DAW로 보냅니다.
+- **네이티브 데스크톱 경험**: 메뉴 막대 / 시스템 트레이 미니 믹서, 5단계 **둘러보기**, 라이트/다크 모드, 8개 언어를 지원합니다.
 
-## macOS에서 사용하기
+## 빠른 시작
+
+### macOS
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="Separatit 윈도우: 네 개의 트랙, Sing/Jam 페이더, 출력 메뉴">
+    <img src="docs/media/mixer-light.png" width="420" alt="Separatit 믹서 창">
   </picture>
 </p>
 
-**macOS 14.1–14.3**에서는 Separatit을 처음 열 때 필요한 경우 함께 제공된 가상 오디오 드라이버를 설치하라는 안내가 표시됩니다. ‘나중에’를 선택하면 분리를 시작할 때 설치 프로그램이 열립니다. 설치 후 스위치를 켜면 시스템 기본 출력으로 재생되는 오디오를 분리합니다. 앱을 개별적으로 선택하려면 macOS 14.4 이상이 필요합니다.
+1. **Separatit**을 엽니다(선택된 모델이 백그라운드에서 미리 로드됩니다). macOS 14.4 이상에서는 시스템 오디오 녹음 권한을 허용하세요.
+2. **시스템 오디오** 또는 실행 중인 앱을 고른 뒤 **Separatit** 스위치(`⌘↩`)를 켭니다.
+3. 오디오를 재생해 각 트랙을 조절하거나 **Sing/Jam**을 켜세요. 분리를 중지하거나 앱을 종료하면 원래 소리로 돌아갑니다.
 
-1. 앱을 열면 선택한 모드의 분리 모델을 백그라운드에서 미리 불러옵니다. macOS 14.4 이상에서는 안내에 따라 시스템 오디오 녹음을 허용하세요. 음원은 기본적으로 ‘시스템 오디오’이며, 음원 메뉴에서 실행 중인 앱을 고를 수도 있습니다.
-2. 윈도우 오른쪽 위의 Separatit 스위치를 켜고 오디오를 재생합니다.
-3. 네 트랙을 조절합니다. 믹스는 선택한 출력 장치로 재생되며, 처음에는 macOS 기본 출력을 따릅니다.
+- **성능(`설정`, `⌘,`)**: **절전**(약 577 ms, 기본값, 최소 GPU 사용), **표준**(약 417 ms), **낮은 지연**(약 337 ms, M4 이상 권장), **가벼운 분리**(약 1157 ms, CPU에서 SCNet 실행). 출력 기기 지연이 별도로 더해집니다.
+- **Sing/Jam 및 녹음**: MIDI 장치가 없으면 **음악 타이핑**(`⌘K`)이 내장 10패드 신스 드럼 키트(`Q W E R T` / `A S D F G`, `C`/`V` 벨로시티)로 열립니다. 마이크를 고르면 헤드폰 착용을 확인한 뒤 헤드폰으로 출력을 전환하고 음향 피드백 억제(AFC)를 켭니다. 분리 실행 중 Sing/Jam 입력이 선택되어 있으면 `⇧⌘R`(**연습 믹스 녹음**)로 WAV 저장이 가능합니다. 내 연주는 지연 없이 출력되고 분리된 반주에만 모델 지연이 적용됩니다.
+- **메뉴 막대**: 창을 닫거나 최소화해도 메뉴 막대에서 분리가 계속됩니다(초록색 점 = 실행 중). 클릭하면 미니 믹서가 열리고, 오른쪽 클릭으로 시작/중지/종료할 수 있습니다. 설정에서 끄면 최소화 시 Dock으로 들어갑니다.
+- **가상 출력**: 출력에서 **Virtual Device**(구버전: `Separatit 2-Track`)를 고르고, OBS나 DAW에서 모노 입력 2개로 받으세요. 드라이버가 필요하면 동봉 설치 프로그램이 열립니다(관리자 승인 및 macOS 오디오 서비스 재시작 필요).
 
-분리를 중지하거나 앱을 종료하면 음원이 원래대로 재생됩니다.
+<details>
+<summary>단축키, 음악 타이핑, 플러그인, macOS 14.1–14.3 안내</summary>
 
-**메뉴 막대**: 메뉴 막대 아이콘은 기본적으로 표시됩니다. 최소화하면 분리는 계속되고 윈도우와 Dock 아이콘이 숨겨집니다. 아이콘을 클릭하면 Separatit 스위치, 각 트랙의 볼륨이 있는 패널이 열리고, 여기에서 윈도우를 다시 열 수도 있습니다. 오른쪽 클릭하면 분리를 시작하거나 중지하고 앱을 종료할 수 있습니다. 윈도우를 닫아도 Separatit은 메뉴 막대에 남습니다. 아이콘 왼쪽 아래의 초록색 점은 분리 엔진이 실행 중임을 나타냅니다. '설정'(⌘,)에서 아이콘을 끄면 최소화할 때 Dock으로 들어갑니다.
-
-**출력**　출력 메뉴에서 **Virtual Device**를 선택한 뒤 OBS나 DAW에서 같은 장치를 두 개의 모노 입력으로 설정하세요. 채널 1에는 반주와 MIDI 또는 컴퓨터 키보드로 연주한 악기 소리가 들어갑니다. 채널 2에는 Sing/Jam에서 선택한 마이크나 오디오 인터페이스 입력이 들어가며, 해당 입력을 끄면 무음이 됩니다. 이전 버전에서 만든 장치는 수신 앱에 `Separatit 2-Track`으로 표시될 수 있습니다. 드라이버가 필요하면 동봉된 설치 프로그램이 열립니다. 설치 시 관리자 승인이 필요하며 macOS 오디오 서비스가 다시 시작됩니다.
-
-**마이크 모니터링**　**Sing/Jam**에서 마이크나 오디오 인터페이스 입력을 선택하세요. 헤드폰을 연결하고 **헤드폰 연결 완료**를 누르면 모니터링이 시작됩니다. 헤드폰이 감지되면 재생 출력이 자동으로 전환됩니다. 실제 입출력 장치로 마이크를 모니터링할 때는 음향 피드백 제거(AFC)가 하울링을 줄입니다.
-
-**드럼 패드**　MIDI 장치가 없을 때 Sing/Jam을 켜거나 ⌘K를 누르면 연주용 키보드가 열립니다. 패드를 클릭하거나 `Q W E R T`로 세 종류의 탐과 두 종류의 심벌을, `A S D F G`로 킥, 스네어, 닫힌 하이햇, 열린 하이햇, 클랩을 연주하세요. `C`와 `V`로 벨로시티를 조절합니다.
+- **단축키**: `⌘↩` 시작/중지 · `⌘1`–`⌘4` 각 스템 음소거 · `⌘5` Sing/Jam 음소거 · `⌘0` 믹스 재설정 · `⌘K` 음악 타이핑 · `⇧⌘R` 녹음 · `⌥⌘E` 플러그인 편집 · `⌘,` 설정 · **도움말 → 둘러보기**로 가이드 다시 보기.
+- **플러그인**: 내장 드럼과 피아노는 바로 연주할 수 있습니다. 악기 목록을 열면 설치된 Audio Unit, VST3, VST2 플러그인을 검색하며(이전에 선택한 외부 악기는 자동 복원), 새로 설치한 뒤에는 **플러그인 다시 검색**을 누르세요.
+- **macOS 14.1–14.3**: 앱별 분리는 macOS 14.4 이상이 필요합니다. 이전 버전에서는 첫 실행이나 분리 시작 시 동봉 가상 드라이버 설치를 안내해 시스템 기본 출력을 분리합니다.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
-    <img src="docs/media/drum-pads-light.png" width="372" alt="내장 신시사이저 드럼 키트의 패드 10개와 해당 키">
+    <img src="docs/media/drum-pads-light.png" width="372" alt="내장 신스 드럼 키트 패드">
   </picture>
 </p>
 
-내장 드럼과 피아노는 바로 연주할 수 있습니다. 악기 목록을 열거나 이전에 선택한 외부 악기를 복원할 때 플러그인을 검색합니다. 새 악기를 설치한 뒤에는 ‘플러그인 다시 검색’을 선택하세요. ⌥⌘E를 누르면 선택한 플러그인의 편집기가 열립니다.
-
-| 피아노 및 플러그인 단축키 | 동작 |
+| 피아노 / 플러그인 키(미국 배열 기준) | 동작 |
 | --- | --- |
-| A S D F G H J K L ; | 흰 건반 |
-| W E T Y U O P | 검은 건반 |
-| Z / X | 옥타브 내리기 / 올리기 |
-| C / V | 벨로시티 낮추기 / 높이기 |
-| Tab | 서스테인 |
-| 1 / 2 | 피치 벤드 |
-| 3–8 | 모듈레이션 |
+| `A S D F G H J K L ;` | 흰 건반 |
+| `W E T Y U O P` | 검은 건반 |
+| `Z` / `X` | 옥타브 내리기 / 올리기 |
+| `C` / `V` | 벨로시티 낮추기 / 높이기 |
+| `Tab` | 서스테인 |
+| `1` / `2` | 피치 벤드 |
+| `3`–`8` | 모듈레이션 |
 
-'Sing/Jam'의 페이더와 음소거는 모니터링에 적용됩니다. 내 연주는 바로 출력으로 가고, 분리된 반주에는 모델 지연이 그대로 남습니다.
+키는 물리적 위치 기준으로 매핑되므로 다른 배열 키보드에서도 같은 위치의 키를 사용하세요.
 
-## Windows(베타)
+</details>
 
-이 저장소에서 빌드한 Windows 버전은 자동 모드에서 외장 Vulkan GPU가 있으면 S′ Balanced를, 없으면 CPU에서 SCNet을 실행합니다. **설정 → 분리 엔진 → SCNet (CPU)**에서 직접 선택할 수도 있습니다. CPU 분리에는 AVX2와 FMA를 지원하는 x64 프로세서가 필요합니다.
+### Windows(베타)
 
-현재 베타 버전입니다. Vulkan 연산 경로는 Apple Silicon에서 MoltenVK로 검증했으며, Mac 버전과 같은 트랙을 출력합니다. Windows 빌드는 GPU가 없는 CI 환경에서 테스트를 통과했습니다. 실제 NVIDIA, AMD, Intel Arc GPU에서는 아직 더 테스트해야 합니다. 실행 방법, VB-CABLE 오디오 라우팅, 빌드 방법은 [windows/README.md](windows/README.md)를 참고하세요.
+1. `Separatit-Windows-x64-Setup.exe`를 설치하고 시작 메뉴에서 **Separatit**을 실행합니다(`F1`으로 둘러보기 다시 열기).
+2. **시스템 오디오** 또는 실행 중인 플레이어를 고른 뒤(앱별 분리는 VB-CABLE 사용) **Separatit**(`Ctrl+Enter`)을 켭니다.
+3. 트랙을 조절하거나 **Sing/Jam**을 켜고 `Ctrl+Shift+R`로 WAV 녹음을 저장하세요.
 
-**개발자의 참여를 환영합니다.** 내 GPU에서의 테스트 결과, 수정 사항, Windows 관련 개선을 기다립니다. 먼저 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽어 주세요.
+- **분리 엔진**: **자동** 모드에서는 외장 Vulkan GPU로 SubRoformer S′ v2를 측정(80 / 160 / 240 ms 예산 중 선택)하고, 외장 GPU가 없으면 **SCNet (CPU)**(AVX2·FMA 지원 x64 CPU 필요)로 전환합니다. **설정 → 분리 엔진**에서 `GPU (Vulkan)` 또는 `SCNet (CPU)`를 직접 고를 수 있으며, 활성 장치는 음원 아래에 표시됩니다.
+- **베타 현황**: Vulkan 경로는 Apple Silicon의 MoltenVK 환경에서 macOS와 동일한 출력을 검증했고 CI에서 CPU 스모크 테스트도 통과했으나, 실제 NVIDIA, AMD Radeon, Intel Arc 카드에서의 검증이 더 필요합니다. VB-CABLE 라우팅, GPU 벤치마크, 빌드 방법은 [windows/README.md](windows/README.md)를, 테스트 보고는 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
 
 ## 소스에서 빌드하기
 
-모델은 [Git LFS](https://git-lfs.com)로 저장되어 있습니다. 클론하기 전에 Git LFS를 설치하거나, 클론한 뒤 `git lfs pull`을 실행하세요.
+두 개의 GGUF 모델(총 약 96 MB)은 [Git LFS](https://git-lfs.com)로 관리됩니다. 클론 전에 Git LFS를 설치하거나 클론 후 `git lfs pull`을 실행하세요.
 
-**macOS**: Xcode Command Line Tools, CMake, Git LFS를 설치한 뒤 저장소 루트에서 다음을 실행합니다.
+**macOS**(Apple Silicon, Xcode Command Line Tools, CMake, Git LFS 필요):
 
 ```sh
 scripts/build.sh
 open dist/Separatit.app
 ```
 
-빌드할 때 모델이 앱에 포함되고 로컬에서 서명됩니다. 다른 인증서로 서명하려면 `STEM_MIXER_SIGN_IDENTITY`를 설정하세요. 배포용 서명과 공증 절차는 [docs/releasing.md](docs/releasing.md)에 있습니다.
+두 모델을 `dist/Separatit.app`에 포함해 로컬 서명합니다(`STEM_MIXER_SIGN_IDENTITY`로 서명 변경 가능, 배포 공증 절차는 [docs/releasing.md](docs/releasing.md) 참고).
 
 **Windows**: [windows/README.md](windows/README.md#building)를 참고하세요.
 
@@ -130,27 +135,43 @@ open dist/Separatit.app
 | 경로 | 내용 |
 | --- | --- |
 | `app/` | macOS 앱(SwiftUI, Core Audio) |
-| `windows/` | Windows 앱(WPF, WASAPI), 네이티브 브리지, 스모크 테스트 |
-| `engine/` | 스트리밍 분리 엔진(포함된 ggml 기반 C/C++), 플러그인 호스트, macOS 가상 오디오 드라이버 |
-| `models/` | SubRoformer S′ Balanced 모델(GGUF, Git LFS) |
-| `scripts/` | macOS 빌드, 서명, 공증 |
-
-엔진 설명은 [engine/README.md](engine/README.md)를 참고하세요.
+| `windows/` | Windows 앱(WPF, WASAPI), 네이티브 C++ 브리지, 스모크 테스트([안내](windows/README.md)) |
+| `engine/` | 스트리밍 분리 엔진(내장 `ggml` 기반 C/C++), 플러그인 호스트, macOS 가상 오디오 드라이버([개요](engine/README.md)) |
+| `models/` | SubRoformer S′ v2 및 SCNet 가중치(GGUF, Git LFS) |
+| `scripts/` | macOS 빌드, 서명, 공증 스크립트 |
 
 ## 모델 및 인용
 
-Separatit은 Sonicanvas가 SubRoformer를 바탕으로 만든 스트리밍 모델 S′ Balanced를 사용합니다. Mac과 Windows 앱에 같은 FP16 GGUF 가중치가 포함되어 있으며 기기에서 48 kHz 스테레오 오디오를 분리합니다. [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
+- **SubRoformer S′ Balanced**: Sonicanvas가 스트리밍에 맞게 파인튜닝한 SubRoformer 모델. macOS와 Windows 모두 동일한 48 kHz FP16 GGUF 가중치를 사용합니다([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
+- **SCNet(CPU / 가벼운 분리)**: 순정 [SCNet](https://github.com/starrytong/SCNet)(80프레임 창, 32프레임 출력 스텝, 4프레임 룩어헤드)을 44.1 kHz와 48 kHz 경계에서 리샘플링합니다([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
-[SubRoformer 공식 코드](https://github.com/ArchiMickey/SubRoformer) · [저자가 공개한 모델 가중치](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
+[SubRoformer 공식 코드](https://github.com/ArchiMickey/SubRoformer) · [저자 공개 가중치](https://huggingface.co/archimickey/SubRoformer)
+
+<details>
+<summary>BibTeX</summary>
+
+```bibtex
+@misc{wu2026subroformer,
+  title = {SubRoformer: Subband Time-Domain Representation for Music Source Separation},
+  author = {Wu, Chunyat and Ding, Chuang and Smaragdis, Paris and Kong, Qiuqiang},
+  year = {2026},
+  eprint = {2611.08130},
+  archivePrefix = {arXiv},
+  primaryClass = {eess.AS},
+  url = {https://arxiv.org/abs/2611.08130}
+}
+```
+
+</details>
 
 ## 기여하기
 
-버그 보고, 아이디어, 풀 리퀘스트를 환영합니다. 먼저 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽고 [행동 강령](CODE_OF_CONDUCT.md)을 지켜 주세요. 보안 문제는 [SECURITY.md](SECURITY.md)에 안내된 대로 비공개로 알려 주세요.
+버그 제보, GPU 테스트 결과, 번역, 풀 리퀘스트를 환영합니다. 먼저 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽고 [행동 강령](CODE_OF_CONDUCT.md)을 지켜 주세요. 보안 이슈는 [SECURITY.md](SECURITY.md)에 따라 비공개로 제보해 주세요.
 
 [macOS CI](https://github.com/open-string/Seperatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
 
 ## 라이선스
 
-Separatit은 [MIT 라이선스](LICENSE)로 배포됩니다. 함께 제공되는 서드파티 구성 요소와 그 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있습니다.
+[MIT 라이선스](LICENSE)로 배포됩니다. 포함된 서드파티 구성 요소와 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.
