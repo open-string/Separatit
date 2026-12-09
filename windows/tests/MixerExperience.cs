@@ -91,18 +91,20 @@ internal static partial class Program
         Button TourButton(string id) => Children<Button>(layer).Single(b => AutomationProperties.GetAutomationId(b) == id);
         var tracks = (StackPanel)window.FindName("Tracks");
         var mute = Children<Button>(tracks).ToArray();
-        var reset = (Button)window.FindName("ResetButton");
-        Check(layer.IsVisible && !reset.IsEnabled, "Fresh profile must show the guide over a flat mix.");
+        Check(window.FindName("ResetButton") is null, "The mixer header still shows Reset Mix.");
+        Check(layer.IsVisible, "Fresh profile must show the guide.");
         Picture(window, Path.Combine(output, "quick-tour.png"));
         Click(TourButton("tour.next"));
         Click(TourButton("tour.next"));
         Click(mute[0]);
         Click(mute[2]);
         Click(TourButton("tour.done"));
-        Check(!layer.IsVisible && reset.IsEnabled, "Live mute controls did not advance the guide.");
+        var faders = Children<Slider>(tracks).ToArray();
+        Check(!layer.IsVisible && faders[0].Tag is true && faders[2].Tag is true,
+            "Live mute controls did not advance the guide.");
         window.ShowTour();
         Click(TourButton("tour.skip"));
-        Click(reset);
+        window.ResetMix();
         var separation = (ToggleButton)window.FindName("SeparateButton");
         window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
@@ -203,14 +205,24 @@ internal static partial class Program
         reopened.RequestQuit();
         window.SetLanguage("de");
         var source = (Button)window.FindName("SourceButton");
+        var outputPicker = (Button)window.FindName("OutputButton");
+        foreach (var picker in new[] { source, outputPicker })
+        {
+            var chevron = Children<System.Windows.Shapes.Path>(picker).Single(path => path.Name == "PickerChevron");
+            var center = chevron.TranslatePoint(new Point(0, chevron.ActualHeight / 2), picker).Y;
+            Check(Math.Abs(center - picker.ActualHeight / 2) < 1, "Dropdown chevron is off center.");
+        }
+        var settingsButton = (Button)window.FindName("SettingsButton");
+        Check(settingsButton.Content is System.Windows.Shapes.Path { Fill: not null, Data: not null },
+            "Settings must use a visible gear path.");
         source.Content = "A very long application name to exercise the compact mixer at its fixed width";
         window.UpdateLayout();
         double right = source.TranslatePoint(new Point(source.ActualWidth, 0), window).X;
         Check(right <= separation.TranslatePoint(new Point(), window).X, "Long source name covered the separation switch.");
         window.SetLanguage("en");
         window.SetAppearance("Light");
-        Click(reset);
-        Check(mainSlider.Value == 100 && !reset.IsEnabled && window.SourceLabel.Text == "Source" &&
+        window.ResetMix();
+        Check(mainSlider.Value == 100 && window.SourceLabel.Text == "Source" &&
             ((SolidColorBrush)window.BrushFor("Surface")).Color == Colors.White, "Reset or live appearance/language change was not applied.");
     }
 }

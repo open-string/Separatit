@@ -60,18 +60,27 @@ def samples(path, rate):
     return values
 
 
-def check(executable, weights, directory, rate, seconds):
+def check(executable, weights, directory, rate, seconds, allow_slow=False, rtf=1.0):
     model = rate == 44100
     src, dst = directory / "input.f32", directory / "out.f32"
     mixture(rate, seconds, src)
-    run = subprocess.run([str(executable), str(weights), str(src), str(dst)] + (["--model"] if model else []),
-                         capture_output=True, text=True)
+    command = [str(executable), str(weights), str(src), str(dst)]
+    run = subprocess.run(command + (["--model"] if model else []), capture_output=True, text=True)
     print(run.stderr, flush=True)
+    if not model and allow_slow and run.returncode and re.search(r"starved [1-9][0-9]*", run.stderr):
+        print("The hosted runner missed real-time deadlines. Rechecking the 48 kHz waveform at a slower clock.", flush=True)
+        run = subprocess.run(command + [f"--pace={max(3.5, rtf * 2):.3f}"], capture_output=True, text=True)
+        print(run.stderr, flush=True)
     run.check_returncode()
     if model:
-        rtf = re.search(r"RTF ([0-9.]+)", run.stderr)
-        if not rtf or float(rtf[1]) >= 1:
+        match = re.search(r"RTF ([0-9.]+)", run.stderr)
+        if not match:
+            raise ValueError("SCNet CPU throughput is missing from the report")
+        rtf = float(match[1])
+        if rtf >= 1 and not allow_slow:
             raise ValueError("SCNet CPU throughput is below real time")
+        if rtf >= 1:
+            print("SCNet CPU throughput is below real time on this runner.", flush=True)
     frames, extra = divmod(dst.stat().st_size, 8 * 4)
     # A flushed model stream can round up to the next 32-hop emission.
     if extra or not seconds * rate <= frames <= seconds * rate + (32767 if model else 0):
@@ -97,11 +106,13 @@ def check(executable, weights, directory, rate, seconds):
     print(f"{rate} Hz per-plane relative RMS error: " + ", ".join(f"{e:.6g}" for e in errors), flush=True)
     if not all(e < 0.002 for e in errors):
         raise ValueError("Stem output differs from the Apple reference")
+    return rtf
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare-test-kit", type=Path)
+    parser.add_argument("--allow-slow-runner", action="store_true", help="Check numerical output even if the host misses real-time deadlines")
     parser.add_argument("executable", type=Path, nargs="?")
     parser.add_argument("weights", type=Path, nargs="?")
     args = parser.parse_args()
@@ -111,5 +122,6 @@ if __name__ == "__main__":
     if not args.executable or not args.weights:
         parser.error("supply a benchmark executable and model")
     with tempfile.TemporaryDirectory() as temp:
-        for rate, seconds in [(44100, 60), (48000, 12)]:
-            check(args.executable.resolve(), args.weights.resolve(), Path(temp), rate, seconds)
+        executable, weights, directory = args.executable.resolve(), args.weights.resolve(), Path(temp)
+        rtf = check(executable, weights, directory, 44100, 60, args.allow_slow_runner)
+        check(executable, weights, directory, 48000, 12, args.allow_slow_runner, rtf)

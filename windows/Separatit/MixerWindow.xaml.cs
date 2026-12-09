@@ -76,7 +76,6 @@ public partial class MixerWindow : Window
             level.Changed += () =>
             {
                 audio.SetTrack(index, level.Volume, level.Muted);
-                ResetButton.IsEnabled = levels.Any(item => item.Volume != 100 || item.Muted);
                 if (level.Muted != muted)
                 {
                     muted = level.Muted;
@@ -101,7 +100,6 @@ public partial class MixerWindow : Window
                 if (trayPanel?.IsVisible == true) trayTracks![i].Meter.Update(peak);
             }
         };
-        ResetButton.IsEnabled = false;
         labels.Code = Labels.SystemLanguage();
         LoadSettings();
         audio.SetMaster(masterLevel.Volume, masterLevel.Muted);
@@ -121,11 +119,11 @@ public partial class MixerWindow : Window
         RefreshControls();
         Loaded += async (_, _) =>
         {
+            if (!finishedTour) ShowTour();
             _ = audio.Preload(Engine);
             WatchAudioDevices();
             recoverPlayers.Start();
             await RecoverPlayers();
-            if (!finishedTour) ShowTour();
             if (isolation is not null || sendToCable) await EditRoute(() => { });
         };
         PreviewKeyDown += Shortcut;
@@ -704,7 +702,7 @@ public partial class MixerWindow : Window
         window.Show();
     }
 
-    private void ResetMix(object? sender, RoutedEventArgs? e)
+    internal void ResetMix()
     {
         foreach (var track in tracks) track.Reset();
     }
@@ -753,8 +751,6 @@ public partial class MixerWindow : Window
         if (keyboard || (input is null && midi < 0))
             InputButton.Content = Text(keyboard ? "computerKeyboard" : "chooseInput");
         JamButton.Content = Text("practice");
-        ResetButton.ToolTip = Text("reset") + " (Ctrl+0)";
-        AutomationProperties.SetName(ResetButton, Text("reset"));
         AutomationProperties.SetName(SettingsButton, Text("settings"));
         SettingsButton.ToolTip = Text("settings") + " (Ctrl+,)";
         PluginButton.ToolTip = Text("editPlugin") + " (Ctrl+Alt+E)";
@@ -890,7 +886,7 @@ public partial class MixerWindow : Window
             if (e.IsRepeat) return;
             if (e.Key == Key.Enter) { ToggleSeparate(null, null); e.Handled = true; }
             else if (e.Key == Key.OemComma) { ShowSettings(null, null); e.Handled = true; }
-            else if (e.Key == Key.D0) { ResetMix(null, null); e.Handled = true; }
+            else if (e.Key == Key.D0) { ResetMix(); e.Handled = true; }
             else if (e.Key == Key.K) { _ = PickKeyboard(); e.Handled = true; }
             else if ((int)e.Key >= (int)Key.D1 && (int)e.Key <= (int)Key.D5)
             {

@@ -13,7 +13,6 @@ $native = Join-Path $root "build/windows-$Architecture"
 $stageName = "Separatit-Windows-$Architecture"
 if ($IncludeTestKit) { $stageName += "-SCNet-test" }
 $stage = Join-Path $root "dist/$stageName"
-$package = "$stage.zip"
 $platform = "x64"
 $models = @("models/sprime_v2_f16.gguf", "models/scnet_plain_t80_f32.gguf")
 $driver = Get-Content (Join-Path $PSScriptRoot 'Separatit/Assets/VBCable.json') -Raw | ConvertFrom-Json
@@ -63,8 +62,13 @@ if ($IncludeTestKit) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'tests/Test-GPU.cmd') -Destination $stage
     (git -C $root rev-parse HEAD).Trim() | Set-Content (Join-Path $qa 'commit.txt') -Encoding ascii
 }
-Compress-Archive -Path "$stage/*" -DestinationPath $package -Force
-Write-Host "Built $package"
-if ($null -ne $CodeSigning) {
-    & (Join-Path $PSScriptRoot 'Sign-Package.ps1') -Package $package @CodeSigning
+if ($IncludeTestKit) {
+    $package = "$stage.zip"
+    Compress-Archive -Path "$stage/*" -DestinationPath $package -Force
+    Write-Host "Built $package"
+    if ($null -ne $CodeSigning) {
+        & (Join-Path $PSScriptRoot 'Sign-Package.ps1') -Package $package @CodeSigning
+    }
+} else {
+    & (Join-Path $PSScriptRoot 'Build-Installer.ps1') -Stage $stage -CodeSigning $CodeSigning
 }

@@ -1,4 +1,4 @@
-# Sign an existing Separatit ZIP on Windows, or verify the ZIP without changing it.
+# Sign or verify a Separatit staging directory, installer, or legacy test ZIP.
 [CmdletBinding(DefaultParameterSetName='Verify')]
 param(
     [Parameter(Mandatory)][string]$Package,
@@ -12,7 +12,10 @@ param(
     [string]$SignTool
 )
 $ErrorActionPreference = 'Stop'
-$zip = Get-Item -LiteralPath $Package
+$item = Get-Item -LiteralPath $Package
+$stageOnly = $item.PSIsContainer
+$installerOnly = !$stageOnly -and $item.Extension -eq '.exe'
+if (!$stageOnly -and !$installerOnly -and $item.Extension -ne '.zip') { throw 'Expected a directory, an installer EXE, or a test ZIP.' }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("separatit-sign-" + [guid]::NewGuid().ToString('N'))
 $stage = Join-Path $work 'package'
 $pending = $null
@@ -37,8 +40,38 @@ function Assert-Publisher($signature, [string]$name) {
     }
 }
 
+function Sign-Files([string[]]$paths) {
+    if (!$paths.Count) { return }
+    if (!$SignTool) {
+        $tool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+        if ($tool) { $SignTool = $tool.Source }
+        else {
+            $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+            $SignTool = Get-ChildItem "$sdk/*/x64/signtool.exe" |
+                Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName
+        }
+    }
+    if (!$SignTool) { throw 'Install SignTool from the Windows SDK.' }
+    if ($CertificateThumbprint) {
+        $identity = @('/s','My','/sha1',$CertificateThumbprint)
+        if (!$TimestampUrl) { $TimestampUrl = 'http://timestamp.digicert.com' }
+    } else {
+        $identity = @('/dlib',(Get-Item -LiteralPath $Dlib).FullName,'/dmdf',(Get-Item -LiteralPath $Metadata).FullName)
+        if (!$TimestampUrl) { $TimestampUrl = 'http://timestamp.acs.microsoft.com' }
+    }
+    & $SignTool sign /v /fd SHA256 /tr $TimestampUrl /td SHA256 @identity @paths
+    if ($LASTEXITCODE -ne 0) { throw "SignTool failed ($LASTEXITCODE)." }
+}
+
+if ($installerOnly) {
+    if (!$VerifyOnly) { Sign-Files @($item.FullName) }
+    Assert-Publisher (Get-AuthenticodeSignature -LiteralPath $item.FullName) $item.Name
+    return
+}
+
 try {
-    Expand-Archive -LiteralPath $zip.FullName -DestinationPath $stage
+    if ($stageOnly) { $stage = $item.FullName }
+    else { Expand-Archive -LiteralPath $item.FullName -DestinationPath $stage }
     $stage = (Get-Item -LiteralPath $stage).FullName
     foreach ($name in $own[0..2]) {
         if (!(Test-Path -LiteralPath (Join-Path $stage $name) -PathType Leaf)) { throw "Missing $name." }
@@ -73,28 +106,7 @@ try {
         $toSign += $file
     }
 
-    if ($toSign.Count) {
-        if (!$SignTool) {
-            $tool = Get-Command signtool.exe -ErrorAction SilentlyContinue
-            if ($tool) { $SignTool = $tool.Source }
-            else {
-                $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
-                $SignTool = Get-ChildItem "$sdk/*/x64/signtool.exe" |
-                    Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1 -ExpandProperty FullName
-            }
-        }
-        if (!$SignTool) { throw 'Install SignTool from the Windows SDK.' }
-        if ($CertificateThumbprint) {
-            $identity = @('/s','My','/sha1',$CertificateThumbprint)
-            if (!$TimestampUrl) { $TimestampUrl = 'http://timestamp.digicert.com' }
-        } else {
-            $identity = @('/dlib',(Get-Item -LiteralPath $Dlib).FullName,'/dmdf',(Get-Item -LiteralPath $Metadata).FullName)
-            if (!$TimestampUrl) { $TimestampUrl = 'http://timestamp.acs.microsoft.com' }
-        }
-        $paths = @($toSign.FullName)
-        & $SignTool sign /v /fd SHA256 /tr $TimestampUrl /td SHA256 @identity @paths
-        if ($LASTEXITCODE -ne 0) { throw "SignTool failed ($LASTEXITCODE)." }
-    }
+    Sign-Files @($toSign.FullName)
     $app = Get-AuthenticodeSignature -LiteralPath (Join-Path $stage 'Separatit.exe')
     Assert-Publisher $app 'Separatit.exe'
     if (!$ExpectedPublisher) { $ExpectedPublisher = $app.SignerCertificate.GetNameInfo('SimpleName', $false) }
@@ -102,9 +114,9 @@ try {
         Assert-Publisher (Get-AuthenticodeSignature -LiteralPath $file.FullName) $file.Name
     }
     Write-Host "Verified publisher: $ExpectedPublisher"
-    if (!$VerifyOnly) {
-        $destination = Join-Path $zip.DirectoryName ($zip.BaseName + '-signed.zip')
-        $pending = Join-Path $zip.DirectoryName ([guid]::NewGuid().ToString('N') + '.zip')
+    if (!$VerifyOnly -and !$stageOnly) {
+        $destination = Join-Path $item.DirectoryName ($item.BaseName + '-signed.zip')
+        $pending = Join-Path $item.DirectoryName ([guid]::NewGuid().ToString('N') + '.zip')
         Compress-Archive -Path "$stage/*" -DestinationPath $pending
         if ([IO.File]::Exists($destination)) { [IO.File]::Replace($pending, $destination, $null) }
         else { [IO.File]::Move($pending, $destination) }

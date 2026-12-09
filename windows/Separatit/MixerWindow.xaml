@@ -53,10 +53,14 @@
   <Style x:Key="PickerButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
    <Setter Property="ContentTemplate">
     <Setter.Value><DataTemplate>
-     <DockPanel LastChildFill="True">
-      <TextBlock DockPanel.Dock="Right" Text="⌄" Margin="5,0,1,0" VerticalAlignment="Center" />
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
       <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-     </DockPanel>
+      <Path x:Name="PickerChevron" Grid.Column="1" Data="M 0,0 L 3.5,3.5 L 7,0"
+        Margin="6,0,1,0" VerticalAlignment="Center"
+        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+        StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+     </Grid>
     </DataTemplate></Setter.Value>
    </Setter>
   </Style>
@@ -138,7 +142,7 @@
  <Grid x:Name="MixerSurface">
  <StackPanel Margin="36,12,24,18">
   <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
    <StackPanel>
     <DockPanel LastChildFill="True" HorizontalAlignment="Left">
      <Ellipse x:Name="SourceLight" DockPanel.Dock="Right" Margin="8,0,4,0" Width="7" Height="7" Fill="{DynamicResource Rail}" VerticalAlignment="Center" />
@@ -148,9 +152,7 @@
     </DockPanel>
     <TextBlock x:Name="SourceLabel" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Source" />
    </StackPanel>
-   <Button Grid.Column="1" x:Name="ResetButton" Content="↶" FontSize="20" Click="ResetMix"
-      Style="{StaticResource QuietButton}" ToolTip="Reset Mix (Ctrl+0)" AutomationProperties.Name="Reset Mix" />
-   <ToggleButton Grid.Column="2" x:Name="SeparateButton" Content="Separatit" FontWeight="Medium" Style="{StaticResource MixerSwitch}"
+   <ToggleButton Grid.Column="1" x:Name="SeparateButton" Margin="8,0,0,0" Content="Separatit" FontWeight="Medium" Style="{StaticResource MixerSwitch}"
      Checked="SwitchChanged" Unchecked="SwitchChanged" AutomationProperties.Name="Separatit" />
   </Grid>
   <TextBlock x:Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"
@@ -163,8 +165,11 @@
     Click="ShowOutput" Style="{StaticResource PickerButton}" AutomationProperties.Name="Output" />
    <Button Grid.Column="1" x:Name="JamButton" MinWidth="76" Height="24" Content="Sing/Jam" FontSize="12"
     Click="ToggleJam" Style="{StaticResource QuietButton}" Background="{DynamicResource Circle}" />
-   <Button Grid.Column="2" x:Name="SettingsButton" FontSize="18" Content="⚙" Click="ShowSettings" Style="{StaticResource QuietButton}"
-    AutomationProperties.Name="Settings" ToolTip="Settings (Ctrl+,)" />
+   <Button Grid.Column="2" x:Name="SettingsButton" Width="32" Height="28" Click="ShowSettings" Style="{StaticResource QuietButton}"
+    AutomationProperties.Name="Settings" ToolTip="Settings (Ctrl+,)" HorizontalContentAlignment="Center">
+    <Path Width="17" Height="17" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+      Data="F0 M 8,0 H 12 L 12.6,2.7 L 14,3.3 L 16.4,1.8 L 19.2,4.6 L 17.7,7 L 18.3,8.4 L 21,9 V 13 L 18.3,13.6 L 17.7,15 L 19.2,17.4 L 16.4,20.2 L 14,18.7 L 12.6,19.3 L 12,22 H 8 L 7.4,19.3 L 6,18.7 L 3.6,20.2 L 0.8,17.4 L 2.3,15 L 1.7,13.6 L -1,13 V 9 L 1.7,8.4 L 2.3,7 L 0.8,4.6 L 3.6,1.8 L 6,3.3 L 7.4,2.7 Z M 13.8,11 A 3.8,3.8 0 1 0 6.2,11 A 3.8,3.8 0 1 0 13.8,11 Z" />
+   </Button>
   </Grid>
   <WrapPanel x:Name="JamControls" Visibility="Collapsed" Orientation="Horizontal" Margin="0,4,0,0">
    <Button x:Name="InputButton" Content="Choose Instrument Input" FontSize="12" Height="28" Click="ShowInput"

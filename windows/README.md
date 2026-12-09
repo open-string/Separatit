@@ -12,7 +12,7 @@ The audio host uses WASAPI and WinMM MIDI.
 
 ## Running the app
 
-Extract the ZIP as a folder, then launch `Separatit.exe`. The portable build includes the Windows desktop runtime and the model weights. Current private test ZIPs are unsigned. Windows 11 Smart App Control can block them. A signed release needs an identity issued by a publicly trusted Windows code-signing provider. Load Windows x64 VST2 or VST3 instruments.
+Run `Separatit-Windows-x64-Setup.exe` and launch **Separatit** from the Start menu. Setup installs for the current user, includes the Windows desktop runtime and model weights, and adds an entry to **Settings → Apps → Installed apps** for removal. The mixer opens a quick tour on first launch. Open it again from Settings or with **F1**. The mixer supports Windows x64 VST2 and VST3 instruments.
 
 - **Source** selects System Audio or a running application. Windows process loopback excludes Separatit from system capture and captures the selected process tree for application sources.
 - **Output** selects the speakers or headphones you hear. Its Audio routing submenu contains the virtual outputs and driver setup.
@@ -67,7 +67,7 @@ Open a new terminal after installing the Vulkan SDK, so that `VULKAN_SDK` is set
 .\windows\publish.ps1
 ```
 
-The script builds the native library (engine, Vulkan backend and audio bridge) and the WPF application. It then writes the self-contained package to `dist/Separatit-Windows-x64.zip`. The first build compiles the Vulkan shaders and takes several minutes.
+Install [Inno Setup 6](https://jrsoftware.org/inno-setup/downloads) before building the installer. Set `INNO_SETUP_COMPILER` to the full path to `ISCC.exe` if it is installed in a custom directory. The script builds the native library and WPF app, then writes `dist/Separatit-Windows-x64-Setup.exe`. The first build compiles Vulkan shaders and takes several minutes. Use `-IncludeTestKit` for the separate portable benchmarking ZIP.
 
 ### Windows publisher signing
 
@@ -77,14 +77,14 @@ Use an approved public code-signing identity on a Windows signing machine. A har
 # Build and sign using a provisioned certificate.
 .\windows\publish.ps1 -CodeSigning @{ CertificateThumbprint = $thumbprint }
 
-# Or sign an existing tested ZIP with the Azure Dlib.
-.\windows\Sign-Package.ps1 -Package $zip -Dlib $dlib -Metadata $metadata -ExpectedPublisher $publisher
+# Or build and sign using the Azure Dlib.
+.\windows\publish.ps1 -CodeSigning @{ Dlib = $dlib; Metadata = $metadata; ExpectedPublisher = $publisher }
 
-# Verify the signed ZIP on a clean Windows machine.
-.\windows\Sign-Package.ps1 -Package $signedZip -VerifyOnly -ExpectedPublisher $publisher
+# Verify the signed setup and, after installing, its application files.
+.\windows\Sign-Package.ps1 -Package .\dist\Separatit-Windows-x64-Setup.exe -VerifyOnly -ExpectedPublisher $publisher
 ```
 
-A successful signing run writes a separate `-signed.zip`. The script signs the application and the approved unsigned dependencies, preserves existing vendor signatures, checks the VB-CABLE archive, and verifies the publisher and timestamp. In a signed build, run the GPU test directly from the extracted folder with the mixer closed.
+The build signs the application and its approved unsigned dependencies before bundling them, then signs Setup and verifies its publisher and timestamp. Use a publicly trusted certificate for distribution to Windows 11 users who have Smart App Control enabled. Run the GPU test from the installed folder with the mixer closed.
 
 ```powershell
 .\Separatit.exe --test-gpu "$env:TEMP\Separatit-GPU-report.json"

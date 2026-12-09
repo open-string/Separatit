@@ -16,7 +16,7 @@ git push origin v0.2.0
 gh release create v0.2.0 --draft --title "Separatit 0.2.0" --notes-file notes.md
 ```
 
-Pushing the tag starts the Windows workflow. When it finishes, it uploads `Separatit-<version>-Windows-x64-beta.zip` to the draft release. The upload needs the draft to exist, so create it right after pushing the tag. To rebuild the Windows package for an existing draft, run the Windows workflow manually with `release_tag`.
+Pushing the tag starts the Windows workflow. After it verifies installation, launch, and uninstall, it uploads `Separatit-<version>-Windows-x64-Setup.exe` to the draft release. Create the draft after pushing the tag. To rebuild for an existing draft, run the Windows workflow manually with `release_tag`. For Windows publisher signing, see [the Windows build instructions](../windows/README.md#windows-publisher-signing).
 
 ## 3. Sign and notarize the macOS build
 
