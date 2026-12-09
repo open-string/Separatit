@@ -98,7 +98,7 @@ public partial class MixerWindow : Window
             if (windowVisible)
             {
                 float peak = audio.SeparationRunning ? audio.InputPeak : ReadSystemPlaybackPeak();
-                InputMeter.Update(peak >= .0003f ? Math.Max(peak, .006f) : 0);
+                InputLight.Update(peak >= .0003f ? Math.Max(peak, .006f) : 0);
             }
             if (!audio.SeparationRunning && !jam) return;
             for (int i = 0; i < tracks.Length; i++)
@@ -163,6 +163,15 @@ public partial class MixerWindow : Window
 
     internal Brush BrushFor(string key) => (Brush)FindResource(key);
 
+    // Gives a dialog or panel the mixer's palette, and a title bar that matches it.
+    internal void Themed(Window window, bool round = false)
+    {
+        window.Resources.MergedDictionaries.Add(Resources);
+        window.SetResourceReference(BackgroundProperty, "Surface");
+        window.SetResourceReference(ForegroundProperty, "Ink");
+        TitleBar.Apply(window, dark, ((SolidColorBrush)BrushFor("Surface")).Color, round);
+    }
+
     private void EndingSession(object? sender, SessionEndingCancelEventArgs args) => quitting = true;
 
     private async Task RecoverPlayers()
@@ -184,7 +193,7 @@ public partial class MixerWindow : Window
         meters.IsEnabled = windowVisible || (trayPanel?.IsVisible == true && trackMetersRunning);
         if (!windowVisible || audio.SeparationRunning) ResetPlaybackEndpoint();
         if (!trackMetersRunning)
-            foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Update(0);
+            foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Reset();
     }
 
     private float ReadSystemPlaybackPeak()
@@ -289,7 +298,7 @@ public partial class MixerWindow : Window
         AutomationProperties.SetName(SeparateButton, label);
         SeparateButton.ToolTip = label + " (Ctrl+Enter)" + (running ? " · " + Text("latency", audio.LatencyMilliseconds) : "");
         JamButton.Background = BrushFor(jam ? "Ink" : "Circle");
-        JamButton.Foreground = BrushFor(jam ? "Active" : "Secondary");
+        JamButton.Foreground = BrushFor(jam ? "Active" : "Ink");
         tracks[4].Row.Visibility = jam ? Visibility.Visible : Visibility.Collapsed;
         JamControls.Visibility = jam ? Visibility.Visible : Visibility.Collapsed;
         KeyboardButton.Visibility = jam && keyboard ? Visibility.Visible : Visibility.Collapsed;
@@ -297,8 +306,10 @@ public partial class MixerWindow : Window
         InstrumentButton.Visibility = showsInstrument ? Visibility.Visible : Visibility.Collapsed;
         InstrumentScanProgress.Visibility = showsInstrument && manualScan ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(InstrumentScanProgress, Text("scanningPlugins"));
-        InstrumentButton.Content = "♪ " + (plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano"));
+        InstrumentButton.Content = plugin?.Instrument.Display ?? Text(typing.DrumKit ? "builtInSynthDrums" : "builtInPiano");
         InstrumentButton.ToolTip = InstrumentButton.Content;
+        // The symbols of Segoe Fluent Icons (Segoe MDL2 Assets on Windows 10): keyboard, music note, microphone.
+        InputButton.Tag = keyboard ? "\uE765" : midi >= 0 ? "\uE8D6" : "\uE720";
         InputButton.ToolTip = InputButton.Content;
         PluginButton.Visibility = showsInstrument && plugin is not null ? Visibility.Visible : Visibility.Collapsed;
         RefreshRecordingControls();
@@ -694,9 +705,7 @@ public partial class MixerWindow : Window
             ResizeMode = ResizeMode.NoResize,
             WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
-        dialog.Resources.MergedDictionaries.Add(Resources);
-        dialog.SetResourceReference(BackgroundProperty, "Surface");
-        dialog.SetResourceReference(ForegroundProperty, "Ink");
+        Themed(dialog);
         dialog.PreviewKeyDown += (_, args) => { if (args.Key == Key.Escape) dialog.DialogResult = false; };
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock
@@ -742,7 +751,13 @@ public partial class MixerWindow : Window
 
     private ContextMenu Menu(Button button)
     {
-        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var menu = new ContextMenu
+        {
+            PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            Style = (Style)FindResource("MenuSurface")
+        };
+        // A context menu sits outside the window's tree, so it takes the palette with it.
+        menu.Resources.MergedDictionaries.Add(Resources);
         button.ContextMenu = menu;
         return menu;
     }
@@ -813,19 +828,41 @@ public partial class MixerWindow : Window
         else if (jam && keyboard && typing.KeyDown(e.Key, e.IsRepeat)) e.Handled = true;
     }
 
+    // The Mac app's palette, in light and dark.
+    private static readonly (string Key, string Light, string Dark)[] Palette =
+    [
+        ("Surface", "#FFFFFF", "#202020"),
+        ("Ink", "#252525", "#F5F5F5"),
+        ("Secondary", "#6B6B6B", "#A3A3A3"),
+        ("Rail", "#D8D8D8", "#505050"),
+        ("MeterIdle", "#ECECEC", "#343434"),
+        // The bright green of the app icon. Text on it is black.
+        ("Accent", "#12CF52", "#12CF52"),
+        // Marks Sing/Jam while it is on. It sits on ink, so it is darker in dark mode.
+        ("Active", "#34C759", "#087740"),
+        ("Circle", "#EEEEEE", "#333333"),
+        ("Hover", "#14000000", "#2AFFFFFF"),
+        ("Record", "#D92D20", "#FF5A4F"),
+        ("RecordFill", "#2ED92D20", "#2EFF5A4F"),
+        // Menus and the guide's card. In dark mode they are lighter than the window they float over.
+        ("Card", "#FFFFFF", "#3A3A3A"),
+        ("Edge", "#1F000000", "#26FFFFFF"),
+    ];
+
+    private bool dark;
+
     private void ApplyTheme()
     {
-        bool dark = appearance == "Dark" || (appearance == "System" &&
+        dark = appearance == "Dark" || (appearance == "System" &&
             Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0);
-        var colors = dark
-            ? new[] { "#202020", "#F5F5F5", "#A3A3A3", "#505050", "#343434", "#47CC73", "#333333", "#2AFFFFFF", "#FF5A4F" }
-            : new[] { "#FFFFFF", "#252525", "#6B6B6B", "#D8D8D8", "#ECECEC", "#12C854", "#EEEEEE", "#14000000", "#D92D20" };
-        string[] keys = ["Surface", "Ink", "Secondary", "Rail", "MeterIdle", "Active", "Circle", "Hover", "Record"];
-        for (int i = 0; i < keys.Length; i++)
-            Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i])!);
-        InputMeter.Idle = BrushFor("MeterIdle");
-        InputMeter.Active = BrushFor("Active");
-        InputMeter.InvalidateVisual();
+        foreach (var (key, light, night) in Palette)
+            Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light)!);
+        InputLight.Idle = BrushFor("Rail");
+        InputLight.Lit = ((SolidColorBrush)BrushFor("Accent")).Color;
+        InputLight.InvalidateVisual();
+        TitleBar.Apply(this, dark, ((SolidColorBrush)BrushFor("Surface")).Color);
+        foreach (Window owned in OwnedWindows) TitleBar.Apply(owned, dark, ((SolidColorBrush)BrushFor("Surface")).Color);
+        if (trayPanel is not null) TitleBar.Apply(trayPanel, dark, ((SolidColorBrush)BrushFor("Surface")).Color, round: true);
         foreach (var track in tracks.Concat(trayTracks ?? [])) track.ApplyTheme();
         masterTrack.ApplyTheme();
         trayMaster?.ApplyTheme();

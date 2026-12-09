@@ -149,6 +149,7 @@ public partial class MixerWindow
         RecordMark.Data = capturing ? RecordingStop : unsaved ? RecordingSave : RecordingDot;
         RecordMark.Fill = unsaved ? Brushes.Transparent : BrushFor("Record");
         RecordMark.Stroke = unsaved ? BrushFor("Ink") : null;
+        RecordButton.Background = BrushFor(capturing ? "RecordFill" : "Circle");
         AutomationProperties.SetName(RecordButton, RecordingAction);
         RecordButton.IsEnabled = !recordingBusy && (capturing || unsaved || !changing);
         RecordButton.ToolTip = RecordingAction + " (Ctrl+Shift+R)";

@@ -198,16 +198,23 @@ internal static partial class Program
         Check(AutomationProperties.GetName(pin) == "窗口置顶", "The pin's accessibility label was not translated.");
         window.UpdateLayout();
         var titleEnd = window.SourceTitle.TranslatePoint(new Point(window.SourceTitle.ActualWidth, window.SourceTitle.ActualHeight / 2), window);
-        var meterStart = window.InputMeter.TranslatePoint(new Point(0, window.InputMeter.ActualHeight / 2), window);
+        var lightStart = window.InputLight.TranslatePoint(new Point(0, window.InputLight.ActualHeight / 2), window);
         var pinCenter = pin.TranslatePoint(new Point(pin.ActualWidth / 2, 0), window).X;
         var speakerCenter = mute[0].TranslatePoint(new Point(mute[0].ActualWidth / 2, 0), window).X;
         Check(Math.Abs(pinCenter - speakerCenter) < 1, "The pin did not align with the speaker buttons.");
         var switchCenter = separation.TranslatePoint(new Point(0, separation.ActualHeight / 2), window).Y;
-        Check(meterStart.X > titleEnd.X && Math.Abs(meterStart.Y - titleEnd.Y) < 1 &&
-            Math.Abs(switchCenter - titleEnd.Y) < 1 && window.FindName("SourceLight") is null &&
-            window.InputMeter.ActualHeight == 14 && window.InputMeter.ActualWidth == 3 &&
-            window.InputMeter.Idle == window.BrushFor("MeterIdle") && window.InputMeter.Active == window.BrushFor("Active"),
-            "The short green input meter should sit beside System Audio.");
+        Check(lightStart.X > titleEnd.X && Math.Abs(lightStart.Y - titleEnd.Y) < 1 &&
+            Math.Abs(switchCenter - titleEnd.Y) < 1 && window.FindName("InputMeter") is null &&
+            window.InputLight.ActualHeight == 8 && window.InputLight.ActualWidth == 8 &&
+            window.InputLight.Idle == window.BrushFor("Rail") &&
+            window.InputLight.Lit == ((SolidColorBrush)window.BrushFor("Accent")).Color,
+            "The green volume light should sit beside System Audio.");
+        // The light follows the level in decibels, and only loud sound blooms.
+        Check(VolumeLight.Next(0, 1, 10) > .99 && VolumeLight.Next(0, .0039f, 10) < .01 &&
+            Math.Abs(VolumeLight.Next(0, .0631f, 10) - .5) < .01 &&
+            VolumeLight.Glow(.5) == 0 && VolumeLight.Glow(1) == 1 &&
+            VolumeLight.Brightness(.25) > .25 && VolumeLight.Next(1, 0, .35) > .3,
+            "The volume light's response changed.");
         Picture(window, Path.Combine(output, "mixer-dark-zh.png"));
         window.Close();
         Check(!window.IsVisible && window.IsLoaded, "Closing with the tray enabled must keep the main window alive.");

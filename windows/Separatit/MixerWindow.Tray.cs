@@ -15,6 +15,7 @@ public partial class MixerWindow
     private MixerTrack[]? trayTracks;
     private MixerTrack? trayMaster;
     private TextBlock? trayStatus;
+    private System.Windows.Shapes.Ellipse? trayLight;
     private ToggleButton? traySwitch;
     private Button? openMixer, trayRecord;
     private Drawing.Icon? idleIcon, activeIcon, recordingIcon;
@@ -79,6 +80,7 @@ public partial class MixerWindow
             notification.Text = tip.Length <= 63 ? tip : tip[..62] + "…";
         }
         if (trayPanel is null) return;
+        trayLight!.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, running ? "Accent" : "Rail");
         trayStatus!.Text = recording is not null ? Text("recordingStatus") :
             status == Text("waiting") ? status : status + " · " + Text("systemAudio");
         trayStatus.ToolTip = trayStatus.Text;
@@ -121,42 +123,48 @@ public partial class MixerWindow
 
     private void BuildTrayPanel()
     {
+        // The Mac's menu bar panel: the same rows as the mixer, with the switch lined up over the mute buttons.
         var panel = new Window
         {
-            Title = "Separatit", Width = 382, SizeToContent = SizeToContent.Height, ShowInTaskbar = false,
-            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Topmost = true
+            Title = "Separatit", Width = 380, SizeToContent = SizeToContent.Height, ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Topmost = true,
+            FontFamily = FontFamily, FontSize = FontSize
         };
-        panel.Resources.MergedDictionaries.Add(Resources);
-        panel.SetResourceReference(BackgroundProperty, "Surface");
-        panel.SetResourceReference(ForegroundProperty, "Ink");
-        var body = new StackPanel { Margin = new Thickness(16, 12, 12, 8) };
+        Themed(panel, round: true);
+        var body = new StackPanel { Margin = new Thickness(20, 16, 12, 10) };
         var header = new DockPanel();
-        traySwitch = new ToggleButton { Style = (Style)FindResource("MixerSwitch") };
+        traySwitch = new ToggleButton { Style = (Style)FindResource("MixerSwitch"), Margin = new Thickness(12, 0, 6, 0) };
         traySwitch.Checked += SwitchChanged;
         traySwitch.Unchecked += SwitchChanged;
         DockPanel.SetDock(traySwitch, Dock.Right);
         header.Children.Add(traySwitch);
-        var title = new StackPanel();
+        var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         title.Children.Add(new TextBlock { Text = "Separatit", FontSize = 15, FontWeight = FontWeights.SemiBold });
+        var statusLine = new DockPanel { Margin = new Thickness(0, 3, 0, 0) };
+        trayLight = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Margin = new Thickness(0, 1, 6, 0), VerticalAlignment = VerticalAlignment.Center };
+        statusLine.Children.Add(trayLight);
         trayStatus = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
         trayStatus.SetResourceReference(ForegroundProperty, "Secondary");
-        title.Children.Add(trayStatus);
+        statusLine.Children.Add(trayStatus);
+        title.Children.Add(statusLine);
         header.Children.Add(title);
         body.Children.Add(header);
-        trayTracks = tracks.Select((_, index) => new MixerTrack(this, AudioMixer.Names[index], index, levels[index], compact: true)).ToArray();
-        foreach (var track in trayTracks) body.Children.Add(track.Row);
-        trayMaster = new MixerTrack(this, Text("masterVolume"), null, masterLevel, compact: true);
-        body.Children.Add(trayMaster.Row);
-        trayRecord = new Button { Style = (Style)FindResource("QuietButton"), HorizontalAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(0, 4, 8, 4) };
+        var rows = new StackPanel { Margin = new Thickness(0, 10, 0, 6) };
+        trayTracks = tracks.Select((_, index) => new MixerTrack(this, AudioMixer.Names[index], index, levels[index])).ToArray();
+        foreach (var track in trayTracks) rows.Children.Add(track.Row);
+        trayMaster = new MixerTrack(this, Text("masterVolume"), null, masterLevel);
+        rows.Children.Add(trayMaster.Row);
+        body.Children.Add(rows);
+        trayRecord = new Button { Style = (Style)FindResource("TextButton"), HorizontalAlignment = HorizontalAlignment.Left,
+            FontSize = 12, Height = 28 };
         trayRecord.Click += (_, _) =>
         {
             RestoreWindow();
             ToggleRecording(null, null);
         };
         body.Children.Add(trayRecord);
-        openMixer = new Button { Style = (Style)FindResource("QuietButton"), HorizontalAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(0, 4, 8, 4) };
+        openMixer = new Button { Style = (Style)FindResource("TextButton"), HorizontalAlignment = HorizontalAlignment.Left,
+            FontSize = 12, Height = 28 };
         openMixer.Click += (_, _) => RestoreWindow();
         body.Children.Add(openMixer);
         panel.Content = body;

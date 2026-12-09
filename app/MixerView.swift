@@ -103,12 +103,15 @@ struct MixerView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                HStack(spacing: 9) {
+                HStack(spacing: 10) {
                     RouteLabel(name: language.practiceText("systemAudio"), direction: .input, hasMenu: false)
                         .help(sourceStatus)
                         .accessibilityHint(sourceStatus)
-                    LevelMeter(running: model.playbackMeterVisible, takePeak: model.takeInputPeak, vertical: true)
-                        .frame(width: 3, height: 14)
+                    VolumeLight(running: model.playbackMeterVisible, takePeak: model.takeInputPeak)
+                        .frame(width: VolumeLightView.extent, height: VolumeLightView.extent)
+                        // Only the dot takes up room. Its halo spreads over the space around it.
+                        .padding(-VolumeLightView.bleed)
+                        .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
                 .tourTarget(.source)
