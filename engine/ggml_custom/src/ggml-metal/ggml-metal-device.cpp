@@ -67,6 +67,8 @@ struct ggml_metal_pipeline_with_params ggml_metal_library_get_pipeline_base(ggml
     switch (op) {
         case GGML_OP_ADD_ID: op_str = "add_id"; break;
         case GGML_OP_CONCAT: op_str = "concat"; break;
+        case GGML_OP_SRF_DEPTHWISE_RMS: op_str = "srf_depthwise_rms"; break;
+        case GGML_OP_SRF_GRN: op_str = "srf_grn"; break;
         default: GGML_ABORT("fatal error");
     };
 

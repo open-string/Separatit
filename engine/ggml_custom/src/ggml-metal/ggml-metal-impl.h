@@ -1374,6 +1374,22 @@ typedef struct {
     uint64_t nc3;
 } ggml_metal_kargs_srf_add3;
 
+#define SRF_DEPTHWISE_FRAMES_PER_GROUP 4
+#define SRF_GRN_THREADS 128
+
+typedef struct {
+    int32_t frames;
+    float eps;
+} ggml_metal_kargs_srf_depthwise_rms;
+
+typedef struct {
+    int32_t channels;
+    int32_t frames;
+    int32_t valid;
+    int32_t first;
+    int32_t count;
+} ggml_metal_kargs_srf_grn;
+
 typedef struct {
     int32_t  ne01;   // q: heads
     int32_t  ne02;   // q: queries

@@ -1159,9 +1159,11 @@ static const char * GGML_OP_NAME[GGML_OP_COUNT] = {
     "SRF_RMS",
     "SRF_NRROPE",
     "SRF_ADD3",
+    "SRF_DEPTHWISE_RMS",
+    "SRF_GRN",
 };
 
-static_assert(GGML_OP_COUNT == 127, "GGML_OP_COUNT != 127");
+static_assert(GGML_OP_COUNT == 129, "GGML_OP_COUNT != 129");
 
 static const char * GGML_OP_SYMBOL[GGML_OP_COUNT] = {
     "none",
@@ -1301,9 +1303,11 @@ static const char * GGML_OP_SYMBOL[GGML_OP_COUNT] = {
     "srf_rms(x, scale, bias)",
     "srf_nrrope(x, pos, table, w)",
     "srf_add3(a, b, c)",
+    "srf_depthwise_rms(x, taps, bias, scale)",
+    "srf_grn(x, gamma, beta)",
 };
 
-static_assert(GGML_OP_COUNT == 127, "GGML_OP_COUNT != 127");
+static_assert(GGML_OP_COUNT == 129, "GGML_OP_COUNT != 129");
 
 static_assert(GGML_OP_POOL_COUNT == 2, "GGML_OP_POOL_COUNT != 2");
 
@@ -3717,6 +3721,52 @@ struct ggml_tensor * ggml_srf_add3(
     result->src[1] = b;
     result->src[2] = c;
 
+    return result;
+}
+
+struct ggml_tensor * ggml_srf_depthwise_rms(
+        struct ggml_context * ctx,
+        struct ggml_tensor  * x,
+        struct ggml_tensor  * taps,
+        struct ggml_tensor  * bias,
+        struct ggml_tensor  * scale,
+        float                 eps) {
+    GGML_ASSERT(x->type == GGML_TYPE_F32 && ggml_is_contiguous(x) && x->ne[0] == 128 && x->ne[3] == 1);
+    GGML_ASSERT(taps->type == GGML_TYPE_F16 && ggml_is_contiguous(taps) && taps->ne[0] == 128 && taps->ne[1] == 7);
+    GGML_ASSERT(bias->type == GGML_TYPE_F32 && ggml_is_contiguous(bias) && ggml_nelements(bias) == 128);
+    GGML_ASSERT(scale->type == GGML_TYPE_F32 && ggml_is_contiguous(scale) && ggml_nelements(scale) == 128);
+
+    struct ggml_tensor * result = ggml_dup_tensor(ctx, x);
+    ggml_set_op_params(result, &eps, sizeof(eps));
+    result->op     = GGML_OP_SRF_DEPTHWISE_RMS;
+    result->src[0] = x;
+    result->src[1] = taps;
+    result->src[2] = bias;
+    result->src[3] = scale;
+    return result;
+}
+
+struct ggml_tensor * ggml_srf_grn(
+        struct ggml_context * ctx,
+        struct ggml_tensor  * x,
+        struct ggml_tensor  * gamma,
+        struct ggml_tensor  * beta,
+        int32_t               valid,
+        int32_t               first,
+        int32_t               count) {
+    GGML_ASSERT(x->type == GGML_TYPE_F32 && ggml_is_contiguous(x) && x->ne[3] == 1);
+    GGML_ASSERT(gamma->type == GGML_TYPE_F32 && ggml_is_contiguous(gamma) && ggml_nelements(gamma) == x->ne[0]);
+    GGML_ASSERT(beta->type == GGML_TYPE_F32 && ggml_is_contiguous(beta) && ggml_nelements(beta) == x->ne[0]);
+    GGML_ASSERT(valid > 0 && valid <= x->ne[1]);
+    GGML_ASSERT(first >= 0 && count > 0 && (int64_t) first + count <= x->ne[1]);
+
+    struct ggml_tensor * result = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, x->ne[0], count, x->ne[2]);
+    const int32_t params[] = { valid, first };
+    ggml_set_op_params(result, params, sizeof(params));
+    result->op     = GGML_OP_SRF_GRN;
+    result->src[0] = x;
+    result->src[1] = gamma;
+    result->src[2] = beta;
     return result;
 }
 

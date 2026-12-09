@@ -636,6 +636,8 @@ extern "C" {
         GGML_OP_SRF_RMS,
         GGML_OP_SRF_NRROPE,
         GGML_OP_SRF_ADD3,
+        GGML_OP_SRF_DEPTHWISE_RMS,
+        GGML_OP_SRF_GRN,
         GGML_OP_COUNT,
     };
 
@@ -2800,6 +2802,27 @@ extern "C" {
             struct ggml_tensor  * b,
             struct ggml_tensor  * c,
             enum ggml_type        otype);
+
+    // Metal-only TimeMix convolution, bias and RMSNorm. x is contiguous F32
+    // [128, frames, bands], taps are contiguous F16 [128, 7].
+    GGML_API struct ggml_tensor * ggml_srf_depthwise_rms(
+            struct ggml_context * ctx,
+            struct ggml_tensor  * x,
+            struct ggml_tensor  * taps,
+            struct ggml_tensor  * bias,
+            struct ggml_tensor  * scale,
+            float                 eps);
+
+    // Metal-only TimeMix global response normalization. Normalize using the
+    // newest valid frames, and apply the gain only to [first, first + count).
+    GGML_API struct ggml_tensor * ggml_srf_grn(
+            struct ggml_context * ctx,
+            struct ggml_tensor  * x,
+            struct ggml_tensor  * gamma,
+            struct ggml_tensor  * beta,
+            int32_t               valid,
+            int32_t               first,
+            int32_t               count);
 
     // CUDA-only, noncausal FP16 attention for 40-wide heads. Padding to the
     // tensor-core tile width is internal to this operation.
