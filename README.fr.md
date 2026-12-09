@@ -8,26 +8,12 @@
   Separatit
 </h1>
 
-<p align="center"><strong>Séparez en direct la voix, la basse, la batterie et les autres instruments de n’importe quel son joué sur votre ordinateur.</strong></p>
-
-<p align="center">
-  <a href="#téléchargements"><strong>Téléchargements</strong></a> ·
-  <a href="https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s">Voir la démo</a> ·
-  <a href="#utiliser-separatit-sur-macos" title="Guide macOS">macOS</a> ·
-  <a href="#windows-bêta" title="Guide Windows">Windows</a>
-</p>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
-    <img src="docs/media/readme-hero-light.webp" alt="Le mixeur à quatre pistes de Separatit, les quatre formes d’onde et les pads de batterie intégrés" width="100%">
-  </picture>
-</p>
+<p align="center"><strong>Séparez voix, basse, batterie et autres instruments en temps réel, 100 % en local.</strong></p>
 
 <p align="center">
   <a href="README.md">English</a> ·
-  <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.zh-Hans.md">简体中文</a> ·
+  <a href="README.zh-Hant.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
   <a href="README.ko.md">한국어</a> ·
   <a href="README.es.md">Español</a> ·
@@ -35,124 +21,157 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
-Separatit écoute ce qui est en cours de lecture (tout le système, ou une seule app comme un navigateur ou un lecteur de musique) et le sépare en temps réel en quatre pistes stéréo. Baissez la voix pour chanter par-dessus ou coupez la basse pour la jouer vous-même. Le son est traité sur votre machine par le [modèle S′ Balanced dérivé de SubRoformer](#modèle-et-référence).
+<p align="center">
+  <a href="#téléchargement"><strong>Téléchargement</strong></a> ·
+  <a href="https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s">Voir la démo</a> ·
+  <a href="#macos">macOS</a> ·
+  <a href="#windows-bêta">Windows</a> ·
+  <a href="#compiler-depuis-les-sources">Compiler</a>
+</p>
 
-## Téléchargements
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
+    <img src="docs/media/readme-hero-light.webp" alt="Mixeur quatre pistes en direct et pads de batterie de Separatit" width="100%">
+  </picture>
+</p>
 
-| Plateforme | Téléchargements | Configuration requise |
+Separatit sépare en direct n’importe quel son joué sur votre ordinateur (tout le système ou une seule app) en quatre pistes stéréo : voix, basse, batterie et autres. Coupez la voix pour chanter par-dessus, retirez un instrument pour le jouer vous-même ou envoyez le mix vers OBS ou votre DAW.
+
+Fondé sur le modèle de recherche [SubRoformer](https://arxiv.org/abs/2611.08130), Separatit associe un ajustement en flux continu à des optimisations bas niveau (C++, Metal, Vulkan) pour transformer la recherche en séparation audio en un outil rapide et concret pour la communauté. Tout tourne sur votre machine, sans aucun envoi vers le cloud ([modèles et citation](#modèle-et-citation)).
+
+## Téléchargement
+
+| Plateforme | Téléchargement | Configuration requise |
 | --- | --- | --- |
-| macOS | [DMG notarié](https://openstring.fyi/download#mac) | Apple Silicon, macOS 14.1 ou version ultérieure |
-| Windows | [Bêta Windows](https://openstring.fyi/download#windows) | Windows 11 x64 et un GPU dédié (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour |
+| **macOS** | [DMG notarié](https://openstring.fyi/download#mac) | Apple Silicon, macOS 14.1+ |
+| **Windows (bêta)** | [Installateur Windows x64](https://openstring.fyi/download#windows) | Windows 10 (1809+) ou 11 x64 ; GPU Vulkan dédié (NVIDIA, AMD Radeon, Intel Arc) conseillé, ou CPU AVX2/FMA |
 
-Le guide macOS ci-dessous décrit la version 0.2.0, build 16, de ce dépôt. [Versions sur GitHub](https://github.com/open-string/Seperatit/releases)
+Les installateurs et notes de version sont aussi sur [GitHub Releases](https://github.com/open-string/Seperatit/releases).
 
 ## Fonctionnalités
 
-- **N’importe quelle source.** Séparez toute la sortie du système, ou choisissez une app en cours d’exécution.
-- **Quatre pistes.** Voix, basse, batterie et autres, chacune avec son volume, sa coupure du son et son indicateur de niveau (−48 à 0 dBFS). Double-cliquez sur un curseur pour le ramener à 100 %.
-- Sur Mac, le mode **Faible latence** ajoute environ 337 ms (M4 ou plus récent conseillé), le mode **Standard** environ 417 ms et le mode **Économie d’énergie** environ 577 ms. Ce dernier, activé par défaut, sollicite le moins le GPU. La latence du périphérique de sortie s’y ajoute.
-- Sur Mac, le mode léger exécute SCNet sur le processeur avec environ 1157 ms de latence.
-- **Sing/Jam** permet de chanter au micro ou de jouer avec un instrument MIDI, le clavier de l’ordinateur ou les pads à l’écran. La batterie synthé intégrée est sélectionnée par défaut. Mac et Windows acceptent les instruments VST3 et VST2. Le Mac prend aussi en charge les Audio Units.
-- **Envoi vers d’autres apps.** Envoyez le mix vers une sortie virtuelle à deux pistes (macOS) ou vers VB-CABLE (Windows), par exemple pour l’utiliser dans OBS.
-- **Huit langues.** Anglais, chinois simplifié, chinois traditionnel, japonais, coréen, espagnol, français et allemand, avec une apparence claire ou sombre.
+- **N’importe quelle source :** séparez toute la sortie système ou isolez une seule app en cours d’exécution.
+- **Quatre pistes stéréo :** volume, coupure et vumètre (−48 à 0 dBFS) pour **Voix**, **Basse**, **Batterie** et **Autres** (double-clic pour revenir à 100 %).
+- **Moteurs GPU et CPU locaux :** exécute SubRoformer S′ v2 sur Apple Silicon (Metal) ou GPU dédiés Windows (Vulkan), avec repli SCNet sur CPU.
+- **Sing/Jam et enregistrement WAV :** chantez au micro (avec suppression du larsen) ou jouez en MIDI, au clavier ou sur les pads à l’écran avec la batterie et le piano intégrés ou vos plug-ins VST3/VST2/AU ; enregistrez votre mix de répétition en WAV.
+- **Sortie virtuelle deux pistes :** envoyez le canal 1 (accompagnement + MIDI/clavier) et le canal 2 (micro) vers OBS ou un DAW via le pilote HAL macOS intégré ou VB-CABLE sous Windows.
+- **Natif et multilingue :** mini-mixeur dans la barre des menus ou la zone de notification, **Visite guidée** en 5 étapes, thème clair/sombre et 8 langues.
 
-## Utiliser Separatit sur macOS
+## Démarrage rapide
+
+### macOS
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="La fenêtre de Separatit : quatre pistes, le fader Sing/Jam et le menu de sortie">
+    <img src="docs/media/mixer-light.png" width="420" alt="Fenêtre du mixeur Separatit">
   </picture>
 </p>
 
-Sur **macOS 14.1–14.3**, Separatit propose d’installer son pilote audio virtuel à la première ouverture de l’app s’il est nécessaire. Si vous choisissez **Plus tard**, activez la séparation pour ouvrir le programme d’installation. Après l’installation, activez l’interrupteur pour séparer l’audio lu sur la sortie par défaut du système. Sélectionner une seule app nécessite macOS 14.4 ou une version ultérieure.
+1. Ouvrez **Separatit** (le modèle actif se précharge en arrière-plan) ; sur macOS 14.4+, autorisez l’enregistrement de l’audio système.
+2. Choisissez **Audio du système** ou une app en cours, puis activez **Separatit** (`⌘↩`).
+3. Lancez la lecture et dosez les pistes, ou activez **Sing/Jam**. Arrêter ou quitter rétablit la lecture normale.
 
-1. Dès l’ouverture de l’application, Separatit charge en arrière-plan le modèle du mode sélectionné. Sur macOS 14.4 ou une version ultérieure, autorisez l’enregistrement de l’audio système lorsque macOS le demande. La source par défaut est **Audio du système**, et le menu des sources permet de choisir une app en cours d’exécution.
-2. Activez l’interrupteur **Separatit** en haut à droite de la fenêtre et lancez la lecture.
-3. Réglez les quatre pistes. Le mix est joué sur la sortie sélectionnée, qui suit au départ la sortie par défaut de macOS.
+- **Performances (`Réglages`, `⌘,`) :** **Économie d’énergie** (~577 ms, par défaut, charge GPU minimale), **Standard** (~417 ms), **Faible latence** (~337 ms, M4+ conseillé) ou **Léger** (~1157 ms, SCNet sur CPU), plus la latence du périphérique de sortie.
+- **Sing/Jam et enregistrement :** sans contrôleur MIDI, ouvre **Saisie musicale** (`⌘K`) avec la batterie synthé à 10 pads (`A Z E R T` / `Q S D F G` sur AZERTY, vélocité `C`/`V`). Choisir un micro demande la confirmation du casque, bascule l’écoute dessus et active l’annulation du larsen (AFC). Appuyez sur `⇧⌘R` (**Enregistrer le mix de répétition**) pendant la séparation avec une entrée Sing/Jam active pour sauvegarder un WAV. Votre jeu part sans délai ; l’accompagnement conserve la latence du modèle.
+- **Barre des menus :** fermer ou réduire laisse la séparation tourner (point vert = actif). Cliquez pour le mini-mixeur, clic droit pour démarrer, arrêter ou quitter, ou désactivez l’icône dans Réglages pour réduire dans le Dock.
+- **Sortie virtuelle :** sélectionnez **Virtual Device** (anciennes versions : `Separatit 2-Track`), puis ajoutez deux entrées mono dans OBS ou votre DAW. Si le pilote manque, l’installateur fourni s’ouvre (autorisation administrateur + redémarrage audio macOS).
 
-Arrêter la séparation ou quitter l’app rétablit la lecture normale de la source.
+<details>
+<summary>Raccourcis, Saisie musicale, plug-ins et macOS 14.1–14.3</summary>
 
-**Barre des menus.** L’icône de la barre des menus est activée par défaut. Quand vous réduisez la fenêtre, celle-ci et l’icône du Dock sont masquées, et la séparation continue. Cliquez sur l’icône pour ouvrir un panneau avec l’interrupteur Separatit et le volume de chaque piste, d’où vous pouvez aussi rouvrir la fenêtre ; cliquez dessus avec le bouton droit pour démarrer ou arrêter la séparation, ou pour quitter. Une fois la fenêtre fermée, Separatit reste dans la barre des menus. Un point vert en bas à gauche de l’icône indique que le moteur de séparation est actif. Si vous désactivez l’icône dans **Réglages** (⌘,), la fenêtre se réduit dans le Dock.
-
-**Sortie.** Choisissez **Virtual Device** dans le menu de sortie, puis sélectionnez ce périphérique comme deux entrées mono dans OBS ou votre station audionumérique. Le canal 1 transporte l’accompagnement et les instruments joués en MIDI ou au clavier. Le canal 2 transporte le micro ou l’entrée de l’interface sélectionnée dans Sing/Jam et reste silencieux si cette entrée est désactivée. Un périphérique créé avec une ancienne version peut s’afficher sous le nom `Separatit 2-Track`. Si le pilote est nécessaire, l’utilitaire d’installation fourni demande une autorisation d’administrateur et redémarre le service audio de macOS.
-
-**Microphone.** Dans **Sing/Jam**, sélectionnez le micro ou une entrée de l’interface audio. Branchez le casque et cliquez sur **Casque connecté** pour activer le retour. Separatit bascule la lecture vers le casque détecté. Avec des périphériques physiques, l’annulation de la rétroaction acoustique (AFC) atténue l’effet Larsen.
-
-**Batterie.** Sans appareil MIDI connecté, Sing/Jam ouvre le clavier à l’écran. Le raccourci ⌘K l’ouvre aussi. Cliquez sur les pads ou jouez sur les deux rangées. Sur un clavier AZERTY, `A Z E R T` jouent les trois toms et les deux cymbales, et `Q S D F G` jouent la grosse caisse, la caisse claire, les charlestons fermé et ouvert, puis le clap. Les pads affichent les lettres du clavier américain. `C` et `V` règlent la vélocité.
+- **Raccourcis :** `⌘↩` Démarrer/arrêter · `⌘1`–`⌘4` Couper les pistes · `⌘5` Couper Sing/Jam · `⌘0` Réinitialiser · `⌘K` Saisie musicale · `⇧⌘R` Enregistrer · `⌥⌘E` Éditeur du plug-in · `⌘,` Réglages · **Aide → Visite guidée** relance le guide.
+- **Plug-ins :** la batterie et le piano intégrés sont prêts immédiatement. Ouvrir la liste des instruments détecte les plug-ins Audio Units, VST3 et VST2 (un instrument externe choisi précédemment se recharge automatiquement) ; utilisez **Rechercher les plug-ins** après toute installation.
+- **macOS 14.1–14.3 :** isoler une seule app exige macOS 14.4+. Les versions antérieures proposent d’installer le pilote virtuel inclus pour séparer la sortie par défaut du système.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
-    <img src="docs/media/drum-pads-light.png" width="372" alt="Les dix pads de la batterie synthé intégrée avec leurs touches">
+    <img src="docs/media/drum-pads-light.png" width="372" alt="Pads de la batterie synthé intégrée">
   </picture>
 </p>
 
-La batterie et le piano intégrés sont prêts à jouer. La recherche de plug-ins se lance à l’ouverture de la liste des instruments ou lors du rappel d’un instrument externe. Après une installation, choisissez **Rechercher les plug-ins**. ⌥⌘E ouvre l’éditeur du plug-in sélectionné.
-
-| Touches du piano et des plug-ins | Action |
+| Touches piano / plug-ins (clavier AZERTY) | Action |
 | --- | --- |
-| Q S D F G H J K L M | Touches blanches |
-| Z E T Y U O P | Touches noires |
-| W / X | Octave inférieure / supérieure |
-| C / V | Baisser / augmenter la vélocité |
-| Tab | Sustain |
-| 1 / 2 | Pitch bend |
-| 3–8 | Modulation |
+| `Q S D F G H J K L M` | Touches blanches |
+| `Z E T Y U O P` | Touches noires |
+| `W` / `X` | Octave inférieure / supérieure |
+| `C` / `V` | Baisser / augmenter la vélocité |
+| `Tab` | Sustain |
+| `1` / `2` | Pitch bend |
+| `3`–`8` | Modulation |
 
-Les touches indiquées sont celles d’un clavier AZERTY. Separatit se fie à l’emplacement des touches, pas aux caractères.
+Les touches suivent l’emplacement physique ; sur un autre clavier, utilisez les touches aux mêmes positions (les pads affichent les lettres QWERTY).
 
-Le fader et la coupure du son de **Sing/Jam** s’appliquent à l’écoute. Votre jeu part directement vers la sortie ; l’accompagnement séparé conserve le retard du modèle.
+</details>
 
-## Windows (bêta)
+### Windows (bêta)
 
-Dans la version Windows compilée depuis ce dépôt, le mode automatique utilise S′ Balanced sur un GPU Vulkan dédié ou SCNet sur le processeur en l’absence de GPU dédié. Vous pouvez choisir **Paramètres → Moteur de séparation → SCNet (CPU)**. Le processeur x64 doit prendre en charge AVX2 et FMA.
+1. Lancez `Separatit-Windows-x64-Setup.exe` puis ouvrez **Separatit** depuis le menu Démarrer (`F1` relance la Visite guidée).
+2. Choisissez **Audio du système** ou un lecteur actif (l’isolation par app passe par VB-CABLE), puis activez **Separatit** (`Ctrl+Entrée`).
+3. Réglez les pistes, ou activez **Sing/Jam** et enregistrez un WAV avec `Ctrl+Maj+R`.
 
-C’est une bêta. Son chemin de calcul Vulkan a été vérifié sur Apple Silicon via MoltenVK et produit les mêmes pistes que l’app Mac. La version Windows réussit la CI sur des machines sans GPU. Elle doit encore être testée sur de vraies cartes NVIDIA, AMD et Intel Arc. Consultez [windows/README.md](windows/README.md) pour l’exécution, le routage audio avec VB-CABLE et la compilation.
-
-**Contributions bienvenues.** Les résultats de tests sur votre GPU, les corrections et les améliorations pour Windows sont très appréciés. Commencez par [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Moteur :** **Automatique** évalue SubRoformer S′ v2 sur les GPU Vulkan dédiés (budgets de 80, 160 ou 240 ms) et bascule sur **SCNet (CPU)** (AVX2 et FMA requis) en l’absence de GPU dédié. Modifiable dans **Réglages → Moteur de séparation** (`GPU (Vulkan)` ou `SCNet (CPU)`) ; le périphérique actif s’affiche sous la source.
+- **Statut bêta :** le chemin Vulkan produit le même résultat que macOS (validé sur Apple Silicon via MoltenVK) et passe les tests de base CPU en CI, mais attend des retours sur vraies cartes NVIDIA, AMD Radeon et Intel Arc. Consultez [windows/README.md](windows/README.md) pour VB-CABLE, les tests GPU et la compilation, ou [CONTRIBUTING.md](CONTRIBUTING.md) pour envoyer un rapport GPU.
 
 ## Compiler depuis les sources
 
-Le modèle est stocké avec [Git LFS](https://git-lfs.com). Installez-le avant de cloner le dépôt, ou exécutez `git lfs pull` ensuite.
+Les deux modèles GGUF (~96 Mo au total) sont stockés via [Git LFS](https://git-lfs.com). Installez Git LFS avant de cloner, ou exécutez `git lfs pull`.
 
-**macOS.** Installez les Xcode Command Line Tools, CMake et Git LFS, puis exécutez depuis la racine du dépôt :
+**macOS** (Apple Silicon ; Xcode Command Line Tools, CMake et Git LFS requis) :
 
 ```sh
 scripts/build.sh
 open dist/Separatit.app
 ```
 
-La compilation intègre le modèle à l’app et la signe localement. Définissez `STEM_MIXER_SIGN_IDENTITY` pour signer avec une autre identité. La signature et la notarisation des versions publiées sont décrites dans [docs/releasing.md](docs/releasing.md).
+Intègre les deux modèles dans `dist/Separatit.app` et signe en local (`STEM_MIXER_SIGN_IDENTITY` choisit une autre identité ; notarisation dans [docs/releasing.md](docs/releasing.md)).
 
-**Windows.** Consultez [windows/README.md](windows/README.md#building).
+**Windows :** voir [windows/README.md](windows/README.md#building).
 
 ## Organisation du dépôt
 
 | Chemin | Contenu |
 | --- | --- |
 | `app/` | App macOS (SwiftUI, Core Audio) |
-| `windows/` | App Windows (WPF, WASAPI), pont natif et tests de base |
-| `engine/` | Moteur de séparation en flux continu (C/C++ sur une copie intégrée de ggml), hôte de plug-ins et pilote audio virtuel macOS |
-| `models/` | Modèle SubRoformer S′ Balanced (GGUF, Git LFS) |
-| `scripts/` | Compilation, signature et notarisation sur macOS |
+| `windows/` | App Windows (WPF, WASAPI), pont natif C++ et tests de base ([guide](windows/README.md)) |
+| `engine/` | Moteur de séparation en continu (C/C++ sur `ggml` embarqué), hôte de plug-ins et pilote audio virtuel macOS ([aperçu](engine/README.md)) |
+| `models/` | Poids SubRoformer S′ v2 et SCNet (GGUF, Git LFS) |
+| `scripts/` | Scripts de compilation, signature et notarisation macOS |
 
-Le moteur est décrit dans [engine/README.md](engine/README.md).
+## Modèle et citation
 
-## Modèle et référence
-
-Separatit utilise S′ Balanced, l’adaptation de SubRoformer développée par Sonicanvas pour le traitement en continu. Les applications Mac et Windows embarquent les mêmes poids FP16 au format GGUF et séparent le son stéréo à 48 kHz. [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
+- **SubRoformer S′ Balanced :** version flux continu de SubRoformer affinée par Sonicanvas ; macOS et Windows partagent les mêmes poids FP16 GGUF à 48 kHz ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
+- **SCNet (CPU / Léger) :** [SCNet](https://github.com/starrytong/SCNet) standard (fenêtre de 80 trames, pas de 32, anticipation de 4), rééchantillonné entre 44,1 et 48 kHz ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
-[Code officiel de SubRoformer](https://github.com/ArchiMickey/SubRoformer) · [Modèles publiés par les auteurs](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
+[Code officiel de SubRoformer](https://github.com/ArchiMickey/SubRoformer) · [Modèles des auteurs](https://huggingface.co/archimickey/SubRoformer)
+
+<details>
+<summary>BibTeX</summary>
+
+```bibtex
+@misc{wu2026subroformer,
+  title = {SubRoformer: Subband Time-Domain Representation for Music Source Separation},
+  author = {Wu, Chunyat and Ding, Chuang and Smaragdis, Paris and Kong, Qiuqiang},
+  year = {2026},
+  eprint = {2611.08130},
+  archivePrefix = {arXiv},
+  primaryClass = {eess.AS},
+  url = {https://arxiv.org/abs/2611.08130}
+}
+```
+
+</details>
 
 ## Contribuer
 
-Les rapports de bugs, les idées et les pull requests sont les bienvenus. Lisez d’abord [CONTRIBUTING.md](CONTRIBUTING.md) et respectez le [code de conduite](CODE_OF_CONDUCT.md). Signalez les problèmes de sécurité en privé, comme indiqué dans [SECURITY.md](SECURITY.md).
+Rapports de bugs, résultats de tests GPU, traductions et pull requests sont les bienvenus. Lisez d’abord [CONTRIBUTING.md](CONTRIBUTING.md) et respectez le [code de conduite](CODE_OF_CONDUCT.md). Signalez toute faille de sécurité en privé via [SECURITY.md](SECURITY.md).
 
 [macOS CI](https://github.com/open-string/Seperatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
 
 ## Licence
 
-Separatit est publié sous [licence MIT](LICENSE). Les composants tiers inclus et leurs licences sont listés dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Publié sous [licence MIT](LICENSE). Les composants tiers et leurs licences sont listés dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
