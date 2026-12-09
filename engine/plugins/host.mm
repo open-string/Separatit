@@ -529,8 +529,10 @@ struct VST3 : SMVST {
 
     void process(const uint32_t* midi, int count, float* left, float* right, int frames) override {
         if (!processing) {
-            processing = processor->setProcessing(true) == kResultOk;
-            if (!processing) return;
+            const auto result = processor->setProcessing(true);
+            // Steinberg's base AudioEffect leaves this notification unimplemented.
+            if (result != kResultOk && result != kNotImplemented) return;
+            processing = true;
         }
         incoming.size = outgoing.size = inputChanges.size = outputChanges.size = 0;
         if (editMutex.try_lock()) {
