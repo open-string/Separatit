@@ -1,29 +1,52 @@
-<p align="center"><img src="docs/media/icon.png" width="128" alt="Separatit 앱 아이콘"></p>
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
+  <a href="https://discord.gg/mX5Mqqme9"><img src="https://img.shields.io/badge/Community-Discord-5865f2?labelColor=24342b&amp;logo=discord&amp;logoColor=white" alt="Openstring Discord"></a>
+</p>
 
-# Separatit
+<h1 align="center">
+  <picture><img src="docs/media/icon.png" width="72" height="72" alt=""></picture><br>
+  Separatit
+</h1>
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
+<p align="center"><strong>컴퓨터에서 재생 중인 모든 오디오를 보컬, 베이스, 드럼, 그 외 악기로 실시간 분리합니다.</strong></p>
 
-[![macOS](https://github.com/open-string/Seperatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/macos.yml)
-[![Windows](https://github.com/open-string/Seperatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+<p align="center">
+  <a href="#다운로드"><strong>다운로드</strong></a> ·
+  <a href="https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s">데모 보기</a> ·
+  <a href="#macos에서-사용하기" title="macOS 사용법">macOS</a> ·
+  <a href="#windows베타" title="Windows 사용법">Windows</a>
+</p>
 
-**컴퓨터에서 재생 중인 모든 오디오를 보컬, 베이스, 드럼, 그 외 악기로 실시간 분리합니다.**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
+    <img src="docs/media/readme-hero-light.webp" alt="Separatit의 4트랙 믹서, 네 개의 오디오 파형, 내장 드럼 패드" width="100%">
+  </picture>
+</p>
 
-<p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit이 곡을 보컬, 베이스, 드럼, 그 외로 실시간 분리하는 모습"></p>
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <strong>한국어</strong> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.fr.md">Français</a> ·
+  <a href="README.de.md">Deutsch</a>
+</p>
 
 Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 같은 앱 하나의 소리를 받아 네 개의 스테레오 트랙으로 실시간 분리합니다. 보컬을 줄이고 따라 부르거나, 베이스를 음소거하고 직접 연주할 수 있습니다. 오디오는 SubRoformer 기반의 [S′ Balanced 모델](#모델-및-인용)을 사용해 컴퓨터 안에서 처리합니다.
 
-| 플랫폼 | 상태 | 요구 사항 |
+## 다운로드
+
+| 플랫폼 | 다운로드 | 요구 사항 |
 | --- | --- | --- |
-| macOS | [Mac용 다운로드 · 공증된 DMG · 빌드 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 이상 |
-| Windows | [Windows 베타 다운로드](https://openstring.fyi/download) | (배포 중인 베타) Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
+| macOS | [공증된 DMG](https://openstring.fyi/download#mac) | Apple Silicon, macOS 14.1 이상 |
+| Windows | [Windows 베타](https://openstring.fyi/download#windows) | Windows 11 x64와 최신 드라이버가 설치된 외장 GPU(NVIDIA, AMD Radeon 또는 Intel Arc) |
 
 아래 macOS 사용법은 이 저장소의 0.2.0 빌드 16을 기준으로 합니다. [GitHub 릴리스](https://github.com/open-string/Seperatit/releases)
 
 ## 기능
-
-[데모 보기 · 44초](https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s)
 
 - **모든 음원**: 시스템 전체 출력을 분리하거나, 실행 중인 앱 하나를 고를 수 있습니다.
 - **네 개의 트랙**: 보컬, 베이스, 드럼, 그 외. 트랙마다 볼륨, 음소거, 레벨 미터(−48~0 dBFS)가 있습니다. 슬라이더를 두 번 클릭하면 100%로 돌아갑니다.
@@ -32,14 +55,6 @@ Separatit은 시스템 전체 소리 또는 브라우저나 음악 플레이어 
 - **Sing/Jam**에서 마이크로 노래하거나 MIDI, 컴퓨터 키보드, 화면의 드럼 패드로 연주할 수 있습니다. 기본 악기는 내장 신시사이저 드럼 키트입니다. Mac과 Windows 모두 VST3 및 VST2 악기를 지원하며 Mac에서는 Audio Unit도 사용할 수 있습니다.
 - **다른 앱으로 보내기**: 믹스를 2트랙 가상 출력(macOS)이나 VB-CABLE(Windows)로 보내 OBS 등에서 사용할 수 있습니다.
 - **8개 언어**: 영어, 중국어 간체, 중국어 번체, 일본어, 한국어, 스페인어, 프랑스어, 독일어를 지원하며, 라이트 모드와 다크 모드를 지원합니다.
-
-## 모델 및 인용
-
-Separatit은 Sonicanvas가 SubRoformer를 바탕으로 만든 스트리밍 모델 S′ Balanced를 사용합니다. Mac과 Windows 앱에 같은 FP16 GGUF 가중치가 포함되어 있으며 기기에서 48 kHz 스테레오 오디오를 분리합니다. [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
-
-Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
-
-[SubRoformer 공식 코드](https://github.com/ArchiMickey/SubRoformer) · [저자가 공개한 모델 가중치](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
 
 ## macOS에서 사용하기
 
@@ -122,9 +137,19 @@ open dist/Separatit.app
 
 엔진 설명은 [engine/README.md](engine/README.md)를 참고하세요.
 
+## 모델 및 인용
+
+Separatit은 Sonicanvas가 SubRoformer를 바탕으로 만든 스트리밍 모델 S′ Balanced를 사용합니다. Mac과 Windows 앱에 같은 FP16 GGUF 가중치가 포함되어 있으며 기기에서 48 kHz 스테레오 오디오를 분리합니다. [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
+
+Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
+
+[SubRoformer 공식 코드](https://github.com/ArchiMickey/SubRoformer) · [저자가 공개한 모델 가중치](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
+
 ## 기여하기
 
 버그 보고, 아이디어, 풀 리퀘스트를 환영합니다. 먼저 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽고 [행동 강령](CODE_OF_CONDUCT.md)을 지켜 주세요. 보안 문제는 [SECURITY.md](SECURITY.md)에 안내된 대로 비공개로 알려 주세요.
+
+[macOS CI](https://github.com/open-string/Seperatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
 
 ## 라이선스
 

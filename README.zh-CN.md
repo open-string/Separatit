@@ -1,29 +1,52 @@
-<p align="center"><img src="docs/media/icon.png" width="128" alt="Separatit 应用图标"></p>
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
+  <a href="https://discord.gg/mX5Mqqme9"><img src="https://img.shields.io/badge/Community-Discord-5865f2?labelColor=24342b&amp;logo=discord&amp;logoColor=white" alt="Openstring Discord"></a>
+</p>
 
-# Separatit
+<h1 align="center">
+  <picture><img src="docs/media/icon.png" width="72" height="72" alt=""></picture><br>
+  Separatit
+</h1>
 
-[English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
+<p align="center"><strong>实时分离电脑音频中的人声、贝斯、鼓和其他乐器。</strong></p>
 
-[![macOS](https://github.com/open-string/Seperatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/macos.yml)
-[![Windows](https://github.com/open-string/Seperatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+<p align="center">
+  <a href="#下载"><strong>下载</strong></a> ·
+  <a href="https://openstring.fyi/assets/film/separatit-film-zh.mp4?v=44s">观看演示</a> ·
+  <a href="#macos-使用说明" title="macOS 使用说明">macOS</a> ·
+  <a href="#windowsbeta" title="Windows 使用说明">Windows</a>
+</p>
 
-**电脑上正在播放的任何音频，都能实时分离成人声、贝斯、鼓和其他乐器。**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
+    <img src="docs/media/readme-hero-light.webp" alt="Separatit 的四轨混音器、四条音频波形和内置鼓垫" width="100%">
+  </picture>
+</p>
 
-<p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit 把一首歌实时分离成人声、贝斯、鼓和其他乐器"></p>
+<p align="center">
+  <a href="README.md">English</a> ·
+  <strong>简体中文</strong> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.fr.md">Français</a> ·
+  <a href="README.de.md">Deutsch</a>
+</p>
 
 Separatit 可以捕获整个系统的声音，也可以只捕获某个应用（例如浏览器或音乐播放器），并实时分离成四条立体声轨。你可以调低人声跟着唱，或静音贝斯自己弹。音频由基于 SubRoformer 的 [S′ Balanced 模型](#模型与引用) 在本机处理。
 
-| 平台 | 状态 | 要求 |
+## 下载
+
+| 平台 | 下载 | 要求 |
 | --- | --- | --- |
-| macOS | [下载 Mac 版 · 已公证 DMG · Build 12](https://openstring.fyi/zh/download) | Apple Silicon，macOS 14.1 或更新版本 |
-| Windows | [下载 Windows 测试版](https://openstring.fyi/zh/download) | (已发布的测试版) Windows 11 x64，并配有独立显卡（NVIDIA、AMD Radeon 或 Intel Arc），显卡驱动保持最新 |
+| macOS | [已公证 DMG](https://openstring.fyi/zh/download#mac) | Apple Silicon，macOS 14.1 或更新版本 |
+| Windows | [Windows 测试版](https://openstring.fyi/zh/download#windows) | Windows 11 x64，配有独立显卡（NVIDIA、AMD Radeon 或 Intel Arc）且驱动已更新 |
 
 下方 macOS 使用说明对应本仓库的 0.2.0 Build 16。 [GitHub 发布记录](https://github.com/open-string/Seperatit/releases)
 
 ## 功能
-
-[观看演示 · 44 秒](https://openstring.fyi/assets/film/separatit-film-zh.mp4?v=44s)
 
 - **任意音源**：分离整个系统的输出，或只分离一个正在运行的应用。
 - **四条音轨**：人声、贝斯、鼓和其他乐器，各自可调音量、静音，并显示电平（−48 到 0 dBFS）。双击滑杆恢复到 100%。
@@ -32,14 +55,6 @@ Separatit 可以捕获整个系统的声音，也可以只捕获某个应用（�
 - **Sing/Jam** 支持接麦克风跟唱，也可以用 MIDI、电脑键盘或屏幕鼓垫伴奏。默认音色是内置合成架子鼓。Mac 和 Windows 都支持 VST3 和 VST2 乐器，Mac 还支持 AU。
 - **送到其他应用**：把混音送到双轨虚拟输出（macOS）或 VB-CABLE（Windows），例如给 OBS 使用。
 - **八种语言**：英文、简体中文、繁体中文、日语、韩语、西班牙语、法语和德语，支持浅色和深色外观。
-
-## 模型与引用
-
-Separatit 使用 Sonicanvas 基于 SubRoformer 实现的 S′ Balanced 流式模型。Mac 和 Windows 随附同一份 FP16 GGUF 权重，在本机以 48 kHz 分离立体声音频。 [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
-
-Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
-
-[SubRoformer 原项目](https://github.com/ArchiMickey/SubRoformer) · [作者发布的模型权重](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
 
 ## macOS 使用说明
 
@@ -122,9 +137,19 @@ open dist/Separatit.app
 
 引擎说明见 [engine/README.md](engine/README.md)。
 
+## 模型与引用
+
+Separatit 使用 Sonicanvas 基于 SubRoformer 实现的 S′ Balanced 流式模型。Mac 和 Windows 随附同一份 FP16 GGUF 权重，在本机以 48 kHz 分离立体声音频。 [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
+
+Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
+
+[SubRoformer 原项目](https://github.com/ArchiMickey/SubRoformer) · [作者发布的模型权重](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
+
 ## 参与贡献
 
 欢迎报告问题、提出想法和提交 Pull Request。请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)，并遵守[行为准则](CODE_OF_CONDUCT.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+
+[macOS CI](https://github.com/open-string/Seperatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
 
 ## 许可
 

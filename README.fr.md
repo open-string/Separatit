@@ -1,29 +1,52 @@
-<p align="center"><img src="docs/media/icon.png" width="128" alt="Icône de l’app Separatit"></p>
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
+  <a href="https://discord.gg/mX5Mqqme9"><img src="https://img.shields.io/badge/Community-Discord-5865f2?labelColor=24342b&amp;logo=discord&amp;logoColor=white" alt="Openstring Discord"></a>
+</p>
 
-# Separatit
+<h1 align="center">
+  <picture><img src="docs/media/icon.png" width="72" height="72" alt=""></picture><br>
+  Separatit
+</h1>
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · **Français** · [Deutsch](README.de.md)
+<p align="center"><strong>Séparez en direct la voix, la basse, la batterie et les autres instruments de n’importe quel son joué sur votre ordinateur.</strong></p>
 
-[![macOS](https://github.com/open-string/Seperatit/actions/workflows/macos.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/macos.yml)
-[![Windows](https://github.com/open-string/Seperatit/actions/workflows/windows.yml/badge.svg)](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+<p align="center">
+  <a href="#téléchargements"><strong>Téléchargements</strong></a> ·
+  <a href="https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s">Voir la démo</a> ·
+  <a href="#utiliser-separatit-sur-macos" title="Guide macOS">macOS</a> ·
+  <a href="#windows-bêta" title="Guide Windows">Windows</a>
+</p>
 
-**Séparez en direct la voix, la basse, la batterie et les autres instruments de n’importe quel son joué sur votre ordinateur.**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
+    <img src="docs/media/readme-hero-light.webp" alt="Le mixeur à quatre pistes de Separatit, les quatre formes d’onde et les pads de batterie intégrés" width="100%">
+  </picture>
+</p>
 
-<p align="center"><img src="docs/media/four-stems.gif" width="720" alt="Separatit sépare un morceau en voix, basse, batterie et autres, en direct"></p>
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a> ·
+  <a href="README.es.md">Español</a> ·
+  <strong>Français</strong> ·
+  <a href="README.de.md">Deutsch</a>
+</p>
 
 Separatit écoute ce qui est en cours de lecture (tout le système, ou une seule app comme un navigateur ou un lecteur de musique) et le sépare en temps réel en quatre pistes stéréo. Baissez la voix pour chanter par-dessus ou coupez la basse pour la jouer vous-même. Le son est traité sur votre machine par le [modèle S′ Balanced dérivé de SubRoformer](#modèle-et-référence).
 
-| Plateforme | État | Configuration requise |
+## Téléchargements
+
+| Plateforme | Téléchargements | Configuration requise |
 | --- | --- | --- |
-| macOS | [Télécharger pour Mac · DMG notarié · build 12](https://openstring.fyi/download) | Apple Silicon, macOS 14.1 ou version ultérieure |
-| Windows | [Télécharger la bêta Windows](https://openstring.fyi/download) | (Bêta publiée) Windows 11 x64 et un GPU dédié (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour |
+| macOS | [DMG notarié](https://openstring.fyi/download#mac) | Apple Silicon, macOS 14.1 ou version ultérieure |
+| Windows | [Bêta Windows](https://openstring.fyi/download#windows) | Windows 11 x64 et un GPU dédié (NVIDIA, AMD Radeon ou Intel Arc) avec un pilote à jour |
 
 Le guide macOS ci-dessous décrit la version 0.2.0, build 16, de ce dépôt. [Versions sur GitHub](https://github.com/open-string/Seperatit/releases)
 
 ## Fonctionnalités
-
-[Voir la démo · 44 s](https://openstring.fyi/assets/film/separatit-film-en.mp4?v=44s)
 
 - **N’importe quelle source.** Séparez toute la sortie du système, ou choisissez une app en cours d’exécution.
 - **Quatre pistes.** Voix, basse, batterie et autres, chacune avec son volume, sa coupure du son et son indicateur de niveau (−48 à 0 dBFS). Double-cliquez sur un curseur pour le ramener à 100 %.
@@ -32,14 +55,6 @@ Le guide macOS ci-dessous décrit la version 0.2.0, build 16, de ce dépôt. [Ve
 - **Sing/Jam** permet de chanter au micro ou de jouer avec un instrument MIDI, le clavier de l’ordinateur ou les pads à l’écran. La batterie synthé intégrée est sélectionnée par défaut. Mac et Windows acceptent les instruments VST3 et VST2. Le Mac prend aussi en charge les Audio Units.
 - **Envoi vers d’autres apps.** Envoyez le mix vers une sortie virtuelle à deux pistes (macOS) ou vers VB-CABLE (Windows), par exemple pour l’utiliser dans OBS.
 - **Huit langues.** Anglais, chinois simplifié, chinois traditionnel, japonais, coréen, espagnol, français et allemand, avec une apparence claire ou sombre.
-
-## Modèle et référence
-
-Separatit utilise S′ Balanced, l’adaptation de SubRoformer développée par Sonicanvas pour le traitement en continu. Les applications Mac et Windows embarquent les mêmes poids FP16 au format GGUF et séparent le son stéréo à 48 kHz. [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
-
-Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
-
-[Code officiel de SubRoformer](https://github.com/ArchiMickey/SubRoformer) · [Modèles publiés par les auteurs](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
 
 ## Utiliser Separatit sur macOS
 
@@ -124,9 +139,19 @@ La compilation intègre le modèle à l’app et la signe localement. Définisse
 
 Le moteur est décrit dans [engine/README.md](engine/README.md).
 
+## Modèle et référence
+
+Separatit utilise S′ Balanced, l’adaptation de SubRoformer développée par Sonicanvas pour le traitement en continu. Les applications Mac et Windows embarquent les mêmes poids FP16 au format GGUF et séparent le son stéréo à 48 kHz. [sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)
+
+Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
+
+[Code officiel de SubRoformer](https://github.com/ArchiMickey/SubRoformer) · [Modèles publiés par les auteurs](https://huggingface.co/archimickey/SubRoformer) · [BibTeX](README.md#model-and-citation)
+
 ## Contribuer
 
 Les rapports de bugs, les idées et les pull requests sont les bienvenus. Lisez d’abord [CONTRIBUTING.md](CONTRIBUTING.md) et respectez le [code de conduite](CODE_OF_CONDUCT.md). Signalez les problèmes de sécurité en privé, comme indiqué dans [SECURITY.md](SECURITY.md).
+
+[macOS CI](https://github.com/open-string/Seperatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Seperatit/actions/workflows/windows.yml)
 
 ## Licence
 
