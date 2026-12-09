@@ -8,7 +8,7 @@ if [[ $(uname -m) != arm64 ]]; then
     exit 1
 fi
 
-models=(models/sprime_v2_f16.gguf models/scnet_plain_t80_f32.gguf)
+models=(models/sprime_k13000ema_f16.gguf models/scnet_plain_t80_f32.gguf)
 for model in "${models[@]}"; do
     if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
         echo "Downloading the Separatit model from Git LFS…"

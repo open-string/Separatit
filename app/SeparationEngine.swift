@@ -34,7 +34,7 @@ final class SeparationEngine {
     let handle: OpaquePointer
 
     init(tier: SeparationTier) throws {
-        let model = tier == .lightweight ? "scnet_plain_t80_f32" : "sprime_v2_f16"
+        let model = tier == .lightweight ? "scnet_plain_t80_f32" : "sprime_k13000ema_f16"
         guard let weights = Bundle.main.url(forResource: model, withExtension: "gguf", subdirectory: "models") else {
             throw RouteError.missingModel
         }
