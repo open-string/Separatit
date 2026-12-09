@@ -467,11 +467,14 @@ void SubRoFormerNet::Impl::init(const std::string& gguf, const StreamConfig& c, 
     const bool f16_acts = is_metal && !f32w && !std_ops;
     imtype = (f16_acts && (env_int("SRF_NET_HACT", 6) & 4)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
     kvtype = (!ggml_backend_is_cpu(backend) && !f32w && env_int("SRF_NET_KV_F16", 1)) ? GGML_TYPE_F16 : GGML_TYPE_F32;
+    // The fused Metal attention kernel accepts an unpadded cache. The last
+    // padded rows were masked out but still occupied space and rotated on rebase.
+    if (is_metal && !std_ops && cfg.optimize_balanced && !capture && !debug) Np = N;
     load_weights(gguf);
     init_data();
-    if (is_vulkan && cfg.optimize_balanced && !capture && !debug) {
+    if ((is_metal || is_vulkan) && cfg.optimize_balanced && !capture && !debug) {
         step_workspace = ggml_gallocr_new(ggml_backend_get_default_buffer_type(backend));
-        if (!step_workspace) throw std::runtime_error("net: cannot create Vulkan step allocator");
+        if (!step_workspace) throw std::runtime_error("net: cannot create the step allocator");
     }
     reset_state();
 }
@@ -727,7 +730,7 @@ void SubRoFormerNet::Impl::init_data() {
     const int64_t Bn = kBands;
     for (int l = 0; l < NL; ++l) {
         kvring.push_back(mk_d({2 * kDH, Np, H, Bn}, kvtype));
-        if (!is_vulkan) kv_tmp.push_back(mk_d({kDH, Np, H, Bn}, GGML_TYPE_F32));
+        if (!is_metal && !is_vulkan) kv_tmp.push_back(mk_d({kDH, Np, H, Bn}, GGML_TYPE_F32));
     }
     max_k = C / kFPS;                                  // a step digests at most a full ring of frames
     raw_ring = mk_d({kFD, C, Bn}, GGML_TYPE_F32);
@@ -825,7 +828,7 @@ void SubRoFormerNet::Impl::compute(Graph* g) {
             (!g->galloc || !ggml_gallocr_reserve(allocator, g->gf) || !ggml_gallocr_alloc_graph(allocator, g->gf)))
             throw std::runtime_error("net: cannot allocate the graph");
         g->allocated = true;
-        if (is_vulkan) {
+        if (is_metal || is_vulkan) {
             uint64_t bytes = ggml_backend_buffer_get_size(wbuf) + ggml_backend_buffer_get_size(dbuf);
             if (step_workspace) bytes += ggml_gallocr_get_buffer_size(step_workspace, 0);
             for (const auto& entry : graphs)
@@ -1184,8 +1187,9 @@ void SubRoFormerNet::Impl::rebase(int shift) {
             const size_t ts = ggml_type_size(kv->type);
             ggml_tensor* kview = ggml_view_4d(ctx, kv, kDH, Np, H, kBands, 2 * kDH * ts, 2 * (size_t)kDH * Np * ts,
                                               2 * (size_t)kDH * Np * H * ts, 0);        // the k half of every row
-            // Vulkan's graph allocator reuses this scratch across the six layers.
-            ggml_tensor* t = is_vulkan ? ggml_cast(ctx, kview, GGML_TYPE_F32) : ggml_cpy(ctx, kview, kv_tmp[(size_t)l]);
+            // The accelerator graph can reuse cast scratch across layers.
+            ggml_tensor* t = (is_metal || is_vulkan) ? ggml_cast(ctx, kview, GGML_TYPE_F32)
+                                                   : ggml_cpy(ctx, kview, kv_tmp[(size_t)l]);
             ggml_tensor* r = std_ops ? std_rope(ctx, t, rebase_pos) : ggml_srf_rope(ctx, t, nullptr, w.rope, 2, -shift);         // (v is never rotated)
             roots.push_back(ggml_cpy(ctx, r, kview));                                   // scratch -> k half
         }
