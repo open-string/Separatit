@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://openstring.fyi/"><strong>下载</strong></a> ·
-  <a href="https://openstring.fyi/assets/film/separatit-film-zh.mp4?v=44s">观看演示</a> ·
+  <a href="https://lykno-test.stream/_openstring/downloads/Separatit-promo-EN-16x9-1080p.mp4">观看演示</a> ·
   <a href="#在-macos-上使用-separatit">macOS</a> ·
   <a href="#windowsbeta">Windows</a>
 </p>
