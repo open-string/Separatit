@@ -31,7 +31,6 @@ public partial class MixerWindow : Window
     private bool showInTray = true;
     internal EngineMode Engine { get; private set; }
     internal SeparationTier Tier { get; private set; } = SeparationTier.Automatic;
-    private bool showingSeparationLevel;
     private readonly TrackLevel[] levels = AudioMixer.Names.Select(_ => new TrackLevel()).ToArray();
     private readonly MixerTrack[] tracks;
     private bool quitting;
@@ -99,14 +98,8 @@ public partial class MixerWindow : Window
             bool windowVisible = IsVisible && WindowState != WindowState.Minimized;
             if (windowVisible)
             {
-                bool running = audio.SeparationRunning;
-                if (showingSeparationLevel != running)
-                {
-                    showingSeparationLevel = running;
-                    InputLight.Reset();
-                }
-                float peak = running ? audio.InputPeak : ReadSystemPlaybackPeak();
-                InputLight.Update(peak >= .0003f ? Math.Max(peak, .006f) : 0);
+                float peak = audio.SeparationRunning ? audio.TakeInputPeak() : ReadSystemPlaybackPeak();
+                InputLight.Update(peak);
             }
             if (!audio.SeparationRunning && !jam) return;
             for (int i = 0; i < tracks.Length; i++)
@@ -133,9 +126,9 @@ public partial class MixerWindow : Window
         StateChanged += (_, _) =>
         {
             if (showInTray && WindowState == WindowState.Minimized) HideMixer();
-            UpdateMeterTimer();
+            MixerVisibilityChanged();
         };
-        IsVisibleChanged += (_, _) => UpdateMeterTimer();
+        IsVisibleChanged += (_, _) => MixerVisibilityChanged();
         RefreshControls();
         Loaded += async (_, _) =>
         {
@@ -194,13 +187,20 @@ public partial class MixerWindow : Window
     private void SystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs args) =>
         Dispatcher.InvokeAsync(() => { if (!quitting && appearance == "System") { ApplyTheme(); RefreshControls(); } });
 
+    private void MixerVisibilityChanged()
+    {
+        audio.TakeInputPeak();
+        InputLight.Update(0);
+        UpdateMeterTimer();
+    }
+
     private void UpdateMeterTimer()
     {
         bool windowVisible = IsVisible && WindowState != WindowState.Minimized;
         bool trackMetersRunning = audio.SeparationRunning || jam;
         meters.IsEnabled = windowVisible || (trayPanel?.IsVisible == true && trackMetersRunning);
         if (!windowVisible || audio.SeparationRunning) ResetPlaybackEndpoint();
-        if (!windowVisible) InputLight.Reset();
+        if (!windowVisible) InputLight.Update(0);
         if (!trackMetersRunning)
             foreach (var track in tracks.Concat(trayTracks ?? [])) track.Meter.Reset();
     }
@@ -886,8 +886,7 @@ public partial class MixerWindow : Window
             Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0);
         foreach (var (key, light, night) in Palette)
             Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light)!);
-        InputLight.Idle = BrushFor("Rail");
-        InputLight.Lit = ((SolidColorBrush)BrushFor("Accent")).Color;
+        InputLight.Lit = BrushFor("Accent");
         InputLight.InvalidateVisual();
         TitleBar.Apply(this, dark, ((SolidColorBrush)BrushFor("Surface")).Color);
         foreach (Window owned in OwnedWindows) TitleBar.Apply(owned, dark, ((SolidColorBrush)BrushFor("Surface")).Color);

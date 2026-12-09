@@ -207,17 +207,20 @@ internal static partial class Program
         Check(lightStart.X > titleEnd.X && Math.Abs(lightStart.Y - titleEnd.Y) < 1 &&
             Math.Abs(switchCenter - titleEnd.Y) < 1 && window.FindName("InputMeter") is null &&
             window.InputLight.ActualHeight == 6 && window.InputLight.ActualWidth == 6 &&
-            window.InputLight.Idle == window.BrushFor("Rail") &&
-            window.InputLight.Lit == ((SolidColorBrush)window.BrushFor("Accent")).Color,
-            $"The green volume light should sit beside System Audio. Light origin {lightStart}, title edge {titleEnd}, " +
-            $"switch center {switchCenter}, light size {window.InputLight.ActualWidth} × {window.InputLight.ActualHeight}.");
-        // The light follows the level in decibels and reaches its maximum at a 20% input peak.
-        double full = VolumeLight.Next(0, .2f, 10);
-        Check(full == 1 && VolumeLight.Next(0, 1, 10) == full && VolumeLight.Next(0, .1f, 10) < full &&
-            VolumeLight.Next(0, .0039f, 10) < .01 && Math.Abs(VolumeLight.Next(0, .0282f, 10) - .5) < .01 &&
-            VolumeLight.Glow(.5) == 0 && VolumeLight.Glow(full) == 1 && VolumeLight.Brightness(full) == 1 &&
-            VolumeLight.Brightness(.25) > .25 && VolumeLight.Next(1, 0, .35) > .3,
-            "The volume light's response changed.");
+            window.InputLight.Lit == window.BrushFor("Accent"),
+            "The green volume light should sit beside System Audio.");
+        var light = new VolumeLight();
+        Check(light.Opacity == 0, "The volume light must start off.");
+        light.Update(.00029f);
+        Check(light.Opacity == 0, "Noise below the threshold should leave the volume light off.");
+        light.Update(.0003f);
+        Check(light.Opacity == .35, "Quiet audio should immediately light the dot at low opacity.");
+        light.Update(1);
+        Check(light.Opacity == .35, "Loud audio should leave the dot at the same low opacity.");
+        light.Update(0);
+        Check(light.Opacity == 0, "Silence should immediately turn the dot off.");
+        light.Update(float.PositiveInfinity);
+        Check(light.Opacity == 0, "Invalid peaks should leave the volume light off.");
         Key[] drumKeys = [Key.Q, Key.W, Key.E, Key.R, Key.T, Key.A, Key.S, Key.D, Key.F, Key.G];
         int?[] drumNotes = [45, 47, 50, 49, 36, 51, 46, 42, 38, 39];
         Check(drumKeys.Select(Typing.DrumNote).SequenceEqual(drumNotes) && Typing.DrumNote(Key.Y) is null,

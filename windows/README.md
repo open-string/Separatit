@@ -43,7 +43,7 @@ To listen to the separated system mix through speakers or headphones:
 
 One basic VB-CABLE can either isolate the source or send the mix to another app. To do both, use a separate device for each role.
 
-VB-CABLE is [donationware by VB-Audio](https://vb-audio.com/Cable/). The original installer, notices and license stay with the archive. [VB-Audio licensing details](https://vb-audio.com/Services/licensing.htm)
+VB-CABLE is optional donationware by VB-Audio Software. If you find it useful, you can donate to VB-Audio or purchase a license directly. The original installer, notices and license stay with the archive. [Official download and donations](https://vb-audio.com/Cable/) · [VB-Audio licensing and professional deployment](https://vb-audio.com/Services/licensing.htm)
 
 ## Building
 

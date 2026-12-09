@@ -108,9 +108,7 @@ struct MixerView: View {
                         .help(sourceStatus)
                         .accessibilityHint(sourceStatus)
                     VolumeLight(running: model.playbackMeterVisible, takePeak: model.takeSourcePeak)
-                        .frame(width: VolumeLightView.extent, height: VolumeLightView.extent)
-                        // Only the dot takes up room. Its halo spreads over the space around it.
-                        .padding(-VolumeLightView.bleed)
+                        .frame(width: VolumeLightView.diameter, height: VolumeLightView.diameter)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }

@@ -10,7 +10,9 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Separatit</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
+    <FileVersion>0.3.0.28</FileVersion>
+    <InformationalVersion>0.3.0</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Separatit.WindowsSmoke" />
@@ -19,7 +21,7 @@
     <Resource Include="Assets/Separatit.ico" />
     <EmbeddedResource Include="Assets/Strings.json" />
     <EmbeddedResource Include="Assets/VBCable.json" />
-    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="NAudio" Version="2.2.1" GeneratePathProperty="true" />
     <Content Include="../../models/sprime_v2_f16.gguf" CopyToOutputDirectory="PreserveNewest"
       CopyToPublishDirectory="PreserveNewest" Link="models/sprime_v2_f16.gguf" />
     <Content Include="../../models/scnet_plain_t80_f32.gguf" CopyToOutputDirectory="PreserveNewest"
@@ -28,9 +30,24 @@
     <Content Include="../../engine/ggml_custom/LICENSE" CopyToPublishDirectory="PreserveNewest" Link="licenses/ggml.txt" />
     <Content Include="../../engine/plugins/vendor/vst3/LICENSE.txt" CopyToPublishDirectory="PreserveNewest" Link="licenses/VST3.txt" />
     <Content Include="../OpenBLAS-NOTICE.txt" CopyToPublishDirectory="PreserveNewest" Link="licenses/OpenBLAS.txt" />
+    <Content Include="../../docs/model-provenance.md" CopyToPublishDirectory="PreserveNewest" Link="licenses/Model-Provenance.md" />
+    <Content Include="../licenses/*.txt" CopyToPublishDirectory="PreserveNewest" Link="licenses/%(Filename)%(Extension)" />
+    <Content Include="$(PkgNAudio)/license.txt" CopyToPublishDirectory="PreserveNewest" Link="licenses/NAudio-LICENSE.txt" />
     <Content Include="$([System.IO.Path]::GetDirectoryName('$(SeparatitNativeDll)'))/libopenblas.dll" Condition="'$(SeparatitNativeDll)' != ''"
       CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="libopenblas.dll" />
     <Content Include="$(SeparatitNativeDll)" Condition="'$(SeparatitNativeDll)' != ''"
       CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="separatit_native.dll" />
   </ItemGroup>
+  <Target Name="IncludeRuntimeLicenseNotices" AfterTargets="ComputeFilesToPublish" Condition="'$(SelfContained)' == 'true'">
+    <PropertyGroup>
+      <CoreRuntimePackage>@(ResolvedRuntimePack->WithMetadataValue('NuGetPackageId', 'Microsoft.NETCore.App.Runtime.$(RuntimeIdentifier)')->'%(PackageDirectory)')</CoreRuntimePackage>
+      <DesktopRuntimePackage>@(ResolvedRuntimePack->WithMetadataValue('NuGetPackageId', 'Microsoft.WindowsDesktop.App.Runtime.$(RuntimeIdentifier)')->'%(PackageDirectory)')</DesktopRuntimePackage>
+    </PropertyGroup>
+    <Error Condition="'$(CoreRuntimePackage)' == '' or '$(DesktopRuntimePackage)' == ''" Text="Could not locate the restored .NET runtime packs to include their license notices." />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(CoreRuntimePackage)/LICENSE.TXT" RelativePath="licenses/dotNET-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(CoreRuntimePackage)/THIRD-PARTY-NOTICES.TXT" RelativePath="licenses/dotNET-THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Include="$(DesktopRuntimePackage)/LICENSE" RelativePath="licenses/WindowsDesktop-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

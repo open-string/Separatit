@@ -58,6 +58,7 @@ cp "$sources/MenuBarWave.png" "$bundle/Resources/"
 plutil -lint -s "$sources"/Localizations/*.lproj/InfoPlist.strings
 cp -R "$sources"/Localizations/*.lproj "$bundle/Resources/"
 cp LICENSE "$bundle/Resources/Separatit-LICENSE.txt"
+cp docs/model-provenance.md "$bundle/Resources/Model-Provenance.md"
 cp engine/ggml_custom/LICENSE "$bundle/Resources/ggml-LICENSE.txt"
 cp engine/plugins/vendor/vst3/LICENSE.txt "$bundle/Resources/VST3-LICENSE.txt"
 

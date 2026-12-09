@@ -1,4 +1,7 @@
-VB-CABLE by VB-Audio Software is distributed in its original archive under VB-Audio's donationware license. Its own readme and end-user license are inside VB-CABLE.zip.
+VB-CABLE is optional donationware from VB-Audio Software. If you find it
+useful, you can donate to VB-Audio or purchase a license from them.
+Separatit uses the original basic VB-CABLE archive. Its readme and
+end-user license are inside the archive.
 
-Product, source and donation: https://vb-audio.com/Cable/
-Licensing: https://vb-audio.com/Services/licensing.htm
+Official download and donations: https://vb-audio.com/Cable/
+Licensing and professional deployment: https://vb-audio.com/Services/licensing.htm

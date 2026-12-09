@@ -4,7 +4,10 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-09
+
 ### Added
+- Save a local practice mix as a WAV on macOS and Windows.
 - Preview and save diagnostic logs from the bottom of Settings, or open the public GitHub feedback form.
 - Choose a Vulkan latency preset in Windows settings. Automatic still selects a suitable preset.
 - Run plain SCNet on the CPU in Windows separation settings. Windows automatically selects SCNet on PCs without a discrete Vulkan GPU.
@@ -13,9 +16,10 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 - A first-run guide in the Mac mixer, following the website's "How it works": choose a source, flip the Separatit switch, mute the vocals, mute the drums and open Sing/Jam. Using the highlighted control moves it on. Help > Quick Tour shows it again.
 
 ### Changed
-- The Mac app ships S′ v2 in all three performance modes. Windows also includes SCNet for CPU operation.
+- Updated the app icon on both platforms and included model provenance and third-party license notices in the packages.
+- macOS ships S′ v2 in all three performance modes. Windows includes SCNet for CPU operation.
 - Play the drum pads in QWERT / ASDFG order, including kick on T, snare on F and clap on G.
-- Updated the bundled SubRoFormer S′ model to v2. Its architecture and latency stay the same. The 20-song streaming benchmark gained about 0.25–0.30 dB SDR across the three presets.
+- Windows uses the SubRoFormer S′ v2 model for discrete Vulkan GPUs.
 - Windows preloads the selected separation engine, offers the five-step mixer guide, and keeps a compact mixer in the system tray when the main window closes. Stereo VB-CABLE output sends music and MIDI to channel 1 and the Sing/Jam microphone to channel 2.
 - Confirm headphones in a compact dialog before microphone monitoring starts on Mac and Windows.
 - Sing/Jam defaults to the built-in synth drum kit and shows plug-in scan progress when you choose Rescan.
@@ -23,7 +27,7 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 - Closing the Mac mixer keeps it in the menu bar. A green dot marks an active separation engine.
 - On macOS 14.1–14.3, offer the included virtual audio driver on first launch when needed.
 - On macOS, Power Saving keeps 80 ms more playback in reserve to absorb brief system load spikes.
-- A green light beside System Audio breathes with the source's loudness on Mac and Windows. Its brightness follows the level in decibels, and loud passages make it glow.
+- A faint green light beside System Audio turns on when it detects sound and turns off in silence on Mac and Windows.
 - The Windows mixer, tray panel, menus and guide take the Mac's round icon buttons, capsule Sing/Jam button, sliding switch, palette and a title bar that matches the window. Track meters fall at 40 dB a second, as on the Mac.
 
 ### Fixed
@@ -93,7 +97,8 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ### Added
 - First macOS release: real-time separation of system audio or a single app into vocals, bass, drums and other, with per-stem volume and mute.
 
-[Unreleased]: https://github.com/open-string/Seperatit/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/open-string/Seperatit/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/open-string/Seperatit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/open-string/Seperatit/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/open-string/Seperatit/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/open-string/Seperatit/compare/v0.1.3...v0.1.4
