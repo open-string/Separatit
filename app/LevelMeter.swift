@@ -137,25 +137,27 @@ struct VolumeLight: NSViewRepresentable {
 }
 
 final class VolumeLightView: NSView {
-    static let diameter: CGFloat = 8
-    /// Room on each side of the dot for the halo at full scale.
-    static let bleed: CGFloat = 12
+    static let diameter: CGFloat = 6
+    /// Room on each side of the dot for the halo at full brightness.
+    static let bleed: CGFloat = 10
     static let extent = diameter + 2 * bleed
 
     /// The quietest level that lights the dot, as on the track meters.
     private static let floor: Double = -48
+    /// The light reaches full brightness at a 20% input peak.
+    private static let ceiling: Double = 20 * log10(0.2)
     /// Time constants in seconds. The light rises with a beat and fades over about a second.
     private static let attack: Double = 0.05
     private static let release: Double = 0.35
     /// The halo's radius at full strength.
-    private static let reach: CGFloat = 15
+    private static let reach: CGFloat = 12
 
     var takePeak: () -> Float = { 0 }
     var running = false {
         didSet { if running { link?.isPaused = false } }
     }
 
-    /// The smoothed level, from 0 at the floor to 1 at full scale, linear in decibels.
+    /// The smoothed level, from 0 at the floor to 1 at the ceiling, linear in decibels.
     private(set) var level: Double = 0
     private var link: CADisplayLink?
     private var lastTick: CFTimeInterval?
@@ -241,7 +243,7 @@ final class VolumeLightView: NSView {
     /// Follows the peak in decibels: a quick attack and a slower release give the light its breath.
     static func next(level: Double, peak: Float, elapsed: Double) -> Double {
         let decibels = peak > 0 ? 20 * log10(Double(peak)) : -.infinity
-        let target = min(1, max(0, 1 - decibels / floor))
+        let target = min(1, max(0, (decibels - floor) / (ceiling - floor)))
         let time = target > level ? attack : release
         return level + (target - level) * (1 - exp(-elapsed / time))
     }
@@ -249,7 +251,7 @@ final class VolumeLightView: NSView {
     /// How strongly the dot is lit. Quiet sound still shows a faint green.
     static func brightness(_ level: Double) -> Double { pow(min(1, max(0, level)), 0.7) }
 
-    /// The halo, which only blooms above about −22 dBFS and reaches full strength at full scale.
+    /// The halo fades in over the upper part of the light's range.
     static func glow(_ level: Double) -> Double {
         let x = min(1, max(0, (level - 0.55) / 0.45))
         return x * x * (3 - 2 * x)
