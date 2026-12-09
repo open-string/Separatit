@@ -321,7 +321,7 @@
  </Window.Resources>
  <Grid x:Name="MixerSurface">
  <StackPanel Margin="36,12,24,18">
-  <Grid Height="32">
+  <Grid>
    <Grid.ColumnDefinitions>
     <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="40" />
    </Grid.ColumnDefinitions>

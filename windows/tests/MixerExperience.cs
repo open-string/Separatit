@@ -209,7 +209,8 @@ internal static partial class Program
             window.InputLight.ActualHeight == 6 && window.InputLight.ActualWidth == 6 &&
             window.InputLight.Idle == window.BrushFor("Rail") &&
             window.InputLight.Lit == ((SolidColorBrush)window.BrushFor("Accent")).Color,
-            "The green volume light should sit beside System Audio.");
+            $"The green volume light should sit beside System Audio. Light origin {lightStart}, title edge {titleEnd}, " +
+            $"switch center {switchCenter}, light size {window.InputLight.ActualWidth} × {window.InputLight.ActualHeight}.");
         // The light follows the level in decibels and reaches its maximum at a 20% input peak.
         double full = VolumeLight.Next(0, .2f, 10);
         Check(full == 1 && VolumeLight.Next(0, 1, 10) == full && VolumeLight.Next(0, .1f, 10) < full &&
