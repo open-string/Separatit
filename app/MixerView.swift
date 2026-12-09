@@ -84,7 +84,7 @@ struct MixerView: View {
             }
             RecordingNotice(model: model, language: language)
         }
-        .padding(EdgeInsets(top: 12, leading: 36, bottom: 18, trailing: 24))
+        .padding(EdgeInsets(top: 4, leading: 36, bottom: 18, trailing: 24))
         .frame(width: 488)
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(Color(Palette.ink))
