@@ -27,11 +27,12 @@ internal static class MonitoringBuffer
     internal const int CaptureMarginMs = 1;
     internal const int MaxCaptureMarginMs = 2;
 
-    internal static int SelectPeriod(int rate, int fundamental, int minimum, int maximum)
+    internal static int SelectPeriod(int rate, int fundamental, int minimum, int maximum, bool render = false)
     {
         if (fundamental <= 0 || minimum <= 0 || maximum < minimum) return 0;
-        // Periods below 2 ms leave less scheduling margin than a mixer block.
-        int target = Math.Max(minimum, (rate + 499) / 500);
+        // Render as soon as one mixer block is due. Give capture packet delivery more margin.
+        int targetFrames = render ? (int)Math.Ceiling(rate * (double)MixerFrames / AudioMixer.Rate) : (rate + 499) / 500;
+        int target = Math.Max(minimum, targetFrames);
         int rounded = (int)(((long)target + fundamental - 1) / fundamental * fundamental);
         int chosen = Math.Min(rounded, maximum / fundamental * fundamental);
         return chosen >= minimum ? chosen : 0;

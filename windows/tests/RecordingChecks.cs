@@ -12,7 +12,8 @@ internal static partial class Program
         CheckBlockPump();
         CheckCaptureTimestamps();
         CheckCaptureFormats();
-        double liveDelay = CheckMonitoringBudget();
+        double liveDelay = CheckMonitoringBudget(128), shortRenderDelay = CheckMonitoringBudget(64);
+        Check(shortRenderDelay < liveDelay, "A one-block render period did not reduce monitoring delay.");
         var steady = SimulateCapture(48000, 1, jitterMs: 0);
         var jittered = SimulateCapture(48000, 1, jitterMs: 3);
         var fast = SimulateCapture(48000, 1.002, jitterMs: 1);
@@ -34,22 +35,26 @@ internal static partial class Program
             recordedAttackAligned = true,
             writesOnlySubmittedFrames = true,
             simulatedPeakMonitoringMs = liveDelay,
+            simulatedPeakShortRenderMs = shortRenderDelay,
             captureDelayMs = new { steady = steady.MaxDelayMs, jittered = jittered.MaxDelayMs, fast = fast.MaxDelayMs, slow = slow.MaxDelayMs },
             worstStep = new[] { steady, jittered, fast, slow, resampled, gap }.Max(run => run.WorstStep)
         };
     }
 
-    private static double CheckMonitoringBudget()
+    private static double CheckMonitoringBudget(int renderPeriod)
     {
         const int rate = AudioMixer.Rate, packet = 128, block = MonitoringBuffer.MixerFrames;
         Check(MonitoringBuffer.SelectPeriod(rate, 48, 48, 480) == 96 &&
+              MonitoringBuffer.SelectPeriod(rate, 48, 48, 480, render: true) == 96 &&
+              MonitoringBuffer.SelectPeriod(rate, 16, 16, 512, render: true) == block &&
               MonitoringBuffer.SelectPeriod(44100, 4, 48, 448) == 92 &&
-              MonitoringBuffer.SelectPeriod(rate, 128, 128, 512) == packet &&
+              MonitoringBuffer.SelectPeriod(rate, 128, 128, 512, render: true) == packet &&
               MonitoringBuffer.SelectPeriod(rate, 48, 192, 100) == 0, "Invalid WASAPI period negotiation.");
-        const int size = packet * 2;
-        int target = MonitoringBuffer.OutputTarget(packet, size);
-        int ceiling = MonitoringBuffer.OutputCeiling(packet, size);
-        Check(target == 160 && ceiling == 192 && MonitoringBuffer.OutputTarget(packet, packet) == packet,
+        int size = renderPeriod * 2;
+        int target = MonitoringBuffer.OutputTarget(renderPeriod, size);
+        int ceiling = MonitoringBuffer.OutputCeiling(renderPeriod, size);
+        Check(target == renderPeriod * 5 / 4 && ceiling == renderPeriod * 3 / 2 &&
+              MonitoringBuffer.OutputTarget(renderPeriod, renderPeriod) == renderPeriod,
             "Monitoring queued more than the allowed render lead.");
 
         double worst = 0;
@@ -66,7 +71,7 @@ internal static partial class Program
             double packetDuration = capturePacket / (captureRate * ratio);
             double firstCaptured = 0;
             double nextArrival = packetDuration;
-            for (int played = 0; played < 12 * rate; played += packet)
+            for (int played = 0; played < 12 * rate; played += renderPeriod)
             {
                 double now = played / (double)rate + .0013;
                 while (nextArrival <= now)
@@ -75,7 +80,7 @@ internal static partial class Program
                     firstCaptured += packetDuration;
                     nextArrival = firstCaptured + packetDuration + random.NextDouble() * .0004;
                 }
-                for (int offset = 0; offset < packet; offset += block)
+                for (int offset = 0; offset < renderPeriod; offset += block)
                 {
                     source.Read(read, 0, read.Length);
                     if (now <= 1 || queue.LastFrameTime == long.MinValue) continue;

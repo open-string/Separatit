@@ -34,7 +34,7 @@ Run `Separatit-Windows-x64-Setup.exe` and open **Separatit** from the Start menu
 - **System tray:** Preloads the selected model in the background. When enabled, closing or minimizing keeps separation running in the tray (green dot = active). Click for levels, mute, and start/stop; right-click to reopen or quit.
 - **Shortcuts:** `Ctrl+Enter` start/stop · `Ctrl+1`–`Ctrl+4` mute stems · `Ctrl+5` mute Sing/Jam · `Ctrl+0` reset mix · `Ctrl+K` Musical Typing · `Ctrl+Shift+R` record · `Ctrl+Alt+E` plug-in editor · `Ctrl+,` Settings · `F1` Quick Tour.
 
-Hover over the **Instrument input** button while monitoring a physical input to see the WASAPI estimate for capture-to-playback delay. The microphone path uses 64-frame mix blocks and requests a shorter shared-mode period when the drivers support it. Actual latency depends on the input and output hardware.
+Hover over the **Instrument input** button while monitoring a physical input to see the WASAPI estimate for capture-to-playback delay. The microphone path uses 64-frame mix blocks and requests a matching WASAPI playback period when the driver supports it. Capture targets a 2 ms period to allow for packet arrival jitter. Actual latency depends on the input and output hardware.
 
 ## Audio routing & VB-CABLE
 

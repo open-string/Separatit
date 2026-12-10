@@ -10,7 +10,7 @@ internal static class SharedAudioPeriod
 {
     private const uint AllComContexts = 23;
 
-    internal static AudioClient? TryOpen(string id, WaveFormat? format, out int periodFrames)
+    internal static AudioClient? TryOpen(string id, WaveFormat? format, out int periodFrames, bool render = false)
     {
         periodFrames = 0;
         IDeviceEnumerator? enumerator = null;
@@ -29,7 +29,7 @@ internal static class SharedAudioPeriod
             format ??= client.MixFormat;
             if (lowLatency.GetSharedModeEnginePeriod(format, out _, out uint fundamental, out uint minimum, out uint maximum) < 0)
                 return null;
-            int period = MonitoringBuffer.SelectPeriod(format.SampleRate, (int)fundamental, (int)minimum, (int)maximum);
+            int period = MonitoringBuffer.SelectPeriod(format.SampleRate, (int)fundamental, (int)minimum, (int)maximum, render);
             if (period == 0 || lowLatency.InitializeSharedAudioStream(AudioClientStreamFlags.EventCallback, (uint)period, format, IntPtr.Zero) < 0)
                 return null;
 

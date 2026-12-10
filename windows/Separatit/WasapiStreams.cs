@@ -73,7 +73,7 @@ internal sealed class RenderStream : IDisposable
                 mix.SampleRate == AudioMixer.Rate && mix.Channels == Channels;
             int sharedPeriod = 0;
             var lowLatency = preferLowLatency
-                ? SharedAudioPeriod.TryOpen(device.ID, nativeFormat ? mix : format, out sharedPeriod) : null;
+                ? SharedAudioPeriod.TryOpen(device.ID, nativeFormat ? mix : format, out sharedPeriod, render: true) : null;
             long period;
             if (lowLatency is not null)
             {

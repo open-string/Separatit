@@ -262,7 +262,11 @@ final class AudioRoute {
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
             outputRate = rate
-            if request.practice?.midiInstrument != nil { configureMIDIBuffer(rate: rate) }
+            if case .audio = request.practice {
+                configureMonitorBuffer(rate: rate, framesAt48k: 64)
+            } else if request.practice?.midiInstrument != nil {
+                configureMonitorBuffer(rate: rate, framesAt48k: 128)
+            }
             jamGain = JamGain(level: controls.jamTarget, rate: rate)
             if let instrument = request.practice?.midiInstrument {
                 let endpoint: MIDIEndpointRef?
@@ -362,13 +366,12 @@ final class AudioRoute {
         midiMonitor = nil
     }
 
-    private func configureMIDIBuffer(rate: Double) {
-        // Request about one 128-frame block at 48 kHz on our private route.
-        // Keep smaller buffers, and allow drivers with fixed sizes to use their default.
+    private func configureMonitorBuffer(rate: Double, framesAt48k: Double) {
+        // Keep smaller buffers and let fixed-size drivers use their default.
         guard let current = HAL.read(aggregate, kAudioDevicePropertyBufferFrameSize, initial: UInt32(0)),
               let range = HAL.read(aggregate, kAudioDevicePropertyBufferFrameSizeRange, initial: AudioValueRange()),
               range.mMinimum >= 1, range.mMinimum <= range.mMaximum else { return }
-        let target = exp2(round(log2(rate * 128 / 48_000)))
+        let target = exp2(round(log2(rate * framesAt48k / 48_000)))
         let frames = max(ceil(range.mMinimum), min(target, floor(range.mMaximum)))
         guard frames >= 1, frames < Double(current) else { return }
         var preferred = UInt32(frames)
