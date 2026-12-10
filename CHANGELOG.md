@@ -4,6 +4,17 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
+### Changed
+- Windows automatically connects the basic VB-CABLE at launch, labels it Separatit Audio when possible, and restores the system outputs it changed on quit.
+- Request shorter buffers when monitoring a microphone on macOS and Windows. Windows shows estimated capture-to-playback latency in the instrument input tooltip.
+- Remove acoustic feedback cancellation from microphone monitoring on both platforms.
+
+### Fixed
+- Align Windows practice recordings to the backing with WASAPI capture and playback timestamps. Disable app monitoring when an audio interface already monitors the input.
+- Keep an active practice recording when Sing/Jam starts, including the instrument in the same WAV.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added
@@ -97,7 +108,8 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ### Added
 - First macOS release: real-time separation of system audio or a single app into vocals, bass, drums and other, with per-stem volume and mute.
 
-[Unreleased]: https://github.com/open-string/Seperatit/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/open-string/Seperatit/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/open-string/Seperatit/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/open-string/Seperatit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/open-string/Seperatit/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/open-string/Seperatit/compare/v0.1.4...v0.1.5

@@ -192,9 +192,8 @@ internal static partial class Program
         Check(window.FindName("ResetButton") is null, "The mixer header still shows Reset Mix.");
         Check(layer.IsVisible, "Fresh profile must show the guide.");
         Check(TourButton("tour.audioRouting").IsVisible &&
-              AutomationProperties.GetHelpText(TourButton("tour.next")).Contains("CABLE Input") &&
-              AutomationProperties.GetHelpText(TourButton("tour.next")).Contains("Separatit"),
-            "The first guide step must explain both audio outputs and open Audio routing.");
+              AutomationProperties.GetHelpText(TourButton("tour.next")).Contains(window.Text("tour.source.body")),
+            "The first guide step must explain automatic system audio routing and offer Audio routing.");
         Picture(window, Path.Combine(output, "quick-tour.png"));
         Click(TourButton("tour.next"));
         Click(TourButton("tour.next"));
