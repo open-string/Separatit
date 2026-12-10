@@ -87,6 +87,19 @@ Separatit 可以实时捕获电脑上正在播放的任何声音，将其分离�
 | Separatit Original Base | Original Base · Metal GPU | 7.82 s | 0.261 | 3.84× |
 | 官方 PyTorch | Original Base · MPS GPU | 47.58 s | 1.586 | 0.63× |
 
+### 在 macOS 上编译 Original Base
+
+如果你的 Mac 搭载 Apple M 系列 Pro、Max 或 Ultra 芯片，可以用 Separatit 的 Metal 流式引擎试跑原版 SubRoFormer。先安装 Xcode 命令行工具、CMake、Git LFS 和 Python 3.11 或更新版本。
+
+```sh
+git clone --branch codex/original-base --single-branch https://github.com/open-string/Separatit.git Separatit-Original-Base
+cd Separatit-Original-Base
+scripts/build.sh
+open dist/Separatit.app
+```
+
+首次编译时，脚本会下载作者发布的 Original Base FP16 权重并在本地转成 GGUF。打开应用，在**设置 → 性能**中选择 **SubRoFormer Original Base**。
+
 ## 快速上手
 
 ### macOS

@@ -18,6 +18,26 @@ if [[ ! -f "$model" || $(head -c 4 "$model") != GGUF ]]; then
     exit 1
 fi
 
+base_dir=build/original-base
+base_model="$base_dir/subroformer-original-base-f16.gguf"
+if [[ ! -f "$base_model" || $(head -c 4 "$base_model") != GGUF ]]; then
+    if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+        echo "Building with Original Base requires Python 3.11 or newer." >&2
+        exit 1
+    fi
+    mkdir -p "$base_dir"
+    checkpoint="$base_dir/subroformer_base_4stem_1400000_ema_fp16.safetensors"
+    if [[ ! -f "$checkpoint" ]]; then
+        echo "Downloading the authors’ SubRoFormer Original Base FP16 checkpoint…"
+        curl --fail --location --retry 2 --output "$checkpoint.part" \
+            https://huggingface.co/archimickey/SubRoformer/resolve/1c74b2c1bae0abb2b076165149275b7ce025752e/checkpoints/subroformer_base_4stem_1400000_ema_fp16.safetensors
+        mv "$checkpoint.part" "$checkpoint"
+    fi
+    python3 -m venv "$base_dir/venv"
+    "$base_dir/venv/bin/python" -m pip install gguf numpy safetensors
+    "$base_dir/venv/bin/python" scripts/export_original_base_gguf.py "$checkpoint" "$base_model"
+fi
+
 sources=app
 deployment_target=$(plutil -extract LSMinimumSystemVersion raw -o - "$sources/Info.plist")
 swift_target="arm64-apple-macosx$deployment_target"
@@ -52,7 +72,7 @@ trap 'rm -rf "$staging"' EXIT
 bundle="$staging/Separatit.app/Contents"
 mkdir -p "$bundle/MacOS" "$bundle/Resources/models"
 cp "$sources/Info.plist" "$bundle/Info.plist"
-cp "$model" "$bundle/Resources/models/"
+cp "$model" "$base_model" "$bundle/Resources/models/"
 cp "$sources/MenuBarWave.png" "$bundle/Resources/"
 # These translate the permission prompt, and tell macOS which languages its own menus can use.
 plutil -lint -s "$sources"/Localizations/*.lproj/InfoPlist.strings

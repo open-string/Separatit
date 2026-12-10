@@ -87,6 +87,19 @@ The benchmark measures how long each configuration takes to process 30 seconds o
 | Separatit Original Base | Original Base · Metal GPU | 7.82 s | 0.261 | 3.84× |
 | Official PyTorch | Original Base · MPS GPU | 47.58 s | 1.586 | 0.63× |
 
+### Build Original Base on macOS
+
+If your Mac has an Apple M-series Pro, Max or Ultra chip, try the original SubRoFormer checkpoint with Separatit’s Metal streaming engine. Install the Xcode Command Line Tools, CMake, Git LFS and Python 3.11 or newer.
+
+```sh
+git clone --branch codex/original-base --single-branch https://github.com/open-string/Separatit.git Separatit-Original-Base
+cd Separatit-Original-Base
+scripts/build.sh
+open dist/Separatit.app
+```
+
+On the first build, the script downloads the authors’ Original Base FP16 checkpoint and converts it to GGUF locally. In the app, open **Settings → Performance** and select **SubRoFormer Original Base**.
+
 ## Quick start
 
 ### macOS
@@ -155,7 +168,7 @@ scripts/build.sh
 open dist/Separatit.app
 ```
 
-Bundles S′ v2 into `dist/Separatit.app` and signs locally (`STEM_MIXER_SIGN_IDENTITY` sets another identity; see [docs/releasing.md](docs/releasing.md) for notarization).
+Bundles S′ v2 and the locally converted Original Base checkpoint into `dist/Separatit.app` and signs locally (`STEM_MIXER_SIGN_IDENTITY` sets another identity; see [docs/releasing.md](docs/releasing.md) for notarization).
 
 **Windows:** See [windows/README.md](windows/README.md#building).
 

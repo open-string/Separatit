@@ -6,6 +6,7 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
     case lowLatency = 2
     case standard = 1
     case powerSaving = 0
+    case originalBase = 5
 
     static let key = "separationTier"
 
@@ -14,7 +15,7 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
         (UserDefaults.standard.object(forKey: key) as? Int).flatMap(SeparationTier.init) ?? .powerSaving
     }
 
-    // The full-model build also persisted tiers 3–5. Normalize those before Settings opens.
+    // Normalize selections from older builds when this build lacks that tier.
     static func migrateSelection() {
         if let stored = UserDefaults.standard.object(forKey: key) as? Int, Self(rawValue: stored) == nil {
             UserDefaults.standard.set(Self.powerSaving.rawValue, forKey: key)
@@ -28,7 +29,7 @@ enum SeparationTier: Int, CaseIterable, Identifiable {
         switch self {
         case .lowLatency: 337
         case .standard: 417
-        case .powerSaving: 577
+        case .powerSaving, .originalBase: 577
         }
     }
 }
@@ -39,12 +40,18 @@ final class SeparationEngine {
     let handle: OpaquePointer
 
     init(tier: SeparationTier) throws {
-        guard let weights = Bundle.main.url(forResource: "sprime_v2_f16", withExtension: "gguf", subdirectory: "models") else {
+        let model = tier == .originalBase ? "subroformer-original-base-f16" : "sprime_v2_f16"
+        guard let weights = Bundle.main.url(forResource: model, withExtension: "gguf", subdirectory: "models") else {
             throw RouteError.missingModel
         }
         let start = ProcessInfo.processInfo.systemUptime
         var error = [CChar](repeating: 0, count: 256)
-        let opened = srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count)
+        let opened = switch tier {
+        case .originalBase:
+            srf_stream_open_original_base(weights.path, "metal", &error, error.count)
+        case .lowLatency, .standard, .powerSaving:
+            srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count)
+        }
         guard let handle = opened else {
             NSLog("Separatit model: %@", String(cString: error))
             throw RouteError.modelFailed

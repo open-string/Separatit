@@ -139,6 +139,7 @@ struct Strings {
         case .lowLatency: lowLatency
         case .standard: standardTier
         case .powerSaving: powerSaving
+        case .originalBase: "SubRoFormer Original Base"
         }
     }
 

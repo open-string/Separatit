@@ -31,4 +31,5 @@ jobs:
         run: |
           codesign --verify --strict dist/Separatit.app
           test -f dist/Separatit.app/Contents/Resources/models/sprime_v2_f16.gguf
-          test "$(find dist/Separatit.app/Contents/Resources -name '*.gguf' | wc -l | tr -d ' ')" = 1
+          test -f dist/Separatit.app/Contents/Resources/models/subroformer-original-base-f16.gguf
+          test "$(find dist/Separatit.app/Contents/Resources -name '*.gguf' | wc -l | tr -d ' ')" = 2
