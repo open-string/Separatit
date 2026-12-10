@@ -220,7 +220,6 @@ internal sealed class CaptureStream : IDisposable
 
     internal CaptureQueue Queue { get; }
     internal ISampleProvider Source { get; }
-    internal bool UsesVirtualCable { get; }
     internal Exception? Error => Volatile.Read(ref failure);
 
     internal CaptureStream(MMDevice device, bool loopback, int channel)
@@ -231,7 +230,6 @@ internal sealed class CaptureStream : IDisposable
         client = lowLatency ?? device.AudioClient;
         try
         {
-            UsesVirtualCable = !loopback && VBCable.IsBasicAdapter(device);
             var format = client.MixFormat;
             frameBytes = format.BlockAlign;
             rate = format.SampleRate;

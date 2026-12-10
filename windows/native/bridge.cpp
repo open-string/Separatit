@@ -11,7 +11,6 @@
 #include <memory>
 #include <new>
 
-#include "feedback_canceller.h"
 #include "srf_stream.h"
 #include "synth_drums.h"
 
@@ -21,21 +20,6 @@ API sm_drums* sep_drums_open(double rate) { return sm_drums_open(rate); }
 API void sep_drums_close(sm_drums* kit) { sm_drums_close(kit); }
 API void sep_drums_render(sm_drums* kit, const uint32_t* events, int count, float* left, float* right, int frames) {
     sm_drums_render(kit, events, count, left, right, frames);
-}
-
-API sm_afc* sep_afc_open(int rate, int stereo) { return sm_afc_open(rate, stereo); }
-
-API void sep_afc_close(sm_afc* afc) { sm_afc_close(afc); }
-
-API float sep_afc_mix(sm_afc* afc, const float* mic, int mic_frames, float* mix,
-                      int frames, float* gain, float target) {
-    // An explicitly selected WASAPI input channel is duplicated to stereo.
-    return sm_afc_mix(afc, mic, mic_frames, 2, mix, 2, mix + 1, 2, frames, gain, target);
-}
-
-API float sep_afc_mix_master(sm_afc* afc, const float* mic, int mic_frames, float* mix,
-                             int frames, float* gain, float target, const float* master) {
-    return sm_afc_mix_master(afc, mic, mic_frames, 2, mix, 2, mix + 1, 2, frames, gain, target, master);
 }
 
 namespace {

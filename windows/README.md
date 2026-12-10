@@ -29,7 +29,7 @@ Run `Separatit-Windows-x64-Setup.exe` and open **Separatit** from the Start menu
 - **Source:** **System Audio**. If the basic VB-CABLE driver and a playback device are available, Separatit connects the cable on launch and plays through your usual speakers or headphones.
 - **Output:** Speakers or headphones. Its **Audio routing** submenu manages virtual outputs and VB-CABLE.
 - **Master volume:** Shared between the main window and tray (including Sing/Jam) and remembered across sessions.
-- **Sing/Jam:** Supports mic/audio-interface input, MIDI, or keyboard. Defaults to the 10-pad synth drum kit; also includes a built-in piano and x64 VST2/VST3 hosting (`Ctrl+Alt+E` or the sliders icon opens the plug-in editor). Choosing a mic prompts for headphones, routes playback to detected headphones (overridable without losing your usual output), and enables acoustic feedback cancellation (AFC).
+- **Sing/Jam:** Supports mic/audio-interface input, MIDI, or keyboard. Defaults to the 10-pad synth drum kit; also includes a built-in piano and x64 VST2/VST3 hosting (`Ctrl+Alt+E` or the sliders icon opens the plug-in editor). Choosing a mic prompts for headphones and routes playback to detected headphones (overridable without losing your usual output).
 - **Practice mix recording:** Click **Record Practice Mix** (`Ctrl+Shift+R`) to save a local WAV file. If your audio interface already monitors your instrument, uncheck **Monitor input in Separatit** in the Sing/Jam input menu to avoid hearing the instrument twice. The instrument still goes into the WAV. WASAPI capture and playback timestamps align each note with the backing that was playing when it was captured. Separatit prompts to save or discard unsaved takes on quit.
 - **System tray:** Preloads the selected model in the background. When enabled, closing or minimizing keeps separation running in the tray (green dot = active). Click for levels, mute, and start/stop; right-click to reopen or quit.
 - **Shortcuts:** `Ctrl+Enter` start/stop · `Ctrl+1`–`Ctrl+4` mute stems · `Ctrl+5` mute Sing/Jam · `Ctrl+0` reset mix · `Ctrl+K` Musical Typing · `Ctrl+Shift+R` record · `Ctrl+Alt+E` plug-in editor · `Ctrl+,` Settings · `F1` Quick Tour.
@@ -51,7 +51,7 @@ Hover over the **Instrument input** button while monitoring a physical input to 
 
 Install the basic VB-CABLE from **Output → Audio routing**. Separatit sets it as the Windows system output at launch while keeping your speakers or headphones as the app output. Choose a different listening device under **Output**. On **Quit**, Separatit restores the Windows outputs it changed if they still point to the cable. Minimizing to the tray keeps the route active.
 
-For manual setup, select **CABLE Input** in Windows Sound settings and under **Output → Audio routing → System Audio** in Separatit. Select your speakers or headphones under **Output**, then start separation. A player with its own output setting should use its system default.
+For manual setup, select **Separatit Audio** (the basic VB-CABLE playback endpoint) in Windows Sound settings and under **Output → Audio routing → System Audio** in Separatit. Select your speakers or headphones under **Output**, then start separation. A player with its own output setting should use its system default.
 
 On Windows 10, sending a separated mix to VB-CABLE requires **System Audio** with a separate capture endpoint. One basic VB-CABLE can either capture system audio or send the mix to another app; use a second virtual device to do both.
 

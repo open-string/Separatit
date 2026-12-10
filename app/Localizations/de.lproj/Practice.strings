@@ -9,7 +9,6 @@
 "channel" = "Kanal %d";
 "inputLost" = "Der Instrumenteneingang wurde getrennt.";
 "inputPermission" = "Mikrofonzugriff in den Systemeinstellungen erlauben";
-"afc.failed" = "Die Rückkopplungsunterdrückung für das Mikrofon konnte nicht gestartet werden.";
 "useHeadphones" = "Setze vor dem Einschalten des Mikrofons Kopfhörer auf.";
 "headphonesConnected" = "Kopfhörer angeschlossen";
 "midiFailed" = "Das MIDI-Instrument konnte nicht geöffnet werden.";

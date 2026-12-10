@@ -9,7 +9,6 @@
 "channel" = "Canal %d";
 "inputLost" = "L’entrée d’instrument a été déconnectée.";
 "inputPermission" = "Autoriser le microphone dans Réglages Système";
-"afc.failed" = "Impossible d’activer la suppression du larsen du micro.";
 "useHeadphones" = "Mettez un casque avant d’utiliser le micro.";
 "headphonesConnected" = "Casque connecté";
 "midiFailed" = "Impossible d’ouvrir l’instrument MIDI.";

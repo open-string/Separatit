@@ -9,7 +9,6 @@
 "channel" = "Channel %d";
 "inputLost" = "Instrument input disconnected.";
 "inputPermission" = "Allow microphone access in System Settings";
-"afc.failed" = "Couldn’t start microphone feedback cancellation.";
 "useHeadphones" = "Put on headphones before using the mic.";
 "headphonesConnected" = "Headphones connected";
 "midiFailed" = "Couldn’t open the MIDI instrument.";

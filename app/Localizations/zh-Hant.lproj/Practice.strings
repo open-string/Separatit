@@ -9,7 +9,6 @@
 "channel" = "聲道 %d";
 "inputLost" = "樂器輸入已中斷連線。";
 "inputPermission" = "在系統設定中允許麥克風存取";
-"afc.failed" = "無法啟動麥克風回授消除。";
 "useHeadphones" = "開麥前請戴上耳機";
 "headphonesConnected" = "耳機已接入";
 "midiFailed" = "無法啟動 MIDI 音源。";

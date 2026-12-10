@@ -53,9 +53,12 @@ internal static partial class Program
         float left = .9f, right = -.8f;
         AudioMixer.MixOutputFrame(ref left, ref right, .5f, .3f, false, false, .5f);
         Check(Math.Abs(left - .7f) < .00001f && Math.Abs(right + .25f) < .00001f, "Master gain must precede clipping.");
+        left = .75f;
+        right = .25f;
+        AudioMixer.MixOutputFrame(ref left, ref right, .25f, .25f, false, true, .5f);
+        Check(left == .5f && right == .25f, "Direct microphone monitoring must respect the master level.");
         AudioMixer.MixOutputFrame(ref left, ref right, 1, 1, true, true, 0);
         Check(left == 0 && right == 0, "Master mute must silence both cable channels.");
-        VerifyMicMaster();
         return new { status = "passed", noMic = "silent channel 2", instrument = 1, microphone = 2, stereoMonitor = true };
     }
 

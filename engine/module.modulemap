@@ -8,11 +8,6 @@ module CStemPlugins {
     export *
 }
 
-module CFeedbackCanceller {
-    header "include/feedback_canceller.h"
-    export *
-}
-
 module CSynthDrums {
     header "include/synth_drums.h"
     export *

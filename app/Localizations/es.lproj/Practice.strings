@@ -9,7 +9,6 @@
 "channel" = "Canal %d";
 "inputLost" = "Se desconectó la entrada de instrumento.";
 "inputPermission" = "Permitir acceso al micrófono en Ajustes del Sistema";
-"afc.failed" = "No se pudo iniciar la cancelación de acoples del micrófono.";
 "useHeadphones" = "Ponte los auriculares antes de usar el micrófono.";
 "headphonesConnected" = "Auriculares conectados";
 "midiFailed" = "No se pudo abrir el instrumento MIDI.";

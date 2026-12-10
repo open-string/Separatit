@@ -20,21 +20,6 @@ internal static partial class Program
         }
     }
 
-    private static void VerifyMicMaster()
-    {
-        const int frames = 256;
-        var mic = Enumerable.Repeat(.25f, frames * 2).ToArray();
-        var mix = Enumerable.Repeat(.75f, frames * 2).ToArray();
-        var envelope = Enumerable.Range(0, frames).Select(i => i / (float)(frames - 1)).ToArray();
-        float gain = 1;
-        var afc = NativeAudio.sep_afc_open(Rate, 1);
-        Check(afc != IntPtr.Zero, "The microphone mixer did not open.");
-        try { NativeAudio.sep_afc_mix_master(afc, mic, frames, mix, frames, ref gain, 1, envelope); }
-        finally { NativeAudio.sep_afc_close(afc); }
-        for (int i = 0; i < frames; i++)
-            Check(Math.Abs(mix[2 * i] - envelope[i]) < .00001f && mix[2 * i] == mix[2 * i + 1], "Incorrect post-mix microphone gain.");
-    }
-
     private static object VerifyMasterPlayback(string outputFolder)
     {
         using var devices = new MMDeviceEnumerator();

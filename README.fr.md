@@ -72,7 +72,7 @@ Le guide macOS ci-dessous décrit la version 0.3.0, build 28, de ce dépôt.
 - **Audio système :** séparez toute la sortie système.
 - **Quatre pistes stéréo :** volume, coupure et vumètre (−48 à 0 dBFS) pour **Voix**, **Basse**, **Batterie** et **Autres** (double-clic pour revenir à 100 %).
 - **Moteurs GPU et CPU locaux :** exécute SubRoformer S′ v2 sur Apple Silicon (Metal) ou GPU dédiés Windows (Vulkan), avec repli SCNet sur CPU sous Windows.
-- **Sing/Jam et enregistrement WAV :** chantez au micro (avec suppression du larsen) ou jouez en MIDI, au clavier ou sur les pads à l’écran avec la batterie et le piano intégrés ou vos plug-ins VST3/VST2/AU ; enregistrez votre mix de répétition en WAV.
+- **Sing/Jam et enregistrement WAV :** chantez au micro ou jouez en MIDI, au clavier ou sur les pads à l’écran avec la batterie et le piano intégrés ou vos plug-ins VST3/VST2/AU ; enregistrez votre mix de répétition en WAV.
 - **Sortie virtuelle deux pistes :** envoyez le canal 1 (accompagnement + MIDI/clavier) et le canal 2 (micro) vers OBS ou un DAW via le pilote HAL macOS intégré ou VB-CABLE sous Windows.
 - **Natif et multilingue :** mini-mixeur dans la barre des menus ou la zone de notification, **Visite guidée** en 5 étapes, thème clair/sombre et 8 langues.
 

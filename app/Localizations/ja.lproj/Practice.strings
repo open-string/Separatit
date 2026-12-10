@@ -9,7 +9,6 @@
 "channel" = "チャンネル %d";
 "inputLost" = "楽器入力の接続が切れました。";
 "inputPermission" = "システム設定でマイクへのアクセスを許可";
-"afc.failed" = "マイクのハウリング抑制を開始できませんでした。";
 "useHeadphones" = "マイクを使う前にヘッドホンを装着してください";
 "headphonesConnected" = "ヘッドホンを接続しました";
 "midiFailed" = "MIDI 音源を起動できませんでした。";

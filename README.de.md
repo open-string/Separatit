@@ -72,7 +72,7 @@ Die folgende macOS-Anleitung beschreibt Version 0.3.0, Build 28 in diesem Reposi
 - **Systemaudio:** trennt die gesamte Systemausgabe.
 - **Vier Stereospuren:** Lautstärke, Stummschaltung und Pegelanzeige (−48 bis 0 dBFS) für **Gesang**, **Bass**, **Schlagzeug** und **Andere** (Doppelklick setzt auf 100 % zurück).
 - **Lokale GPU- und CPU-Engines:** nutzt SubRoformer S′ v2 auf Apple Silicon (Metal) oder dedizierten Windows-GPUs (Vulkan), mit SCNet als CPU-Fallback unter Windows.
-- **Sing/Jam und WAV-Aufnahme:** singe per Mikrofon (mit Rückkopplungsunterdrückung) oder spiele per MIDI, Tastatur oder Drum-Pads über integrierte Drums/Klavier oder VST3/VST2/AU-Plug-ins; nimm deinen Übungsmix als WAV auf.
+- **Sing/Jam und WAV-Aufnahme:** singe per Mikrofon oder spiele per MIDI, Tastatur oder Drum-Pads über integrierte Drums/Klavier oder VST3/VST2/AU-Plug-ins; nimm deinen Übungsmix als WAV auf.
 - **Virtueller Zweispurausgang:** sendet Kanal 1 (Begleitung + MIDI/Tastatur) und Kanal 2 (Mikrofon) über den mitgelieferten macOS-HAL-Treiber oder VB-CABLE unter Windows an OBS oder eine DAW.
 - **Nativ und mehrsprachig:** Mini-Mixer in Menüleiste / Infobereich, 5-schrittige **Kurze Tour**, helles/dunkles Design und 8 Sprachen.
 
@@ -103,7 +103,7 @@ Der Benchmark misst, wie lange jede Konfiguration für die Verarbeitung von 30 S
 3. Spiele Audio ab und mische die Spuren oder schalte **Sing/Jam** ein. Beim Stoppen oder Beenden kehrt der normale Ton zurück.
 
 - **Leistung (`Einstellungen`, `⌘,`):** **Energie sparen** (~577 ms, Standard, geringste GPU-Last), **Standard** (~417 ms), **Niedrige Latenz** (~337 ms, ab M4 empfohlen), zuzüglich Latenz des Ausgabegeräts.
-- **Sing/Jam und Aufnahme:** ohne MIDI-Gerät öffnet sich die **Musiktastatur** (`⌘K`) mit dem 10-Pad-Synth-Drumkit (`Q W E R T` / `A S D F G`, Anschlag mit `C`/`V`). Bei Mikrofonwahl bestätigt Separatit Kopfhörer, schaltet die Wiedergabe darauf um und aktiviert AFC gegen Rückkopplung. Drücke `⇧⌘R` (**Übungsmix aufnehmen**) für eine WAV-Aufnahme. Dein Spiel geht direkt an die Ausgabe; die Begleitung behält die Modelllatenz.
+- **Sing/Jam und Aufnahme:** ohne MIDI-Gerät öffnet sich die **Musiktastatur** (`⌘K`) mit dem 10-Pad-Synth-Drumkit (`Q W E R T` / `A S D F G`, Anschlag mit `C`/`V`). Bei Mikrofonwahl bestätigt Separatit Kopfhörer und schaltet die Wiedergabe darauf um gegen Rückkopplung. Drücke `⇧⌘R` (**Übungsmix aufnehmen**) für eine WAV-Aufnahme. Dein Spiel geht direkt an die Ausgabe; die Begleitung behält die Modelllatenz.
 - **Menüleiste:** Schließen oder Minimieren lässt die Trennung weiterlaufen (grüner Punkt = aktiv). Klick öffnet den Mini-Mixer, Rechtsklick startet, stoppt oder beendet; in den Einstellungen abschaltbar, um ins Dock zu minimieren.
 - **Virtueller Ausgang:** wähle **Virtual Device** (ältere Versionen: `Separatit 2-Track`) und richte es in OBS oder der DAW als zwei Mono-Eingänge ein. Fehlt der Treiber, startet der mitgelieferte Installer (Admin-Freigabe + Neustart des macOS-Audiodienstes).
 

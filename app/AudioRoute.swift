@@ -2,7 +2,6 @@ import CoreAudio
 import CoreMIDI
 import Foundation
 import os
-import CFeedbackCanceller
 
 /// What went wrong, without wording. `Strings` describes it in the language on screen.
 enum RouteError: Error {
@@ -15,7 +14,6 @@ enum RouteError: Error {
     case overloaded
     case noAudio(suggestsPermission: Bool)
     case noFeedbackGuard
-    case afcUnavailable
     case noChannels
     case unsupportedRate
     case unsupportedFormat
@@ -146,7 +144,6 @@ final class AudioRoute {
     private var captureChannel: Int?
     private var legacyOutput: LegacySystemOutput?
     private var instrumentChannel: Int?
-    private var feedbackCanceller: OpaquePointer?
     private(set) var midiMonitor: MIDIPracticeMonitor?
     private(set) var instrumentLoadFailed = false
     private let splitVirtualTracks: Bool
@@ -267,12 +264,6 @@ final class AudioRoute {
             outputRate = rate
             if request.practice?.midiInstrument != nil { configureMIDIBuffer(rate: rate) }
             jamGain = JamGain(level: controls.jamTarget, rate: rate)
-            if case .audio(let input, _) = request.practice, !input.loopback, !output.loopback {
-                guard let afc = sm_afc_open(Int32(rate.rounded()), rightChannel == nil ? 0 : 1) else {
-                    throw RouteError.afcUnavailable
-                }
-                feedbackCanceller = afc
-            }
             if let instrument = request.practice?.midiInstrument {
                 let endpoint: MIDIEndpointRef?
                 let notes: MIDINotes
@@ -297,10 +288,10 @@ final class AudioRoute {
             }
 
             guard stillCurrent() else { throw CancellationError() }
-            let callback: AudioDeviceIOProc = { _, _, input, inputTime, output, outputTime, context in
+            let callback: AudioDeviceIOProc = { _, _, input, _, output, _, context in
                 guard let context else { return noErr }
                 Unmanaged<AudioRoute>.fromOpaque(context).takeUnretainedValue()
-                    .render(input, inputTime.pointee, output, outputTime.pointee)
+                    .render(input, output)
                 return noErr
             }
             try check(AudioDeviceCreateIOProcID(aggregate, callback, Unmanaged.passUnretained(self).toOpaque(), &proc), .prepareProcessing)
@@ -369,8 +360,6 @@ final class AudioRoute {
         }
         renderer = nil
         midiMonitor = nil
-        sm_afc_close(feedbackCanceller)
-        feedbackCanceller = nil
     }
 
     private func configureMIDIBuffer(rate: Double) {
@@ -399,8 +388,7 @@ final class AudioRoute {
         }
     }
 
-    private func render(_ input: UnsafePointer<AudioBufferList>, _ inputTime: AudioTimeStamp,
-                        _ output: UnsafeMutablePointer<AudioBufferList>, _ outputTime: AudioTimeStamp) {
+    private func render(_ input: UnsafePointer<AudioBufferList>, _ output: UnsafeMutablePointer<AudioBufferList>) {
         callbacks.wrappingIncrement()
         let inputs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         let outputs = UnsafeMutableAudioBufferListPointer(output)
@@ -425,11 +413,7 @@ final class AudioRoute {
         jamGain.target = controls.jamTarget
         var jamPeak: Float = 0
         let live = instrumentChannel.flatMap { AudioChannel.find($0, in: inputs) }
-        if let feedbackCanceller {
-            let adc = inputTime.mFlags.contains(.sampleTimeValid) ? inputTime.mSampleTime : .nan
-            let dac = outputTime.mFlags.contains(.sampleTimeValid) ? outputTime.mSampleTime : .nan
-            jamPeak = jamGain.mixMicrophone(live, at: adc, into: outputL, right: outputR, at: dac, afc: feedbackCanceller)
-        } else if let live {
+        if let live {
             guard let destination = splitVirtualTracks ? outputR : outputL else { return }
             let frames = min(live.frames, destination.frames, mixRight?.frames ?? destination.frames)
             for frame in 0..<frames {

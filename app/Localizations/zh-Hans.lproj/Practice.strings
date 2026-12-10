@@ -9,7 +9,6 @@
 "channel" = "通道 %d";
 "inputLost" = "乐器输入已断开。";
 "inputPermission" = "在系统设置中允许麦克风访问";
-"afc.failed" = "无法启动麦克风反馈消除。";
 "useHeadphones" = "开麦前请戴上耳机";
 "headphonesConnected" = "耳机已接入";
 "midiFailed" = "无法启动 MIDI 音源。";

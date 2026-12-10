@@ -25,7 +25,7 @@ Both apps bundle two GGUF checkpoints via Git LFS ([model details and citation](
 | `src/net.cpp` | SubRoformer GGUF loader, single-step `ggml` graph, and K/V caches |
 | `src/srf_stream.cpp` | C ABI wrapper, worker thread, delay line, and P95 step profiler |
 | `src/scnet/` | Plain SCNet CPU engine, 160:147 polyphase resampler, and silence bypass |
-| `src/synth_drums.cpp`, `src/feedback_canceller.cpp` | Sing/Jam synth drum kit and microphone acoustic feedback canceller (AFC) |
+| `src/synth_drums.cpp` | Sing/Jam synth drum kit |
 | `ggml_custom/` | Vendored [ggml](https://github.com/ggml-org/ggml) with fused SubRoformer kernels (`ggml_srf_*`, including TimeMix) on CPU and Metal |
 | `plugins/` | Native VST2/VST3 host and discovery (macOS also hosts Audio Units via Audio Toolbox) |
 | `virtual-audio/` | macOS Core Audio HAL driver ([virtual-audio/README.md](virtual-audio/README.md)) |

@@ -72,7 +72,7 @@ The macOS guide below describes version 0.3.0, build 28 in this repository.
 - **System audio:** Separate system-wide audio.
 - **Four live stereo stems:** Independent volume, mute, and level meters (−48 to 0 dBFS) for **Vocals**, **Bass**, **Drums**, and **Other** (double-click to reset to 100%).
 - **GPU and CPU engines:** SubRoformer S′ v2 on Apple Silicon (Metal) or Windows discrete GPUs (Vulkan), with SCNet CPU fallback on Windows.
-- **Sing/Jam and WAV recording:** Sing on a mic (with feedback cancellation) or play via MIDI, keyboard, or on-screen drum pads using built-in drums/piano or VST3/VST2/AU plug-ins; record your practice mix to WAV.
+- **Sing/Jam and WAV recording:** Sing on a mic or play via MIDI, keyboard, or on-screen drum pads using built-in drums/piano or VST3/VST2/AU plug-ins; record your practice mix to WAV.
 - **Two-track virtual output:** Send Channel 1 (backing + MIDI/keyboard) and Channel 2 (mic) to OBS or a DAW via the bundled macOS HAL driver or Windows VB-CABLE.
 - **Desktop-native:** Menu bar / system tray mini-mixer, 5-step **Quick Tour**, light/dark themes, and 8 languages.
 
@@ -103,7 +103,7 @@ The benchmark measures how long each configuration takes to process 30 seconds o
 3. Play audio and mix the stems, or turn on **Sing/Jam**. Stopping or quitting restores normal playback.
 
 - **Performance (`Settings`, `⌘,`):** **Power Saving** (~577 ms, default, lowest GPU load), **Standard** (~417 ms), **Low Latency** (~337 ms, M4+ recommended), plus output device latency.
-- **Sing/Jam and recording:** Opens **Musical Typing** (`⌘K`) with the 10-pad drum kit (`Q W E R T` / `A S D F G`, `C`/`V` velocity) when no MIDI device is connected. Choosing a mic confirms headphones, switches playback to them, and enables AFC. Press `⇧⌘R` (**Record Practice Mix**) to save a WAV take. Live input goes straight to output; backing keeps model delay.
+- **Sing/Jam and recording:** Opens **Musical Typing** (`⌘K`) with the 10-pad drum kit (`Q W E R T` / `A S D F G`, `C`/`V` velocity) when no MIDI device is connected. Choosing a mic confirms headphones and switches playback to them. Press `⇧⌘R` (**Record Practice Mix**) to save a WAV take. Live input goes straight to output; backing keeps model delay.
 - **Menu bar:** Closing or minimizing keeps separation running (green dot = active). Click for the mini-mixer; right-click to start, stop, or quit; disable in Settings to minimize to the Dock.
 - **Virtual output:** Pick **Virtual Device** (legacy: `Separatit 2-Track`), then add two mono inputs in OBS or your DAW. Installs the bundled HAL driver on first use (admin approval + macOS audio restart).
 

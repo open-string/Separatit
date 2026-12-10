@@ -9,7 +9,6 @@
 "channel" = "채널 %d";
 "inputLost" = "악기 입력이 연결 해제되었습니다.";
 "inputPermission" = "시스템 설정에서 마이크 접근 허용";
-"afc.failed" = "마이크 피드백 억제를 시작할 수 없습니다.";
 "useHeadphones" = "마이크를 사용하기 전에 헤드폰을 착용하세요";
 "headphonesConnected" = "헤드폰 연결 완료";
 "midiFailed" = "MIDI 악기를 열 수 없습니다.";
