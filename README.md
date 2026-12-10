@@ -210,3 +210,7 @@ Bug reports, GPU test results, translations, and pull requests are welcome. Read
 ## License
 
 The application source code is released under the [MIT License](LICENSE). Third-party components and licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Community
+
+[Join the OpenString Community](https://openstring.fyi/community)
