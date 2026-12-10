@@ -318,8 +318,8 @@ final class AudioRoute {
     var recordsStereo: Bool { rightChannel != nil }
 
     func attachRecording(_ take: OutputRecording) -> Bool {
-        guard proc != nil, take.matches(rate: outputRate, stereo: recordsStereo),
-              !recordingArmed.load() else { return false }
+        guard proc != nil, !recordingArmed.load() else { return false }
+        take.setSourceRate(outputRate)
         recording.withLock { $0 = take }
         recordingError.store(false)
         recordingArmed.store(true)

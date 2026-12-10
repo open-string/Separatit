@@ -9,6 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace Separatit;
@@ -119,7 +120,37 @@ internal static partial class Program
                 Check(wave.ReadNextSampleFrame().All(sample => sample == 0), "An idle take included unrelated audio.");
         }
         finally { silent.Discard(); }
-        return new { status = "passed", stereo = true, singleMix = true, saveRetry = true, discarded = true, noInput = true };
+        string jamWhileRecording = VerifyJamInActiveRecording(idleMixer, idleRoute);
+        return new { status = "passed", stereo = true, singleMix = true, saveRetry = true, discarded = true, noInput = true, jamWhileRecording };
+    }
+
+    private static string VerifyJamInActiveRecording(AudioMixer mixer, Route idleRoute)
+    {
+        using var devices = new MMDeviceEnumerator();
+        if (!devices.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)) return "no render endpoint";
+        using var endpoint = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        var recording = mixer.StartRecording(idleRoute).GetAwaiter().GetResult();
+        RecordingTake? take = null;
+        try
+        {
+            mixer.Configure(idleRoute with { Jam = true, ComputerKeys = true, Output = endpoint.ID }).GetAwaiter().GetResult();
+            mixer.Note(69, 100);
+            Check(SpinWait.SpinUntil(() => mixer.Peak(4) > .02f, 3000), "Jam produced no audio after recording started.");
+            mixer.Configure(idleRoute).GetAwaiter().GetResult();
+            take = mixer.FinishRecording(recording).GetAwaiter().GetResult()
+                ?? throw new InvalidOperationException("No take after toggling Jam while recording.");
+            using var wave = new WaveFileReader(take.Path);
+            Check(wave.ReadNextSampleFrame().All(sample => sample == 0), "The take lost the section before Jam was enabled.");
+            bool heardJam = false;
+            float[]? frame;
+            while ((frame = wave.ReadNextSampleFrame()) is not null)
+                heardJam |= frame.Any(sample => Math.Abs(sample) > .02f);
+            Check(heardJam, "The take did not include Jam audio added mid-recording.");
+            wave.Position = wave.Length - wave.WaveFormat.BlockAlign;
+            Check(wave.ReadNextSampleFrame().All(sample => sample == 0), "The take did not continue after Jam was disabled.");
+        }
+        finally { (take ?? mixer.FinishRecording(recording).GetAwaiter().GetResult())?.Discard(); }
+        return "passed";
     }
 
     private static IEnumerable<T> Children<T>(DependencyObject parent) where T : DependencyObject

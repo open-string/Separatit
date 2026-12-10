@@ -103,7 +103,7 @@ struct JamGain {
     }
 }
 
-private struct StereoRateConverter {
+struct StereoRateConverter {
     let inputRate: Int
     let outputRate: Int
     private var phase = 0

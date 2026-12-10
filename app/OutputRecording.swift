@@ -20,7 +20,7 @@ struct RecordingTake: Sendable {
     func discard() throws { try FileManager.default.removeItem(at: url) }
 }
 
-/// One take at the current output rate. Only the route's audio callback appends samples.
+/// One take at its starting format, even as the mixer changes output devices.
 final class OutputRecording: @unchecked Sendable {
     enum Failure: Error { case unavailable, file(OSStatus) }
 
@@ -29,6 +29,7 @@ final class OutputRecording: @unchecked Sendable {
     private let channels: Int
     let sampleRate: Double
     private let samples: UnsafeMutablePointer<Float>
+    private var rateConverter: StereoRateConverter
     private var file: ExtAudioFileRef?
     private var wroteAudio = false
     private var handedOff = false
@@ -58,6 +59,8 @@ final class OutputRecording: @unchecked Sendable {
         self.url = url
         self.channels = channels
         sampleRate = rate
+        let fileRate = Int(rate.rounded())
+        rateConverter = StereoRateConverter(from: fileRate, to: fileRate)
         file = opened
         samples = .allocate(capacity: Self.capacity * channels)
         samples.initialize(repeating: 0, count: Self.capacity * channels)
@@ -70,31 +73,41 @@ final class OutputRecording: @unchecked Sendable {
         if !handedOff { try? FileManager.default.removeItem(at: url) }
     }
 
-    func matches(rate: Double, stereo: Bool) -> Bool {
-        sampleRate == rate && channels == (stereo ? 2 : 1)
+    // The route worker switches sources between callbacks.
+    func setSourceRate(_ rate: Double) {
+        rateConverter = StereoRateConverter(from: Int(rate.rounded()), to: Int(sampleRate.rounded()))
     }
 
     func append(_ left: AudioChannel, _ right: AudioChannel?, splitVirtualTracks: Bool) {
         guard writeError == noErr else { return }
         let frames = min(left.frames, right?.frames ?? left.frames)
-        var offset = 0
-        while offset < frames {
-            let count = min(Self.capacity, frames - offset)
-            if let right {
-                for frame in 0..<count {
-                    let l = left[offset + frame]
-                    let r = right[offset + frame]
-                    // A virtual output may put backing and mic on separate channels.
-                    let mixed = splitVirtualTracks ? monitorSum(l, r) : l
-                    samples[frame * 2] = mixed
-                    samples[frame * 2 + 1] = splitVirtualTracks ? mixed : r
-                }
+        var count = 0
+        func appendFrame(_ frame: SIMD2<Float>) {
+            guard writeError == noErr else { return }
+            if channels == 2 {
+                samples[count * 2] = frame.x
+                samples[count * 2 + 1] = frame.y
             } else {
-                for frame in 0..<count { samples[frame] = left[offset + frame] }
+                samples[count] = (frame.x + frame.y) * 0.5
             }
-            guard write(count) else { return }
-            offset += count
+            count += 1
+            if count == Self.capacity {
+                _ = write(count)
+                count = 0
+            }
         }
+
+        var converter = rateConverter
+        for frame in 0..<frames {
+            let l = left[frame]
+            let r = right?[frame] ?? l
+            // A virtual output may carry the backing and microphone on separate channels.
+            let mix = splitVirtualTracks && right != nil ? SIMD2<Float>(repeating: monitorSum(l, r)) : SIMD2(l, r)
+            converter.push(mix, emit: appendFrame)
+            if writeError != noErr { return }
+        }
+        rateConverter = converter
+        if count > 0 { _ = write(count) }
     }
 
     // No audio route is needed to record silence at the selected output format.
