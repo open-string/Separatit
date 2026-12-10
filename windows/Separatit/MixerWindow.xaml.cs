@@ -36,6 +36,7 @@ public partial class MixerWindow : Window
     private readonly MixerTrack[] tracks;
     private bool quitting;
     private string? displayedStatus;
+    private int displayedInputDelay = -1;
     private bool syncingSwitch;
     private bool finishedTour;
     private string? outputTitle;
@@ -101,6 +102,7 @@ public partial class MixerWindow : Window
             bool windowVisible = IsVisible && WindowState != WindowState.Minimized;
             if (windowVisible)
             {
+                UpdateInputDelay();
                 float peak = audio.SeparationRunning ? audio.TakeInputPeak() : ReadSystemPlaybackPeak();
                 InputLight.Update(peak);
             }
@@ -340,9 +342,21 @@ public partial class MixerWindow : Window
         InstrumentButton.ToolTip = InstrumentButton.Content;
         // The symbols of Segoe Fluent Icons (Segoe MDL2 Assets on Windows 10): keyboard, music note, microphone.
         InputButton.Tag = keyboard ? "\uE765" : midi >= 0 ? "\uE8D6" : "\uE720";
-        InputButton.ToolTip = InputButton.Content;
+        UpdateInputDelay(force: true);
         PluginButton.Visibility = showsInstrument && plugin is not null ? Visibility.Visible : Visibility.Collapsed;
         RefreshRecordingControls();
+    }
+
+    private void UpdateInputDelay(bool force = false)
+    {
+        int frames = jam && input is not null && !recordInputOnly && !sendToCable ? audio.InputDelayFrames : -1;
+        int milliseconds = frames < 0 ? -1 : (int)Math.Round(frames * 1000d / AudioMixer.Rate);
+        if (!force && displayedInputDelay == milliseconds) return;
+        displayedInputDelay = milliseconds;
+        string name = InputButton.Content?.ToString() ?? Text("chooseInput");
+        string detail = milliseconds < 0 ? name : name + "\n" + Text("estimatedInputDelay", milliseconds);
+        InputButton.ToolTip = detail;
+        AutomationProperties.SetHelpText(InputButton, detail);
     }
 
     private void SyncSwitches()

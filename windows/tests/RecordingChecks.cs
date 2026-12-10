@@ -12,6 +12,7 @@ internal static partial class Program
         CheckBlockPump();
         CheckCaptureTimestamps();
         CheckCaptureFormats();
+        double liveDelay = CheckMonitoringBudget();
         var steady = SimulateCapture(48000, 1, jitterMs: 0);
         var jittered = SimulateCapture(48000, 1, jitterMs: 3);
         var fast = SimulateCapture(48000, 1.002, jitterMs: 1);
@@ -32,24 +33,77 @@ internal static partial class Program
             status = "passed",
             recordedAttackAligned = true,
             writesOnlySubmittedFrames = true,
+            simulatedPeakMonitoringMs = liveDelay,
             captureDelayMs = new { steady = steady.MaxDelayMs, jittered = jittered.MaxDelayMs, fast = fast.MaxDelayMs, slow = slow.MaxDelayMs },
             worstStep = new[] { steady, jittered, fast, slow, resampled, gap }.Max(run => run.WorstStep)
         };
     }
 
+    private static double CheckMonitoringBudget()
+    {
+        const int rate = AudioMixer.Rate, packet = 128, block = MonitoringBuffer.MixerFrames;
+        Check(MonitoringBuffer.SelectPeriod(rate, 48, 48, 480) == 96 &&
+              MonitoringBuffer.SelectPeriod(44100, 4, 48, 448) == 92 &&
+              MonitoringBuffer.SelectPeriod(rate, 128, 128, 512) == packet &&
+              MonitoringBuffer.SelectPeriod(rate, 48, 192, 100) == 0, "Invalid WASAPI period negotiation.");
+        const int size = packet * 2;
+        int target = MonitoringBuffer.OutputTarget(packet, size);
+        int ceiling = MonitoringBuffer.OutputCeiling(packet, size);
+        Check(target == 160 && ceiling == 192 && MonitoringBuffer.OutputTarget(packet, packet) == packet,
+            "Monitoring queued more than the allowed render lead.");
+
+        double worst = 0;
+        foreach (int captureRate in new[] { 48000, 44100 })
+        foreach (double ratio in new[] { .998, 1, 1.002 })
+        {
+            var queue = new CaptureQueue(WaveFormat.CreateIeeeFloatWaveFormat(captureRate, 2), -1,
+                MonitoringBuffer.CaptureMarginMs, MonitoringBuffer.MaxCaptureMarginMs, live: true);
+            ISampleProvider source = captureRate == rate ? queue : new WdlResamplingSampleProvider(queue, rate);
+            int capturePacket = captureRate == rate ? packet : 116;
+            var read = new float[block * 2];
+            var packetBytes = new byte[capturePacket * 8];
+            var random = new Random(11);
+            double packetDuration = capturePacket / (captureRate * ratio);
+            double firstCaptured = 0;
+            double nextArrival = packetDuration;
+            for (int played = 0; played < 12 * rate; played += packet)
+            {
+                double now = played / (double)rate + .0013;
+                while (nextArrival <= now)
+                {
+                    queue.Write(packetBytes, capturePacket, false, (long)(firstCaptured * AudioClock.Second));
+                    firstCaptured += packetDuration;
+                    nextArrival = firstCaptured + packetDuration + random.NextDouble() * .0004;
+                }
+                for (int offset = 0; offset < packet; offset += block)
+                {
+                    source.Read(read, 0, read.Length);
+                    if (now <= 1 || queue.LastFrameTime == long.MinValue) continue;
+                    // Include one engine period behind the padding to model the output device.
+                    double lastHeard = now + (ceiling + offset + block - 1) / (double)rate;
+                    worst = Math.Max(worst, (lastHeard - queue.LastFrameTime / (double)AudioClock.Second) * 1000);
+                }
+            }
+            Check(queue.LastFrameTime != long.MinValue && queue.Underruns <= 1,
+                $"Monitoring did not keep up at {captureRate} Hz and clock ratio {ratio}.");
+        }
+        Check(worst <= 12, $"The simulated microphone monitoring path used {worst:F2} ms.");
+        return worst;
+    }
+
     // A note played against a backing attack arrives a round trip later. The take puts them together.
     private static void CheckAlignedTake()
     {
-        const int block = AudioMixer.FramesPerBlock, delay = 1000;
+        const int block = MonitoringBuffer.MixerFrames, delay = 500;
         var aligner = new RecordAligner();
         const long captureEnd = 1_000_000;
         long hearStart = captureEnd + (delay - block + 1) * AudioClock.Second / AudioMixer.Rate;
-        aligner.MeasureDelay(captureEnd, hearStart);
+        aligner.MeasureDelay(captureEnd, hearStart, block);
         Check(aligner.Delay == delay, "Capture and render timestamps produced the wrong delay.");
         var bed = new float[block * 2];
         var live = new float[block * 2];
         var output = new float[block * 2];
-        for (int start = 0; start < block * 12; start += block)
+        for (int start = 0; start < 1200; start += block)
         {
             Array.Clear(bed);
             Array.Clear(live);

@@ -45,7 +45,7 @@ internal sealed class RenderStream : IDisposable
     private readonly AudioClockClient? clock;
     private readonly ulong clockFrequency;
     private readonly AutoResetEvent wake = new(false);
-    private readonly int bufferFrames, periodFrames;
+    private readonly int bufferFrames, periodFrames, targetCeiling, waitMilliseconds;
     private readonly long fallbackLatency;
     private int targetFrames;
     private readonly float[] samples;
@@ -60,21 +60,46 @@ internal sealed class RenderStream : IDisposable
     internal int Channels { get; }
     internal Exception? Error => Volatile.Read(ref failure);
 
-    internal RenderStream(MMDevice device)
+    internal RenderStream(MMDevice device, bool preferLowLatency = false)
     {
         client = device.AudioClient;
         try
         {
-            Channels = client.MixFormat.Channels == 1 ? 1 : 2;
-            long period = Math.Max(client.DefaultDevicePeriod, 3 * Millisecond);
-            client.Initialize(AudioClientShareMode.Shared,
-                AudioClientStreamFlags.EventCallback | AudioClientStreamFlags.AutoConvertPcm | AudioClientStreamFlags.SrcDefaultQuality,
-                Math.Max(60 * Millisecond, 6 * period), 0, WaveFormat.CreateIeeeFloatWaveFormat(AudioMixer.Rate, Channels), Guid.Empty);
+            var mix = client.MixFormat;
+            Channels = mix.Channels == 1 ? 1 : 2;
+            var format = WaveFormat.CreateIeeeFloatWaveFormat(AudioMixer.Rate, Channels);
+            var standard = mix is WaveFormatExtensible extensible ? extensible.ToStandardWaveFormat() : mix;
+            bool nativeFormat = standard.Encoding == WaveFormatEncoding.IeeeFloat && standard.BitsPerSample == 32 &&
+                mix.SampleRate == AudioMixer.Rate && mix.Channels == Channels;
+            int sharedPeriod = 0;
+            var lowLatency = preferLowLatency
+                ? SharedAudioPeriod.TryOpen(device.ID, nativeFormat ? mix : format, out sharedPeriod) : null;
+            long period;
+            if (lowLatency is not null)
+            {
+                client.Dispose();
+                client = lowLatency;
+                period = (long)sharedPeriod * AudioClock.Second / AudioMixer.Rate;
+            }
+            else
+            {
+                period = Math.Max(client.DefaultDevicePeriod, 3 * Millisecond);
+                long duration = preferLowLatency ? 2 * period : Math.Max(60 * Millisecond, 6 * period);
+                client.Initialize(AudioClientShareMode.Shared,
+                    AudioClientStreamFlags.EventCallback | AudioClientStreamFlags.AutoConvertPcm | AudioClientStreamFlags.SrcDefaultQuality,
+                    duration, 0, format, Guid.Empty);
+            }
             client.SetEventHandle(wake.SafeWaitHandle.DangerousGetHandle());
             bufferFrames = client.BufferSize;
-            periodFrames = (int)Math.Clamp(period * AudioMixer.Rate / AudioClock.Second, 64, Math.Max(64, bufferFrames / 3));
-            // Two periods: one playing, one being prepared. A device that runs dry earns one more.
-            targetFrames = Math.Min(bufferFrames, 2 * periodFrames);
+            int reportedFrames = sharedPeriod > 0 ? sharedPeriod : (int)(period * AudioMixer.Rate / AudioClock.Second);
+            periodFrames = preferLowLatency
+                ? Math.Clamp(reportedFrames, 1, bufferFrames)
+                : Math.Clamp(reportedFrames, 64, Math.Max(64, bufferFrames / 3));
+            targetFrames = preferLowLatency
+                ? MonitoringBuffer.OutputTarget(periodFrames, bufferFrames)
+                : Math.Min(bufferFrames, 2 * periodFrames);
+            targetCeiling = preferLowLatency ? MonitoringBuffer.OutputCeiling(periodFrames, bufferFrames) : bufferFrames;
+            waitMilliseconds = preferLowLatency ? Math.Max(2, (int)(2 * period / Millisecond)) : 100;
             fallbackLatency = Math.Min(client.StreamLatency, period);
             samples = new float[bufferFrames * Channels];
             recording = new float[bufferFrames * 2];
@@ -119,10 +144,11 @@ internal sealed class RenderStream : IDisposable
             while (!stopping)
             {
                 // The timeout also covers drivers that skip an event.
-                wake.WaitOne(100);
+                wake.WaitOne(waitMilliseconds);
                 if (stopping) break;
                 int padding = client.CurrentPadding;
-                if (padding == 0 && targetFrames + periodFrames <= bufferFrames) targetFrames += periodFrames;
+                if (padding == 0)
+                    targetFrames = Math.Min(targetCeiling, targetFrames + periodFrames);
                 int frames = targetFrames - padding;
                 if (frames <= 0) continue;
                 ReadClock(padding);
@@ -200,19 +226,25 @@ internal sealed class CaptureStream : IDisposable
     internal CaptureStream(MMDevice device, bool loopback, int channel)
     {
         this.device = device;
-        client = device.AudioClient;
+        int sharedPeriod = 0;
+        var lowLatency = loopback ? null : SharedAudioPeriod.TryOpen(device.ID, null, out sharedPeriod);
+        client = lowLatency ?? device.AudioClient;
         try
         {
             UsesVirtualCable = !loopback && VBCable.IsBasicAdapter(device);
             var format = client.MixFormat;
             frameBytes = format.BlockAlign;
             rate = format.SampleRate;
-            wait = loopback ? 10 : 100;
+            wait = loopback ? 10 : sharedPeriod > 0 ? Math.Max(2, 2000 * sharedPeriod / rate) : 20;
             // Backing latency does not affect timing because the backing is what the player hears.
-            Queue = loopback ? new CaptureQueue(format, channel, 15, 120) : new CaptureQueue(format, channel, 4, 40);
+            Queue = loopback ? new CaptureQueue(format, channel, 15, 120)
+                : new CaptureQueue(format, channel, MonitoringBuffer.CaptureMarginMs, MonitoringBuffer.MaxCaptureMarginMs, live: true);
             Source = AudioMixer.AtMixRate(Queue);
-            var flags = loopback ? AudioClientStreamFlags.Loopback : AudioClientStreamFlags.EventCallback;
-            client.Initialize(AudioClientShareMode.Shared, flags, 100 * Millisecond, 0, format, Guid.Empty);
+            if (lowLatency is null)
+            {
+                var flags = loopback ? AudioClientStreamFlags.Loopback : AudioClientStreamFlags.EventCallback;
+                client.Initialize(AudioClientShareMode.Shared, flags, (loopback ? 100 : 20) * Millisecond, 0, format, Guid.Empty);
+            }
             if (!loopback) client.SetEventHandle(wake.SafeWaitHandle.DangerousGetHandle());
             captureClient = client.AudioCaptureClient;
             packet = new byte[client.BufferSize * frameBytes];
@@ -250,9 +282,9 @@ internal sealed class CaptureStream : IDisposable
                     }
                     finally { captureClient.ReleaseBuffer(frames); }
                     // A missing device timestamp is approximated from the packet's arrival.
-                    long first = (flags & AudioClientBufferFlags.TimestampError) == 0 && AudioClock.IsRecent(time, arrived)
-                        ? time : arrived - frames * AudioClock.Second / rate;
-                    Queue.Write(packet, frames, silent, first, (flags & AudioClientBufferFlags.DataDiscontinuity) != 0);
+                    bool reliableTime = (flags & AudioClientBufferFlags.TimestampError) == 0 && AudioClock.IsRecent(time, arrived);
+                    long first = reliableTime ? time : arrived - frames * AudioClock.Second / rate;
+                    Queue.Write(packet, frames, silent, first, (flags & AudioClientBufferFlags.DataDiscontinuity) != 0, reliableTime);
                 }
             }
         }

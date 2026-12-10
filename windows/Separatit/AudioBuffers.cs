@@ -21,6 +21,29 @@ internal static class AudioClock
         timestamp > 0 && timestamp >= now - Second && timestamp <= now + Second;
 }
 
+internal static class MonitoringBuffer
+{
+    internal const int MixerFrames = 64;
+    internal const int CaptureMarginMs = 1;
+    internal const int MaxCaptureMarginMs = 2;
+
+    internal static int SelectPeriod(int rate, int fundamental, int minimum, int maximum)
+    {
+        if (fundamental <= 0 || minimum <= 0 || maximum < minimum) return 0;
+        // Periods below 2 ms leave less scheduling margin than a mixer block.
+        int target = Math.Max(minimum, (rate + 499) / 500);
+        int rounded = (int)(((long)target + fundamental - 1) / fundamental * fundamental);
+        int chosen = Math.Min(rounded, maximum / fundamental * fundamental);
+        return chosen >= minimum ? chosen : 0;
+    }
+
+    internal static int OutputTarget(int period, int capacity) =>
+        Math.Min(capacity, period + Math.Min(period / 4, AudioMixer.Rate / 1000));
+
+    internal static int OutputCeiling(int period, int capacity) =>
+        Math.Min(capacity, period + Math.Min(period / 2, AudioMixer.Rate * 2 / 1000));
+}
+
 // One capture endpoint reduced to stereo float at its own rate. The capture thread
 // writes packets and the render thread reads them. The reader keeps a small cushion
 // for late packets. A small continuous rate adjustment limits clock drift without
@@ -33,6 +56,7 @@ internal sealed class CaptureQueue : ISampleProvider
     private readonly SampleType type;
     private readonly int frameBytes, leftOffset, rightOffset, rate;
     private readonly int capacity, windowFrames, marginStep, marginLimit;
+    private readonly bool live;
     private readonly float[] ring;
     private readonly long[] frameTimes;
     private readonly StereoContinuity continuity;
@@ -40,7 +64,8 @@ internal sealed class CaptureQueue : ISampleProvider
     private long written, read, requested;
     private long lowest = long.MaxValue;
     private int windowRead, target = -1;
-    private double phase, ratio = 1;
+    private double phase, bufferCorrection, clockRatio = 1;
+    private long clockFrame, clockTime = long.MinValue;
     private long underrunAt = -1;
     private bool primed, jumped;
 
@@ -52,8 +77,9 @@ internal sealed class CaptureQueue : ISampleProvider
     internal long LastFrameTime { get; private set; } = long.MinValue;
 
     // channel < 0 takes the first two channels, otherwise one channel on both sides.
-    internal CaptureQueue(WaveFormat format, int channel, int marginMs, int marginLimitMs)
+    internal CaptureQueue(WaveFormat format, int channel, int marginMs, int marginLimitMs, bool live = false)
     {
+        this.live = live;
         var standard = format is WaveFormatExtensible extensible ? extensible.ToStandardWaveFormat() : format;
         type = (standard.Encoding, standard.BitsPerSample) switch
         {
@@ -78,13 +104,13 @@ internal sealed class CaptureQueue : ISampleProvider
         frameTimes = new long[capacity];
         continuity = new StereoContinuity(rate);
         windowFrames = rate / 2;
-        marginStep = rate * 3 / 1000;
+        marginStep = rate * (live ? 1 : 3) / 1000;
         margin = rate * marginMs / 1000;
         marginLimit = rate * marginLimitMs / 1000;
     }
 
     // `time` is the capture time of the packet's first frame, or long.MinValue.
-    internal void Write(byte[] data, int frames, bool silent, long time, bool discontinuity = false)
+    internal void Write(byte[] data, int frames, bool silent, long time, bool discontinuity = false, bool reliableTime = true)
     {
         if (frames <= 0) return;
         lock (gate)
@@ -94,7 +120,9 @@ internal sealed class CaptureQueue : ISampleProvider
                 read = written;
                 primed = false;
                 jumped = true;
+                clockTime = long.MinValue;
             }
+            if (live && reliableTime && time != long.MinValue) TrackClock(time);
             packetFrames = Math.Max(packetFrames - rate / 1000, frames);
             for (int frame = 0; frame < frames; frame++)
             {
@@ -120,6 +148,20 @@ internal sealed class CaptureQueue : ISampleProvider
         }
     }
 
+    private void TrackClock(long time)
+    {
+        if (clockTime != long.MinValue)
+        {
+            long elapsed = time - clockTime;
+            if (elapsed >= 0 && elapsed < AudioClock.Second / 20) return;
+            double measured = (written - clockFrame) * (double)AudioClock.Second / (elapsed * (double)rate);
+            if (measured is > .99 and < 1.01)
+                clockRatio += (measured - clockRatio) * .35;
+        }
+        clockFrame = written;
+        clockTime = time;
+    }
+
     public int Read(float[] buffer, int offset, int count)
     {
         int frames = count / 2;
@@ -129,34 +171,39 @@ internal sealed class CaptureQueue : ISampleProvider
         {
             requested += frames;
             long level = written - read;
-            if (primed && level > frames + margin + 3L * packetFrames)
+            if (primed && level > frames + margin + (live ? 2L : 3L) * packetFrames)
             {
                 primed = false;
                 jumped = true;
             }
             if (!primed)
             {
-                // Wait for a whole packet beyond the cushion, so the next packet is not already late.
-                long keep = frames + margin + packetFrames;
+                // Half a packet covers the phase difference between capture and render events.
+                long keep = margin + (live ? Math.Max(frames, packetFrames) + packetFrames / 2 : frames + packetFrames);
+                // Input that kept arriving right after a gap means the cushion was too small.
+                if (packetFrames > 0 && level >= keep && underrunAt >= 0 && requested - underrunAt < rate / 10)
+                {
+                    keep -= margin;
+                    margin = Math.Min(marginLimit, margin + marginStep);
+                    keep += margin;
+                    underrunAt = -1;
+                }
                 if (packetFrames == 0 || level < keep)
                 {
                     continuity.Fill(output, 0);
                     LastFrameTime = long.MinValue;
                     return count;
                 }
-                // Input that kept arriving right after a gap means the cushion was too small.
-                if (underrunAt >= 0 && requested - underrunAt < rate / 10)
-                    margin = Math.Min(marginLimit, margin + marginStep);
                 underrunAt = -1;
                 // Older input would only add delay.
-                level = Math.Min(level, frames + margin + packetFrames);
+                level = Math.Min(level, keep);
                 read = written - level;
                 primed = true;
                 lowest = long.MaxValue;
                 windowRead = 0;
                 target = -1;
                 phase = 0;
-                ratio = 1;
+                bufferCorrection = 0;
             }
 
             lowest = Math.Min(lowest, level - frames);
@@ -165,12 +212,13 @@ internal sealed class CaptureQueue : ISampleProvider
                 if (target < 0) target = (int)Math.Clamp(lowest, margin, (long)margin + packetFrames);
                 long error = lowest - target;
                 // Account for normal variation in how capture packets and render reads overlap.
-                ratio = Math.Abs(error) <= rate / 1000 ? 1 : 1 + Math.Clamp(error / (double)rate, -.005, .005);
-                if (ratio != 1) RateCorrections++;
+                bufferCorrection = Math.Abs(error) <= rate / 1000 ? 0 : Math.Clamp(error / (double)rate, -.005, .005);
+                if (bufferCorrection != 0) RateCorrections++;
                 lowest = long.MaxValue;
                 windowRead = 0;
             }
 
+            double ratio = clockRatio + bufferCorrection;
             int valid = level == 0 ? 0 : (int)Math.Clamp(Math.Floor((level - 1 - phase) / ratio) + 1, 0, frames);
             for (int frame = 0; frame < valid; frame++)
             {
@@ -231,23 +279,33 @@ internal sealed class CaptureQueue : ISampleProvider
 
 // Splits each device request into fixed mixer blocks. The renderer gets the stream
 // frame where its block starts, so it can ask the device when that frame is heard.
-internal sealed class BlockPump(int channels, Action<float[], float[], long> render)
+internal sealed class BlockPump
 {
-    private const int Block = AudioMixer.FramesPerBlock;
-    private readonly float[] block = new float[Block * 2];
-    private readonly float[] take = new float[Block * 2];
-    private int used = Block;
+    private readonly int channels, framesPerBlock;
+    private readonly Action<float[], float[], long> render;
+    private readonly float[] block, take;
+    private int used;
+
+    internal BlockPump(int channels, Action<float[], float[], long> render, int framesPerBlock = AudioMixer.FramesPerBlock)
+    {
+        this.channels = channels;
+        this.render = render;
+        this.framesPerBlock = framesPerBlock;
+        block = new float[framesPerBlock * 2];
+        take = new float[framesPerBlock * 2];
+        used = framesPerBlock;
+    }
 
     internal void Fill(float[] output, float[] recording, int frames, long streamFrame)
     {
         for (int frame = 0; frame < frames;)
         {
-            if (used == Block)
+            if (used == framesPerBlock)
             {
                 render(block, take, streamFrame + frame);
                 used = 0;
             }
-            int count = Math.Min(Block - used, frames - frame);
+            int count = Math.Min(framesPerBlock - used, frames - frame);
             if (channels == 2) Array.Copy(block, used * 2, output, frame * 2, count * 2);
             else
                 for (int i = 0; i < count; i++)
@@ -289,14 +347,15 @@ internal sealed class RecordAligner
         fading = FadeFrames;
     }
 
-    internal void MeasureDelay(long lastCaptured, long firstHeard)
+    internal int MeasureDelay(long lastCaptured, long firstHeard, int framesPerBlock)
     {
-        if (lastCaptured == long.MinValue) return;
-        double frames = (firstHeard - lastCaptured) * (double)AudioMixer.Rate / AudioClock.Second + AudioMixer.FramesPerBlock - 1;
-        if (frames <= 0 || frames > MaxDelay) return;
+        if (lastCaptured == long.MinValue) return -1;
+        double frames = (firstHeard - lastCaptured) * (double)AudioMixer.Rate / AudioClock.Second + framesPerBlock - 1;
+        if (frames <= 0 || frames > MaxDelay) return -1;
         estimate = estimate < 0 ? frames : estimate + (frames - estimate) * .05;
         int delay = (int)Math.Round(estimate);
         if (!measured || Math.Abs(delay - Delay) > AudioMixer.Rate / 500) SetDelay(delay);
+        return delay;
     }
 
     // `bed` is everything the player heard except the live input; all post-master, before clipping.
