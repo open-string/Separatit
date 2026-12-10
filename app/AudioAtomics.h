@@ -13,6 +13,15 @@ static inline void separatit_atomic_store(uint64_t *storage, uint64_t value) {
     __atomic_store_n(storage, value, __ATOMIC_RELAXED);
 }
 
+// A queue cursor is published after the samples it covers, and read before them.
+static inline uint64_t separatit_atomic_load_acquire(const uint64_t *storage) {
+    return __atomic_load_n(storage, __ATOMIC_ACQUIRE);
+}
+
+static inline void separatit_atomic_store_release(uint64_t *storage, uint64_t value) {
+    __atomic_store_n(storage, value, __ATOMIC_RELEASE);
+}
+
 static inline uint64_t separatit_atomic_exchange(uint64_t *storage, uint64_t value) {
     return __atomic_exchange_n(storage, value, __ATOMIC_RELAXED);
 }

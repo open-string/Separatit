@@ -48,6 +48,7 @@ public partial class MixerWindow : Window
     private string? output, isolation, input;
     private bool sendToCable, installingCable;
     private bool recordInputOnly;
+    private bool exclusiveAudio;
     private int channel, midi = -1;
     private bool keyboard;
     private string appearance = "System";
@@ -237,7 +238,8 @@ public partial class MixerWindow : Window
     }
 
     private Route CurrentRoute() => new(0, CaptureEndpoint, headphoneOutput ?? output ?? systemPlaybackOutput?.Id,
-        separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine, Tier: Tier, RecordInputOnly: recordInputOnly);
+        separate, jam, input, channel, midi, keyboard, plugin, sendToCable, typing.DrumKit, Engine, Tier: Tier, RecordInputOnly: recordInputOnly,
+        ExclusiveAudio: exclusiveAudio);
 
     private async Task ApplyRoute()
     {
@@ -534,6 +536,15 @@ public partial class MixerWindow : Window
             monitoring.IsCheckable = true;
             monitoring.ToolTip = Text("monitorInstrumentInputHelp");
             AutomationProperties.SetHelpText(monitoring, Text("monitorInstrumentInputHelp"));
+        }
+        // The output is only taken while system playback already arrives through the mixer.
+        bool offersExclusive = !sendToCable && (input is not null || ((midi >= 0 || keyboard) && CaptureEndpoint is not null));
+        if (offersExclusive)
+        {
+            var exclusive = Add(menu, Text("exclusiveAudio"), ToggleExclusiveAudio, exclusiveAudio);
+            exclusive.IsCheckable = true;
+            exclusive.ToolTip = Text("exclusiveAudioHelp");
+            AutomationProperties.SetHelpText(exclusive, Text("exclusiveAudioHelp"));
             menu.Items.Add(new Separator());
         }
         Add(menu, Text("noInput"), () => SetInput(null, 0, -1, Text("chooseInput")), input is null && midi < 0 && !keyboard);
@@ -570,6 +581,14 @@ public partial class MixerWindow : Window
         if (changing) return;
         await EditRoute(() => recordInputOnly = !recordInputOnly);
         SaveSettings();
+    }
+
+    private async Task ToggleExclusiveAudio()
+    {
+        if (changing) return;
+        await EditRoute(() => exclusiveAudio = !exclusiveAudio);
+        SaveSettings();
+        if (exclusiveAudio && audio.ExclusiveUnavailable) ShowNotice(Text("exclusiveAudioUnavailable"));
     }
 
     private async Task SetInput(string? endpoint, int selectedChannel, int midiDevice, string name)
@@ -952,7 +971,8 @@ public partial class MixerWindow : Window
     private static string LegacySettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Seperatit", "settings.json");
     private record Preferences(string Appearance, string? Output, string? Isolation, string? Language, bool? Tray,
         bool? SynthDrums = null, bool PreferCpu = false, bool FinishedTour = false, string? Engine = null,
-        int? MasterVolume = null, bool MasterMuted = false, bool KeepOnTop = false, string? Tier = null, bool RecordInputOnly = false);
+        int? MasterVolume = null, bool MasterMuted = false, bool KeepOnTop = false, string? Tier = null, bool RecordInputOnly = false,
+        bool ExclusiveAudio = false);
 
     internal static string? SavedLanguage()
     {
@@ -979,6 +999,7 @@ public partial class MixerWindow : Window
             finishedTour = data.FinishedTour;
             showInTray = data.Tray ?? true;
             recordInputOnly = data.RecordInputOnly;
+            exclusiveAudio = data.ExclusiveAudio;
             PinButton.IsChecked = data.KeepOnTop;
             Engine = data.Engine switch
             {
@@ -1012,7 +1033,8 @@ public partial class MixerWindow : Window
             try
             {
                 var preferences = new Preferences(appearance, output, isolation, labels.Code, showInTray, typing.DrumKit,
-                    Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted, Topmost, Tier.ToString(), recordInputOnly);
+                    Engine == EngineMode.Cpu, finishedTour, Engine.ToString(), masterLevel.Volume, masterLevel.Muted, Topmost, Tier.ToString(), recordInputOnly,
+                    exclusiveAudio);
                 File.WriteAllText(temp, System.Text.Json.JsonSerializer.Serialize(preferences));
                 File.Move(temp, settingsFile, true);
             }

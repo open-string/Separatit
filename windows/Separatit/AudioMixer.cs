@@ -14,9 +14,15 @@ namespace Separatit;
 internal record Route(uint Process, string? IsolationEndpoint, string? Output, bool Separate,
     bool Jam, string? Input, int InputChannel, int MidiDevice, bool ComputerKeys, VstInstrument? Instrument, bool SendToCable,
     bool SynthDrums = false, EngineMode Engine = EngineMode.Automatic, bool RedirectPlayer = false,
-    SeparationTier Tier = SeparationTier.Automatic, bool RecordInputOnly = false)
+    SeparationTier Tier = SeparationTier.Automatic, bool RecordInputOnly = false, bool ExclusiveAudio = false)
 {
     internal bool HardwareMonitoredInput => RecordInputOnly && Jam && Input is not null && !SendToCable;
+    internal bool PlaysInstrument => Jam && (ComputerKeys || MidiDevice >= 0);
+    internal bool ExclusiveInput => ExclusiveAudio && Jam && Input is not null && !SendToCable;
+    // No other app can play on a device that is open in exclusive mode. Take the output
+    // only while their sound already reaches it through this mixer.
+    internal bool ExclusiveOutput => ExclusiveAudio && IsolationEndpoint is not null && !SendToCable &&
+        (PlaysInstrument || (Jam && Input is not null && !RecordInputOnly));
     internal bool HasMonitor => IsolationEndpoint is not null || SendToCable;
     internal bool RendersAudio => Separate || HasMonitor ||
         (Jam && (Input is not null || ComputerKeys || MidiDevice >= 0));
@@ -86,6 +92,8 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
     internal event Action<OutputRecording>? RecordingInterrupted;
     internal string? ActiveDevice { get; private set; }
     internal int LatencyMilliseconds { get; private set; }
+    // Whether the running route got the exclusive streams it asked for.
+    internal volatile bool ExclusiveUnavailable;
 
     internal void SetTrack(int index, int volume, bool mute)
     {
@@ -260,7 +268,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             using var virtualSource = route.CaptureEndpoint(processLoopback)
                 ? new CaptureStream(devices.GetDevice(route.IsolationEndpoint!), true, -1) : null;
             using var input = route.Jam && route.Input is not null
-                ? new CaptureStream(devices.GetDevice(route.Input), false, route.InputChannel) : null;
+                ? new CaptureStream(devices.GetDevice(route.Input), false, route.InputChannel, route.ExclusiveInput) : null;
             using var keyboard = route.Jam && route.MidiDevice >= 0 ? new MidiIn(route.MidiDevice) : null;
             if (route.Jam && (route.ComputerKeys || keyboard is not null) && route.SynthDrums)
             {
@@ -290,7 +298,15 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
                 : null;
             if (device is not null && (device.ID == route.IsolationEndpoint || VBCable.IsSameCable(devices, device, route.IsolationEndpoint)))
                 throw new InvalidOperationException("Choose a different monitor output to prevent an audio loop.");
-            using var output = device is null ? null : new RenderStream(device, preferLowLatency: input is not null && !route.SendToCable);
+            using var output = device is null ? null : new RenderStream(device,
+                preferLowLatency: (input is not null || route.PlaysInstrument) && !route.SendToCable, exclusive: route.ExclusiveOutput);
+            ExclusiveUnavailable = (route.ExclusiveInput && input is { Exclusive: false }) ||
+                (route.ExclusiveOutput && output is { Exclusive: false });
+            if (output is not null && (input is not null || route.PlaysInstrument))
+            {
+                var capture = input is null ? "none" : input.Exclusive ? "exclusive" : "shared";
+                Diagnostics.Record($"monitor, output={(output.Exclusive ? "exclusive" : "shared")}, period_frames={output.PeriodFrames}, input={capture}");
+            }
             if (playConnectionCue && split != IntPtr.Zero && device is not null && !route.SendToCable && !VBCable.IsBasicAdapter(device))
                 cue = NativeAudio.sep_connection_cue_open(NativeAudio.sep_split_delay(split));
             bool twoTrack = route.SendToCable && output is { Channels: 2 };
@@ -320,6 +336,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
             Volatile.Write(ref inputPeak, 0);
             Volatile.Write(ref inputDelayFrames, -1);
             SeparationRunning = false;
+            ExclusiveUnavailable = false;
             if (!cancellationToken.IsCancellationRequested) InterruptRecording(Volatile.Read(ref recording));
             ActiveDevice = null;
             if (cue != IntPtr.Zero) NativeAudio.sep_connection_cue_close(cue);
@@ -340,7 +357,10 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         CaptureStream? loopback, CaptureStream? input, RenderStream? output, bool twoTrack, PlayerRouting.MonitorRoute? player,
         TaskCompletionSource ready, CancellationToken token)
     {
-        int blockFrames = input is null ? Block : MonitoringBuffer.MixerFrames;
+        // An exclusive device takes one whole buffer each period, so the mixer renders exactly that.
+        int blockFrames = output is { Exclusive: true } ? output.PeriodFrames
+            : input is not null ? MonitoringBuffer.MixerFrames
+            : route.PlaysInstrument && !route.SendToCable ? MonitoringBuffer.InstrumentFrames : Block;
         float meterDecay = MathF.Pow(.90f, blockFrames / (float)Block);
         var dry = new float[blockFrames * 2];
         var left = new float[blockFrames];
@@ -524,6 +544,7 @@ internal sealed class AudioMixer(PlayerRouting playerRouting) : IDisposable
         while (!token.IsCancellationRequested)
         {
             if (output.Error is { } failure) ExceptionDispatchInfo.Throw(failure);
+            output.FollowEndpointVolume();
             token.WaitHandle.WaitOne(20);
         }
     }

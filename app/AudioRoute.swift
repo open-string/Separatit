@@ -139,8 +139,14 @@ final class AudioRoute {
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var aggregate = AudioObjectID(kAudioObjectUnknown)
     private var proc: AudioDeviceIOProcID?
+    // While an instrument is monitored, the tap feeds the model from a device of its own.
+    private var captureAggregate = AudioObjectID(kAudioObjectUnknown)
+    private var captureProc: AudioDeviceIOProcID?
+    private var nextCaptureTime: Double?
+    private let separatesCapture: Bool
     private var renderer: StemRender?
     private let callbacks = AtomicUInt64()
+    private let timingOfMonitor = AtomicUInt64()
     private var captureChannel: Int?
     private var legacyOutput: LegacySystemOutput?
     private var instrumentChannel: Int?
@@ -192,6 +198,12 @@ final class AudioRoute {
             loopback = nil
         }
 
+        // An aggregate device that holds a tap reports 1024 frames of safety offset on its input and
+        // on its output. The live instrument stays on a device without one.
+        // `defaults write <bundle id> SingleMonitorDevice -bool YES` restores the one-device route, to compare.
+        separatesCapture = tapProcesses != nil && request.practice != nil
+            && !UserDefaults.standard.bool(forKey: "SingleMonitorDevice")
+
         let inputScope = kAudioObjectPropertyScopeInput
         let outputScope = kAudioObjectPropertyScopeOutput
         var inputCount = output.inputs
@@ -218,15 +230,7 @@ final class AudioRoute {
         }
 
         do {
-            var properties: [String: Any] = [
-                kAudioAggregateDeviceNameKey: "Separatit",
-                kAudioAggregateDeviceUIDKey: "app.sonicanvas.stemmixer." + UUID().uuidString,
-                kAudioAggregateDeviceIsPrivateKey: true,
-                kAudioAggregateDeviceIsStackedKey: false,
-                kAudioAggregateDeviceMainSubDeviceKey: output.uid,
-                kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: output.uid, kAudioSubDeviceDriftCompensationKey: 0]]
-                    + inputDevices.map { [kAudioSubDeviceUIDKey: $0.uid, kAudioSubDeviceDriftCompensationKey: 1] },
-            ]
+            var tapUID: String?
             if let tapProcesses {
                 var descriptionUID: NSString?
                 let status = SeparatitCreateProcessTap(tapProcesses.map(NSNumber.init(value:)), request.source == .system, true,
@@ -235,37 +239,41 @@ final class AudioRoute {
                 guard let uid = HAL.string(tap, kAudioTapPropertyUID) ?? descriptionUID as String? else {
                     throw RouteError.coreAudio(.connectCapture, suggestsPermission: false)
                 }
-                // A tap and the playback device can use different clocks.
-                properties[kAudioAggregateDeviceTapListKey] = [[kAudioSubTapUIDKey: uid, kAudioSubTapDriftCompensationKey: 1]]
-                properties[kAudioAggregateDeviceTapAutoStartKey] = true
-                // HAL appends tap channels after all subdevice input streams.
+                tapUID = uid
+            }
+            // HAL appends tap channels after all subdevice input streams.
+            if separatesCapture {
+                captureChannel = output.inputs
+                captureAggregate = try createAggregate(output: output, inputs: [], tapUID: tapUID)
+                try awaitChannels(captureAggregate, outputs: output.outputs, inputs: output.inputs + 2)
+            } else if tapUID != nil {
                 captureChannel = inputCount
                 inputCount += 2
             }
-            try check(AudioHardwareCreateAggregateDevice(properties as CFDictionary, &aggregate), .connectOutput)
-
-            var ready = false
-            for _ in 0..<80 {
-                ready = HAL.channelCount(aggregate, scope: outputScope) >= output.outputs
-                    && HAL.channelCount(aggregate, scope: inputScope) >= inputCount
-                if ready { break }
-                Thread.sleep(forTimeInterval: 0.025)
-            }
-            guard ready else { throw RouteError.noChannels }
+            aggregate = try createAggregate(output: output, inputs: inputDevices, tapUID: separatesCapture ? nil : tapUID)
+            try awaitChannels(aggregate, outputs: output.outputs, inputs: inputCount)
 
             let stereo = splitVirtualTracks ? (0, 1) : HAL.stereoChannels(output.id)
             leftChannel = stereo.0 < output.outputs ? stereo.0 : 0
             rightChannel = output.outputs < 2 ? nil : (stereo.1 < output.outputs ? stereo.1 : 1)
             if rightChannel == leftChannel { rightChannel = leftChannel == 0 ? 1 : 0 }
-            try validateFormat(inputScope)
-            try validateFormat(outputScope)
+            try validateFormat(aggregate, inputScope)
+            try validateFormat(aggregate, outputScope)
             let rate = HAL.read(aggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) ?? 0
             guard (8_000...384_000).contains(rate) else { throw RouteError.unsupportedRate }
             outputRate = rate
+            if separatesCapture {
+                // Both devices follow the output's clock, so the mix crosses between them at one rate.
+                try validateFormat(captureAggregate, inputScope)
+                guard HAL.read(captureAggregate, kAudioDevicePropertyNominalSampleRate, initial: Float64(0)) == rate else {
+                    throw RouteError.unsupportedRate
+                }
+                configureBuffer(captureAggregate, rate: rate, framesAt48k: 256)
+            }
             if case .audio = request.practice {
-                configureMonitorBuffer(rate: rate, framesAt48k: 64)
+                configureBuffer(aggregate, rate: rate, framesAt48k: 64)
             } else if request.practice?.midiInstrument != nil {
-                configureMonitorBuffer(rate: rate, framesAt48k: 128)
+                configureBuffer(aggregate, rate: rate, framesAt48k: 128)
             }
             jamGain = JamGain(level: controls.jamTarget, rate: rate)
             if let instrument = request.practice?.midiInstrument {
@@ -288,18 +296,30 @@ final class AudioRoute {
             if captureChannel != nil {
                 renderer = try StemRender(rate: Int(rate.rounded()), model: models.acquire(request.tier),
                                           controls: controls, meters: meters, monitorTransition: playbackMonitor,
-                                          playConnectionCue: playConnectionCue)
+                                          playConnectionCue: playConnectionCue, playsOnAnotherCallback: separatesCapture)
             }
 
             guard stillCurrent() else { throw CancellationError() }
-            let callback: AudioDeviceIOProc = { _, _, input, _, output, _, context in
+            let callback: AudioDeviceIOProc = { _, _, input, inputTime, output, outputTime, context in
                 guard let context else { return noErr }
                 Unmanaged<AudioRoute>.fromOpaque(context).takeUnretainedValue()
-                    .render(input, output)
+                    .render(input, output, inputTime, outputTime)
                 return noErr
             }
-            try check(AudioDeviceCreateIOProcID(aggregate, callback, Unmanaged.passUnretained(self).toOpaque(), &proc), .prepareProcessing)
-            try check(AudioDeviceStart(aggregate, proc), .startProcessing, permission: tapProcesses != nil)
+            let context = Unmanaged.passUnretained(self).toOpaque()
+            if separatesCapture {
+                let capture: AudioDeviceIOProc = { _, _, input, _, output, outputTime, context in
+                    guard let context else { return noErr }
+                    Unmanaged<AudioRoute>.fromOpaque(context).takeUnretainedValue().capture(input, output, outputTime)
+                    return noErr
+                }
+                try check(AudioDeviceCreateIOProcID(captureAggregate, capture, context, &captureProc), .prepareProcessing)
+            }
+            try check(AudioDeviceCreateIOProcID(aggregate, callback, context, &proc), .prepareProcessing)
+            if let captureProc {
+                try check(AudioDeviceStart(captureAggregate, captureProc), .startProcessing, permission: true)
+            }
+            try check(AudioDeviceStart(aggregate, proc), .startProcessing, permission: tapProcesses != nil && !separatesCapture)
             // Redirect playback once the mixer can deliver audio to the monitor device.
             try legacyOutput?.start()
         } catch {
@@ -319,6 +339,28 @@ final class AudioRoute {
     var stepP95: Double { renderer?.stepP95 ?? 0 }
     var stepBudget: Double { renderer?.stepBudget ?? 0 }
     var recordingFailed: Bool { recordingError.load() }
+
+    /// What the live instrument waits between the input and output buffers of its callback, in frames.
+    /// The devices' own latency comes on top.
+    var monitorTiming: (block: Int, inputToOutput: Int)? {
+        let timing = timingOfMonitor.load()
+        return timing == 0 ? nil : (Int(timing >> 32), Int(timing & 0xFFFF_FFFF))
+    }
+
+    /// For the log, once the instrument's callback has run: its buffer, the wait above, and the device's safety offsets.
+    var monitorReport: String? {
+        guard let timing = monitorTiming, outputRate > 0, aggregate != kAudioObjectUnknown else { return nil }
+        func safety(_ scope: AudioObjectPropertyScope) -> UInt32 {
+            var property = HAL.address(kAudioDevicePropertySafetyOffset, scope: scope)
+            var frames: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            return AudioObjectGetPropertyData(aggregate, &property, 0, nil, &size, &frames) == noErr ? frames : 0
+        }
+        return String(format: "buffer %d, input to output %d frames (%.1f ms at %.0f Hz), safety offsets %u in and %u out, system audio %@",
+                      timing.block, timing.inputToOutput, Double(timing.inputToOutput) * 1000 / outputRate, outputRate,
+                      safety(kAudioObjectPropertyScopeInput), safety(kAudioObjectPropertyScopeOutput),
+                      separatesCapture ? "on its own device" : captureChannel == nil ? "off" : "on the same device")
+    }
     var recordsStereo: Bool { rightChannel != nil }
 
     func attachRecording(_ take: OutputRecording) -> Bool {
@@ -354,10 +396,16 @@ final class AudioRoute {
             AudioDeviceDestroyIOProcID(aggregate, proc)
             self.proc = nil
         }
-        if aggregate != kAudioObjectUnknown {
-            AudioHardwareDestroyAggregateDevice(aggregate)
-            aggregate = kAudioObjectUnknown
+        if let captureProc {
+            AudioDeviceStop(captureAggregate, captureProc)
+            AudioDeviceDestroyIOProcID(captureAggregate, captureProc)
+            self.captureProc = nil
         }
+        for device in [aggregate, captureAggregate] where device != kAudioObjectUnknown {
+            AudioHardwareDestroyAggregateDevice(device)
+        }
+        aggregate = kAudioObjectUnknown
+        captureAggregate = kAudioObjectUnknown
         if #available(macOS 14.4, *), tap != kAudioObjectUnknown {
             AudioHardwareDestroyProcessTap(tap)
             tap = kAudioObjectUnknown
@@ -366,21 +414,51 @@ final class AudioRoute {
         midiMonitor = nil
     }
 
-    private func configureMonitorBuffer(rate: Double, framesAt48k: Double) {
+    /// A private device on the output's clock, with the inputs or the tap that one callback reads.
+    private func createAggregate(output: AudioEndpoint, inputs: [AudioEndpoint], tapUID: String?) throws -> AudioObjectID {
+        var properties: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "Separatit",
+            kAudioAggregateDeviceUIDKey: "app.sonicanvas.stemmixer." + UUID().uuidString,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceMainSubDeviceKey: output.uid,
+            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: output.uid, kAudioSubDeviceDriftCompensationKey: 0]]
+                + inputs.map { [kAudioSubDeviceUIDKey: $0.uid, kAudioSubDeviceDriftCompensationKey: 1] },
+        ]
+        if let tapUID {
+            // A tap and the playback device can use different clocks.
+            properties[kAudioAggregateDeviceTapListKey] = [[kAudioSubTapUIDKey: tapUID, kAudioSubTapDriftCompensationKey: 1]]
+            properties[kAudioAggregateDeviceTapAutoStartKey] = true
+        }
+        var device = AudioObjectID(kAudioObjectUnknown)
+        try check(AudioHardwareCreateAggregateDevice(properties as CFDictionary, &device), .connectOutput)
+        return device
+    }
+
+    private func awaitChannels(_ device: AudioObjectID, outputs: Int, inputs: Int) throws {
+        for _ in 0..<80 {
+            if HAL.channelCount(device, scope: kAudioObjectPropertyScopeOutput) >= outputs
+                && HAL.channelCount(device, scope: kAudioObjectPropertyScopeInput) >= inputs { return }
+            Thread.sleep(forTimeInterval: 0.025)
+        }
+        throw RouteError.noChannels
+    }
+
+    private func configureBuffer(_ device: AudioObjectID, rate: Double, framesAt48k: Double) {
         // Keep smaller buffers and let fixed-size drivers use their default.
-        guard let current = HAL.read(aggregate, kAudioDevicePropertyBufferFrameSize, initial: UInt32(0)),
-              let range = HAL.read(aggregate, kAudioDevicePropertyBufferFrameSizeRange, initial: AudioValueRange()),
+        guard let current = HAL.read(device, kAudioDevicePropertyBufferFrameSize, initial: UInt32(0)),
+              let range = HAL.read(device, kAudioDevicePropertyBufferFrameSizeRange, initial: AudioValueRange()),
               range.mMinimum >= 1, range.mMinimum <= range.mMaximum else { return }
         let target = exp2(round(log2(rate * framesAt48k / 48_000)))
         let frames = max(ceil(range.mMinimum), min(target, floor(range.mMaximum)))
         guard frames >= 1, frames < Double(current) else { return }
         var preferred = UInt32(frames)
         var property = HAL.address(kAudioDevicePropertyBufferFrameSize)
-        AudioObjectSetPropertyData(aggregate, &property, 0, nil, UInt32(MemoryLayout.size(ofValue: preferred)), &preferred)
+        AudioObjectSetPropertyData(device, &property, 0, nil, UInt32(MemoryLayout.size(ofValue: preferred)), &preferred)
     }
 
-    private func validateFormat(_ scope: AudioObjectPropertyScope) throws {
-        let streams = HAL.objectIDs(aggregate, kAudioDevicePropertyStreams, scope: scope)
+    private func validateFormat(_ device: AudioObjectID, _ scope: AudioObjectPropertyScope) throws {
+        let streams = HAL.objectIDs(device, kAudioDevicePropertyStreams, scope: scope)
         for stream in streams {
             guard let format = HAL.read(stream, kAudioStreamPropertyVirtualFormat, initial: AudioStreamBasicDescription()),
                   format.mFormatID == kAudioFormatLinearPCM,
@@ -391,8 +469,41 @@ final class AudioRoute {
         }
     }
 
-    private func render(_ input: UnsafePointer<AudioBufferList>, _ output: UnsafeMutablePointer<AudioBufferList>) {
+    /// The tap's callback while an instrument is monitored: system audio in, and the mix on to `render`.
+    private func capture(_ input: UnsafePointer<AudioBufferList>, _ output: UnsafeMutablePointer<AudioBufferList>,
+                         _ time: UnsafePointer<AudioTimeStamp>) {
         callbacks.wrappingIncrement()
+        let inputs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+        var frames = 0
+        // This device plays nothing. Its output only gives the callback the playback clock.
+        for buffer in UnsafeMutableAudioBufferListPointer(output) {
+            guard let data = buffer.mData else { continue }
+            memset(data, 0, Int(buffer.mDataByteSize))
+            frames = max(frames, Int(buffer.mDataByteSize) / (4 * max(1, Int(buffer.mNumberChannels))))
+        }
+        guard let renderer, let captureChannel else { return }
+        let inputL = AudioChannel.find(captureChannel, in: inputs)
+        let inputR = AudioChannel.find(captureChannel + 1, in: inputs)
+        if frames == 0 { frames = inputL?.frames ?? 0 }
+        let monitorTransition = !recordingArmed.load()
+        if time.pointee.mFlags.contains(.sampleTimeValid) {
+            // A cycle that the system skipped would leave the playback queue that much shorter for good.
+            // Silence stands in for the system audio that was lost with it.
+            if let nextCaptureTime {
+                let missed = time.pointee.mSampleTime - nextCaptureTime
+                if missed >= Double(frames) / 2, missed <= Double(frames * 4) {
+                    renderer.capture(inputL: nil, inputR: nil, frames: Int(missed.rounded()), monitorTransition: monitorTransition)
+                }
+            }
+            nextCaptureTime = time.pointee.mSampleTime + Double(frames)
+        }
+        renderer.capture(inputL: inputL, inputR: inputR, frames: frames, monitorTransition: monitorTransition)
+    }
+
+    private func render(_ input: UnsafePointer<AudioBufferList>, _ output: UnsafeMutablePointer<AudioBufferList>,
+                        _ inputTime: UnsafePointer<AudioTimeStamp>, _ outputTime: UnsafePointer<AudioTimeStamp>) {
+        // With two callbacks the tap's is the one that stops when system audio recording is not allowed.
+        if !separatesCapture { callbacks.wrappingIncrement() }
         let inputs = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         let outputs = UnsafeMutableAudioBufferListPointer(output)
         for buffer in outputs {
@@ -405,11 +516,17 @@ final class AudioRoute {
         // A two-channel virtual output exposes independent mono tracks. The buffers
         // were cleared above, so track 2 stays silent unless the mic writes to it.
         let mixRight = splitVirtualTracks ? nil : outputR
-        if let renderer, let captureChannel {
+        if let renderer, separatesCapture {
+            renderer.play(outputL: outputL, outputR: mixRight)
+        } else if let renderer, let captureChannel {
             let inputL = AudioChannel.find(captureChannel, in: inputs)
             let inputR = AudioChannel.find(captureChannel + 1, in: inputs)
             renderer.render(inputL: inputL, inputR: inputR, outputL: outputL, outputR: mixRight,
                             monitorTransition: !recordingArmed.load())
+        }
+        if inputTime.pointee.mFlags.contains(.sampleTimeValid), outputTime.pointee.mFlags.contains(.sampleTimeValid) {
+            let span = max(0, min(Double(UInt32.max), outputTime.pointee.mSampleTime - inputTime.pointee.mSampleTime))
+            timingOfMonitor.store(UInt64(outputL.frames) << 32 | UInt64(span))
         }
 
         // Practice audio is mixed at the device rate after the model's delay line.
