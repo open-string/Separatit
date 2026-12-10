@@ -149,6 +149,10 @@ internal static partial class Program
 
     private static void CheckCaptureTimestamps()
     {
+        const long now = 40 * AudioClock.Second;
+        Check(AudioClock.IsRecent(now - 5000, now) && !AudioClock.IsRecent(0, now) &&
+              !AudioClock.IsRecent(long.MinValue, now) && !AudioClock.IsRecent(now - 2 * AudioClock.Second, now),
+            "Device clocks must be close to the same performance counter used by the mixer.");
         var queue = new CaptureQueue(WaveFormat.CreateIeeeFloatWaveFormat(48000, 2), -1, 4, 40);
         var packet = new byte[480 * 8];
         for (int i = 0; i < 3; i++) queue.Write(packet, 480, false, i * 100_000L);

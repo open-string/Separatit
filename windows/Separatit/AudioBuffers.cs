@@ -16,6 +16,9 @@ internal static class AudioClock
             return ticks / frequency * Second + ticks % frequency * Second / frequency;
         }
     }
+
+    internal static bool IsRecent(long timestamp, long now) =>
+        timestamp > 0 && timestamp >= now - Second && timestamp <= now + Second;
 }
 
 // One capture endpoint reduced to stereo float at its own rate. The capture thread

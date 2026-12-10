@@ -84,7 +84,7 @@ internal sealed class RenderStream : IDisposable
                 clock = client.AudioClockClient;
                 clockFrequency = clock.Frequency;
             }
-            catch (COMException) { clock = null; }
+            catch (Exception error) when (error is COMException or NotImplementedException) { clock = null; }
         }
         catch
         {
@@ -141,11 +141,12 @@ internal sealed class RenderStream : IDisposable
 
     private void ReadClock(int padding)
     {
+        long now = AudioClock.Now;
         if (clock is not null && clockFrequency > 0)
         {
             try
             {
-                if (clock.GetPosition(out ulong position, out ulong time) && time > 0)
+                if (clock.GetPosition(out ulong position, out ulong time) && AudioClock.IsRecent(unchecked((long)time), now))
                 {
                     double played = position * (double)AudioMixer.Rate / clockFrequency;
                     if (Math.Abs(played - (written - padding)) <= bufferFrames)
@@ -156,12 +157,12 @@ internal sealed class RenderStream : IDisposable
                     }
                 }
             }
-            catch (COMException) { }
+            catch (Exception error) when (error is COMException or NotImplementedException) { }
         }
         // Padding accounts for the queued frames. Allow up to one device period
         // for the shared engine when its clock is unavailable.
         clockFrame = written - padding;
-        clockTime = AudioClock.Now + fallbackLatency;
+        clockTime = now + fallbackLatency;
     }
 
     public void Dispose()
@@ -176,8 +177,8 @@ internal sealed class RenderStream : IDisposable
     }
 }
 
-// Event-driven shared-mode capture that keeps each packet's device timestamp.
-// Loopback capture uses the same loop; it also polls in case a driver sends no events.
+// Shared-mode capture that keeps each packet's device timestamp. Poll loopback
+// endpoints because some drivers do not signal capture events for loopback.
 internal sealed class CaptureStream : IDisposable
 {
     private const long Millisecond = AudioClock.Second / 1000;
@@ -210,10 +211,9 @@ internal sealed class CaptureStream : IDisposable
             // Backing latency does not affect timing because the backing is what the player hears.
             Queue = loopback ? new CaptureQueue(format, channel, 15, 120) : new CaptureQueue(format, channel, 4, 40);
             Source = AudioMixer.AtMixRate(Queue);
-            client.Initialize(AudioClientShareMode.Shared,
-                AudioClientStreamFlags.EventCallback | (loopback ? AudioClientStreamFlags.Loopback : AudioClientStreamFlags.None),
-                100 * Millisecond, 0, format, Guid.Empty);
-            client.SetEventHandle(wake.SafeWaitHandle.DangerousGetHandle());
+            var flags = loopback ? AudioClientStreamFlags.Loopback : AudioClientStreamFlags.EventCallback;
+            client.Initialize(AudioClientShareMode.Shared, flags, 100 * Millisecond, 0, format, Guid.Empty);
+            if (!loopback) client.SetEventHandle(wake.SafeWaitHandle.DangerousGetHandle());
             captureClient = client.AudioCaptureClient;
             packet = new byte[client.BufferSize * frameBytes];
             client.Start();
@@ -250,7 +250,7 @@ internal sealed class CaptureStream : IDisposable
                     }
                     finally { captureClient.ReleaseBuffer(frames); }
                     // A missing device timestamp is approximated from the packet's arrival.
-                    long first = (flags & AudioClientBufferFlags.TimestampError) == 0 && time > 0
+                    long first = (flags & AudioClientBufferFlags.TimestampError) == 0 && AudioClock.IsRecent(time, arrived)
                         ? time : arrived - frames * AudioClock.Second / rate;
                     Queue.Write(packet, frames, silent, first, (flags & AudioClientBufferFlags.DataDiscontinuity) != 0);
                 }
