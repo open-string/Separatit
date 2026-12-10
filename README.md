@@ -87,6 +87,10 @@ The benchmark measures how long each configuration takes to process 30 seconds o
 | Separatit Original Base | Original Base · Metal GPU | 7.82 s | 0.261 | 3.84× |
 | Official PyTorch | Original Base · MPS GPU | 47.58 s | 1.586 | 0.63× |
 
+### Try the Original Base build on macOS
+
+Have a Mac with an Apple M-series Pro, Max or Ultra chip? Build the [Original Base branch](https://github.com/open-string/Separatit/tree/codex/original-base) to try the original SubRoFormer model in Separatit’s Metal streaming engine. After building, choose **SubRoFormer Original Base** in **Settings → Performance**. [Build instructions](https://github.com/open-string/Separatit/tree/codex/original-base#build-original-base-on-macos)
+
 ## Quick start
 
 ### macOS
