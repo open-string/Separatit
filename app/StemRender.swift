@@ -159,12 +159,91 @@ private struct StereoLowPass {
     }
 }
 
+/// Carries the finished mix from the callback that separates to the callback that plays it.
+/// It has one writer and one reader. When those are two device callbacks, the reader keeps
+/// a short cushion, so that the callbacks never have to run in step.
+final class MixBridge {
+    static let capacity = 1 << 15
+    static let mask = UInt64(capacity - 1)
+
+    let frames: UnsafeMutablePointer<SIMD2<Float>>
+    private let written = AtomicUInt64()
+    private let consumed = AtomicUInt64()
+    private let writerBlock = AtomicUInt64()
+    private let cushion: Int
+    private let window: Int
+    private(set) var writeCursor: UInt64
+    private(set) var readCursor: UInt64 = 0
+    private var primed = false
+    private var lowest = Int.max
+    private var elapsed = 0
+
+    /// `lead` silent frames are queued first. Without a cushion, the reader takes whatever has been written.
+    init(lead: Int, cushion: Int, window: Int) {
+        frames = .allocate(capacity: Self.capacity)
+        frames.initialize(repeating: .zero, count: Self.capacity)
+        self.cushion = cushion
+        self.window = window
+        writeCursor = UInt64(lead)
+        written.store(writeCursor)
+    }
+
+    deinit { frames.deallocate() }
+
+    /// Writer: the cursor it must stop at, so that it never replaces a frame the reader has yet to take.
+    var writeLimit: UInt64 { consumed.loadAcquire() &+ UInt64(Self.capacity) }
+
+    /// Writer: offers the frames before `cursor` to the reader. `block` is how many frames its callback handles.
+    func publish(_ cursor: UInt64, block: Int) {
+        writeCursor = cursor
+        writerBlock.store(UInt64(block))
+        written.storeRelease(cursor)
+    }
+
+    /// Reader: how many of `count` frames are ready at `readCursor`. Follow it with `finishReading`.
+    func beginReading(_ count: Int) -> Int {
+        var available = Int(written.loadAcquire() &- readCursor)
+        guard cushion > 0 else { return min(count, available) }
+        if !primed {
+            // Start with one block from each callback and the cushion waiting. Older audio would only add delay.
+            let block = Int(writerBlock.load())
+            let target = block + count + cushion
+            guard block > 0, available >= target else { return 0 }
+            readCursor &+= UInt64(available - target)
+            available = target
+            primed = true
+            lowest = .max
+            elapsed = 0
+        }
+        lowest = min(lowest, available - count)
+        elapsed += count
+        if elapsed >= window {
+            // A callback that was skipped leaves its audio waiting. Drop what is clearly more than the cushion.
+            let extra = lowest - cushion - count
+            if extra > cushion {
+                readCursor &+= UInt64(extra)
+                available -= extra
+            }
+            lowest = .max
+            elapsed = 0
+        }
+        // After running dry, wait for the cushion again.
+        if available < count { primed = false }
+        return min(count, available)
+    }
+
+    /// Reader: the frames before `cursor` have been copied out.
+    func finishReading(_ cursor: UInt64) {
+        readCursor = cursor
+        consumed.storeRelease(cursor)
+    }
+}
+
 /// Only the converters, scratch buffers and mix state depend on the live route.
 final class StemRender {
     private static let stemTrim: Float = pow(10, -2.0 / 20.0)
     private static let modelRate = 48_000
     private static let chunk = 256
-    private static let fifoSize = 512
 
     private let model: SeparationEngine
     private var engine: OpaquePointer { model.handle }
@@ -176,9 +255,7 @@ final class StemRender {
     private let cue: OpaquePointer?
     private let cueOutput: UnsafeMutablePointer<Float>
     private var cueRunning: Bool
-    private let fifo: UnsafeMutablePointer<SIMD2<Float>>
-    private var writeIndex = 0
-    private var readIndex = 0
+    private let bridge: MixBridge
     private var toModel: StereoRateConverter
     private var fromModel: StereoRateConverter
     private var bassLowPass = StereoLowPass(cutoff: 700, sampleRate: modelRate)
@@ -188,8 +265,9 @@ final class StemRender {
     let hasSignal = AtomicFlag()
     let latencyMilliseconds: Int
 
+    /// `playsOnAnotherCallback` is for a route that captures system audio and plays the mix on two devices.
     init(rate: Int, model: SeparationEngine, controls: MixControls, meters: MixMeters, monitorTransition: Bool,
-         playConnectionCue: Bool = true) {
+         playConnectionCue: Bool = true, playsOnAnotherCallback: Bool = false) {
         self.model = model
         self.controls = controls
         self.meters = meters
@@ -206,10 +284,9 @@ final class StemRender {
         right = .allocate(capacity: capacity)
         stems = .allocate(capacity: capacity * 8)
         cueOutput = .allocate(capacity: capacity * 2)
-        fifo = .allocate(capacity: Self.fifoSize)
         // Whole-frame rounding between the two converters can temporarily borrow output frames.
-        writeIndex = rate == Self.modelRate ? 0 : (rate + Self.modelRate - 1) / Self.modelRate + 1
-        fifo.initialize(repeating: .zero, count: writeIndex)
+        bridge = MixBridge(lead: rate == Self.modelRate ? 0 : (rate + Self.modelRate - 1) / Self.modelRate + 1,
+                           cushion: playsOnAnotherCallback ? rate * 5 / 1000 : 0, window: rate)
     }
 
     deinit {
@@ -221,7 +298,6 @@ final class StemRender {
         stems.deallocate()
         cueOutput.deallocate()
         srf_connection_cue_close(cue)
-        fifo.deallocate()
     }
 
     var workerFailed: Bool { srf_stream_error(engine) != nil }
@@ -229,9 +305,16 @@ final class StemRender {
     var stepP95: Double { srf_stream_step_ms_p95(engine) }
     var stepBudget: Double { srf_stream_step_audio_ms(engine) }
 
+    /// Separates and plays in one device callback.
     func render(inputL: AudioChannel?, inputR: AudioChannel?, outputL: AudioChannel, outputR: AudioChannel?,
                 monitorTransition: Bool) {
-        let frames = min(outputL.frames, outputR?.frames ?? outputL.frames)
+        capture(inputL: inputL, inputR: inputR, frames: min(outputL.frames, outputR?.frames ?? outputL.frames),
+                monitorTransition: monitorTransition)
+        play(outputL: outputL, outputR: outputR)
+    }
+
+    /// Separates one callback's system audio and queues the mix for `play`.
+    func capture(inputL: AudioChannel?, inputR: AudioChannel?, frames: Int, monitorTransition: Bool) {
         guard frames > 0 else { return }
 
         // A short or absent input buffer must not interrupt the delayed audio already queued for playback.
@@ -239,7 +322,7 @@ final class StemRender {
         let inputRightFrames = inputR?.frames ?? 0
         let left = self.left
         let right = self.right
-        let fifo = self.fifo
+        let queue = bridge.frames
         let target = controls.target
         var inputPeak: Float = 0
         var peaks = SIMD4<Float>.zero
@@ -266,7 +349,8 @@ final class StemRender {
                     useCue = result > 0
                     cueRunning = result >= 0
                 }
-                var nextWrite = writeIndex
+                let limit = bridge.writeLimit
+                var next = bridge.writeCursor
                 for frame in 0..<modelFrames {
                     currentGain += ((target - currentGain).clamped(lowerBound: SIMD4(repeating: -ramp), upperBound: SIMD4(repeating: ramp)))
                     let gains = currentGain * Self.stemTrim
@@ -285,28 +369,39 @@ final class StemRender {
                         sample = sample * cueOutput[frame] + SIMD2(repeating: cueOutput[modelFrames + frame])
                     }
                     fromModel.push(sample) {
-                        fifo[nextWrite] = $0
-                        nextWrite = (nextWrite + 1) % Self.fifoSize
+                        // A reader that has stopped loses the newest audio.
+                        guard next != limit else { return }
+                        queue[Int(next & MixBridge.mask)] = $0
+                        next &+= 1
                     }
                 }
-                writeIndex = nextWrite
-            }
-            for frame in offset..<(offset + count) {
-                guard readIndex != writeIndex else { break }
-                let sample = fifo[readIndex]
-                readIndex = (readIndex + 1) % Self.fifoSize
-                if let outputR {
-                    outputL[frame] = Self.limit(sample.x)
-                    outputR[frame] = Self.limit(sample.y)
-                } else {
-                    outputL[frame] = Self.limit((sample.x + sample.y) * 0.5)
-                }
+                bridge.publish(next, block: frames)
             }
             offset += count
         }
         meters.recordInput(inputPeak)
         meters.record(peaks)
         if inputPeak > 0.00001 && !hasSignal.load() { hasSignal.store(true) }
+    }
+
+    /// Plays the mix that `capture` queued. Frames that are not ready stay as they are, which is silent.
+    func play(outputL: AudioChannel, outputR: AudioChannel?) {
+        let frames = min(outputL.frames, outputR?.frames ?? outputL.frames)
+        guard frames > 0 else { return }
+        let queue = bridge.frames
+        let count = bridge.beginReading(frames)
+        var cursor = bridge.readCursor
+        for frame in 0..<count {
+            let sample = queue[Int(cursor & MixBridge.mask)]
+            cursor &+= 1
+            if let outputR {
+                outputL[frame] = Self.limit(sample.x)
+                outputR[frame] = Self.limit(sample.y)
+            } else {
+                outputL[frame] = Self.limit((sample.x + sample.y) * 0.5)
+            }
+        }
+        bridge.finishReading(cursor)
     }
 
     private static func limit(_ sample: Float) -> Float {

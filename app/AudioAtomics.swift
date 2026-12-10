@@ -15,6 +15,8 @@ final class AtomicUInt64: @unchecked Sendable {
 
     func load() -> UInt64 { separatit_atomic_load(storage) }
     func store(_ value: UInt64) { separatit_atomic_store(storage, value) }
+    func loadAcquire() -> UInt64 { separatit_atomic_load_acquire(storage) }
+    func storeRelease(_ value: UInt64) { separatit_atomic_store_release(storage, value) }
     func exchange(_ value: UInt64) -> UInt64 { separatit_atomic_exchange(storage, value) }
     @discardableResult func wrappingIncrement() -> UInt64 { separatit_atomic_increment(storage) }
     func formMaximum(_ value: UInt64) { separatit_atomic_max(storage, value) }

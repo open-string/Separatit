@@ -36,6 +36,10 @@ Run `Separatit-Windows-x64-Setup.exe` and open **Separatit** from the Start menu
 
 Hover over the **Instrument input** button while monitoring a physical input to see the WASAPI estimate for capture-to-playback delay. The microphone path uses 64-frame mix blocks and requests a matching WASAPI playback period when the driver supports it. Capture targets a 2 ms period to allow for packet arrival jitter. Actual latency depends on the input and output hardware.
 
+MIDI and computer-keyboard instruments use the same low-latency playback period and mix in 128-frame blocks.
+
+Many drivers only offer a 10 ms period in shared mode, which adds tens of milliseconds between playing a note and hearing it. For those, check **Exclusive mode (lowest delay)** in the input menu. Separatit then opens the input and the monitor output in WASAPI exclusive mode at the shortest period the driver allows, at least 3 ms, and mixes one device buffer at a time. No other app can use these devices while Sing/Jam is on. The output is only taken while system playback already reaches it through Separatit, so the music you play along with is never cut off. If a device or driver refuses exclusive mode, Separatit says so and keeps using shared mode. When the output has no hardware volume control, Separatit applies the Windows volume and mute itself, because exclusive mode bypasses the Windows audio engine that normally does.
+
 ## Audio routing & VB-CABLE
 
 ### Sending the mix to OBS or another app

@@ -60,6 +60,7 @@ private final class RouteWorker: @unchecked Sendable {
     private var lastDropoutReport = ContinuousClock.now
     private var diagnosticMissedFrames: Int64 = 0
     private var lastDiagnosticReport = ContinuousClock.now
+    private var reportedMonitor = false
 
     init(controls: MixControls, meters: MixMeters, keyboardNotes: MIDINotes, diagnostics: DiagnosticLog) {
         self.diagnostics = diagnostics
@@ -92,6 +93,7 @@ private final class RouteWorker: @unchecked Sendable {
             self.diagnosticMissedFrames = 0
             self.lastDiagnosticReport = .now
             self.lastDropoutReport = .now
+            self.reportedMonitor = request?.practice == nil
             let result = request.map { request in
                 Result {
                     if request.source != .monitorOnly {
@@ -235,6 +237,11 @@ private final class RouteWorker: @unchecked Sendable {
                       missed - self.reportedMissedFrames, route.latency)
                 self.reportedMissedFrames = missed
                 self.lastDropoutReport = .now
+            }
+            if !self.reportedMonitor, let report = route.monitorReport {
+                NSLog("Separatit Sing/Jam monitor: %@", report)
+                self.diagnostics.record("monitor, \(report)")
+                self.reportedMonitor = true
             }
             let overloaded = route.isSeparating && self.health.overloaded(missed)
             if overloaded || (missed > self.diagnosticMissedFrames && self.lastDiagnosticReport.duration(to: .now) >= .seconds(2)) {

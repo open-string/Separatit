@@ -24,6 +24,8 @@ internal static class AudioClock
 internal static class MonitoringBuffer
 {
     internal const int MixerFrames = 64;
+    // A played instrument has no input buffer in front of it, and plug-ins cost more in short blocks.
+    internal const int InstrumentFrames = 128;
     internal const int CaptureMarginMs = 1;
     internal const int MaxCaptureMarginMs = 2;
 

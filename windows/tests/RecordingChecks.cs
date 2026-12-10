@@ -12,6 +12,7 @@ internal static partial class Program
         CheckBlockPump();
         CheckCaptureTimestamps();
         CheckCaptureFormats();
+        CheckExclusiveFormats();
         double liveDelay = CheckMonitoringBudget(128), shortRenderDelay = CheckMonitoringBudget(64);
         Check(shortRenderDelay < liveDelay, "A one-block render period did not reduce monitoring delay.");
         var steady = SimulateCapture(48000, 1, jitterMs: 0);
@@ -264,6 +265,61 @@ internal static partial class Program
         for (int i = 0; i < 50; i++) latest.Write(newer, 480, false, long.MinValue);
         latest.Read(read, 0, read.Length);
         Check(read[^1] == -.25f && read[^2] == -.25f, "Overflow must discard older input rather than replay it.");
+    }
+
+    // Every sample type an exclusive stream can negotiate must reach the device, and come back from it, unchanged.
+    private static void CheckExclusiveFormats()
+    {
+        const int frames = 480;
+        var played = new float[frames * 2];
+        for (int frame = 0; frame < frames; frame++)
+        {
+            played[frame * 2] = .5f;
+            played[frame * 2 + 1] = -.25f;
+        }
+        foreach (var type in ExclusiveAudio.SampleTypes)
+        {
+            // Four device channels; the mixer only fills the first two.
+            var format = ExclusiveAudio.Describe(48000, 4, 0x33, type);
+            int frameBytes = type.Bits / 2;
+            Check(format is WaveFormatExtensible && format.SampleRate == 48000 && format.Channels == 4 &&
+                  format.BitsPerSample == type.Bits && format.BlockAlign == frameBytes &&
+                  format.AverageBytesPerSecond == 48000 * frameBytes, $"Wrong exclusive format for {type}.");
+            var packet = new byte[frames * frameBytes];
+            Array.Fill(packet, (byte)0x55);
+            ExclusiveAudio.Encode(played, 2, frames, packet, 4, type);
+            for (int frame = 0; frame < frames; frame++)
+            for (int index = frameBytes / 2; index < frameBytes; index++)
+                Check(packet[frame * frameBytes + index] == 0, $"Unused device channels were not silent ({type}).");
+
+            var queue = new CaptureQueue(format, -1, 4, 40);
+            for (int i = 0; i < 4; i++) queue.Write(packet, frames, false, long.MinValue);
+            var read = new float[256 * 2];
+            queue.Read(read, 0, read.Length);
+            float tolerance = 2f / (1L << (type.ValidBits - 1));
+            Check(Math.Abs(read[^2] - .5f) <= tolerance && Math.Abs(read[^1] + .25f) <= tolerance,
+                $"Exclusive samples changed on the way through ({type}): {read[^2]}, {read[^1]}.");
+        }
+
+        // Levels past full scale clip instead of wrapping around.
+        var loud = new byte[3 * 2];
+        ExclusiveAudio.Encode([2f, -2f, float.NaN], 1, 3, loud, 1, new ExclusiveAudio.SampleType(16, 16, false));
+        Check(BitConverter.ToInt16(loud, 0) == short.MaxValue && BitConverter.ToInt16(loud, 2) == short.MinValue &&
+              BitConverter.ToInt16(loud, 4) == 0, "Exclusive output did not clip at full scale.");
+        var padded = new byte[4];
+        ExclusiveAudio.Encode([-1f], 1, 1, padded, 1, new ExclusiveAudio.SampleType(32, 24, false));
+        Check(BitConverter.ToInt32(padded, 0) == int.MinValue, "24-bit samples must sit at the top of a 32-bit container.");
+
+        // A played instrument gets a short mixer block and the low-latency output, not the 256-frame default.
+        var keys = new Route(0, "cable", "speakers", true, true, null, 0, -1, true, null, false, ExclusiveAudio: true);
+        var microphone = keys with { Input = "microphone", ComputerKeys = false };
+        Check(keys.PlaysInstrument && keys.ExclusiveOutput && !keys.ExclusiveInput &&
+              microphone.ExclusiveOutput && microphone.ExclusiveInput, "Exclusive mode was not requested for live monitoring.");
+        // Without the mixer in between, taking the output would silence the music the player hears.
+        Check(!(keys with { IsolationEndpoint = null }).ExclusiveOutput && (microphone with { IsolationEndpoint = null }).ExclusiveInput &&
+              !(microphone with { SendToCable = true }).ExclusiveInput && !(microphone with { RecordInputOnly = true }).ExclusiveOutput &&
+              !(microphone with { ExclusiveAudio = false }).ExclusiveOutput && !(microphone with { Jam = false }).ExclusiveInput,
+            "Exclusive mode was requested where it would cut off other audio.");
     }
 
     private sealed record CaptureRun(string Name, float WorstStep, int Underruns, int LateUnderruns, int RateCorrections, double MaxDelayMs, bool Recovered);
