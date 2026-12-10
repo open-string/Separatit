@@ -1,4 +1,3 @@
-using System.IO;
 using System.Runtime.InteropServices;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -9,93 +8,255 @@ internal static partial class Program
 {
     private static object VerifyRecordingTimeline()
     {
-        foreach (bool directMonitor in new[] { false, true })
+        CheckAlignedTake();
+        CheckBlockPump();
+        CheckCaptureTimestamps();
+        CheckCaptureFormats();
+        var steady = SimulateCapture(48000, 1, jitterMs: 0);
+        var jittered = SimulateCapture(48000, 1, jitterMs: 3);
+        var fast = SimulateCapture(48000, 1.002, jitterMs: 1);
+        var slow = SimulateCapture(48000, .998, jitterMs: 1);
+        var resampled = SimulateCapture(44100, 1, jitterMs: 1);
+        var gap = SimulateCapture(48000, 1, jitterMs: 0, gap: true);
+        foreach (var run in new[] { steady, jittered, fast, slow, resampled, gap })
+            Check(run.WorstStep < .05f, $"Capture output jumped by {run.WorstStep} ({run.Name}).");
+        foreach (var run in new[] { steady, jittered, fast, slow, resampled, gap })
+            Check(run.LateUnderruns == 0, $"Capture underran after settling ({run.Name}).");
+        foreach (var run in new[] { steady, jittered, fast, slow, resampled, gap })
+            Check(run.MaxDelayMs < 45, $"Capture delay grew to {run.MaxDelayMs:F1} ms ({run.Name}).");
+        Check(steady.RateCorrections == 0, "A steady input must not be rate-adjusted.");
+        Check(fast.RateCorrections > 0 && slow.RateCorrections > 0, "Clock drift was not corrected.");
+        Check(gap.Underruns > 0 && gap.Recovered, "The input did not recover after a gap.");
+        return new
         {
-            var take = new OutputRecording();
-            bool recording = false;
-            var render = new RenderBuffer(directMonitor, (samples, offset, count) =>
-            {
-                if (recording) Check(take.Append(samples.AsSpan(offset, count), false), "Could not append rendered samples.");
-            });
-            const int frames = AudioMixer.FramesPerBlock;
-            var monitor = new float[frames * 2];
-            var recorded = new float[frames * 2];
-            monitor[30 * 2] = recorded[30 * 2] = .5f; // backing attack
-            recorded[30 * 2 + 1] = .25f; // live note on the same frame
-            if (!directMonitor) monitor[30 * 2 + 1] = .25f;
-
-            var devicePacket = new float[(frames + 20) * 2];
-            render.Write(new float[frames * 2], directMonitor ? new float[frames * 2] : null);
-            render.Read(devicePacket, 0, frames * 2); // Output delivered before Record was pressed.
-            render.Write(monitor, directMonitor ? recorded : null);
-            recording = true;
-            render.Read(devicePacket, 0, 100);
-            render.Read(devicePacket, 100, devicePacket.Length - 100);
-            render.Write(monitor, directMonitor ? recorded : null); // Still queued when Stop is pressed.
-            recording = false;
-            var file = take.Finish().GetAwaiter().GetResult() ?? throw new InvalidOperationException("No rendered take.");
-            try
-            {
-                using var wave = new WaveFileReader(file.Path);
-                Check(wave.SampleCount == frames + 20, "A render gap or variable-size packet changed the WAV length.");
-                for (int frame = 0; frame < wave.SampleCount; frame++)
-                {
-                    var stereo = wave.ReadNextSampleFrame();
-                    float expectedRight = directMonitor && frame == 30 ? .25f : devicePacket[frame * 2 + 1];
-                    Check(stereo[0] == devicePacket[frame * 2] && stereo[1] == expectedRight,
-                        "The WAV diverged from the rendered timeline or duplicated the instrument attack.");
-                }
-                Check(devicePacket[61] == (directMonitor ? 0 : .25f), "Direct monitoring must remove live sound only from the app's playback.");
-            }
-            finally { file.Discard(); }
-        }
-
-        float worstStep = Math.Max(CheckCaptureContinuity(48000), CheckCaptureContinuity(44100));
-        return new { status = "passed", wavMatchesRenderTimeline = true, directMonitorSingleAttack = true, worstGapStep = worstStep };
+            status = "passed",
+            recordedAttackAligned = true,
+            writesOnlySubmittedFrames = true,
+            captureDelayMs = new { steady = steady.MaxDelayMs, jittered = jittered.MaxDelayMs, fast = fast.MaxDelayMs, slow = slow.MaxDelayMs },
+            worstStep = new[] { steady, jittered, fast, slow, resampled, gap }.Max(run => run.WorstStep)
+        };
     }
 
-    private static float CheckCaptureContinuity(int rate)
+    // A note played against a backing attack arrives a round trip later. The take puts them together.
+    private static void CheckAlignedTake()
     {
-        var format = WaveFormat.CreateIeeeFloatWaveFormat(rate, 2);
-        var buffer = new CaptureBuffer(format, 60, 12);
-        var samples = Enumerable.Repeat(.5f, rate / 100 * 2).ToArray();
-        byte[] packet = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
-        ISampleProvider capture = new ContinuousCapture(buffer, buffer.ToSampleProvider(), rate != AudioMixer.Rate);
-        if (rate != AudioMixer.Rate) capture = new WdlResamplingSampleProvider(capture, AudioMixer.Rate);
+        const int block = AudioMixer.FramesPerBlock, delay = 1000;
+        var aligner = new RecordAligner();
+        const long captureEnd = 1_000_000;
+        long hearStart = captureEnd + (delay - block + 1) * AudioClock.Second / AudioMixer.Rate;
+        aligner.MeasureDelay(captureEnd, hearStart);
+        Check(aligner.Delay == delay, "Capture and render timestamps produced the wrong delay.");
+        var bed = new float[block * 2];
+        var live = new float[block * 2];
+        var output = new float[block * 2];
+        for (int start = 0; start < block * 12; start += block)
+        {
+            Array.Clear(bed);
+            Array.Clear(live);
+            if (start <= 300 && 300 < start + block) bed[(300 - start) * 2] = bed[(300 - start) * 2 + 1] = .5f;
+            if (start <= 300 + delay && 300 + delay < start + block) live[(300 + delay - start) * 2] = .25f;
+            aligner.Mix(bed, live, output);
+            for (int frame = 0; frame < block; frame++)
+            {
+                bool attack = start + frame == 300 + delay;
+                Check(output[frame * 2] == (attack ? .75f : 0) && output[frame * 2 + 1] == (attack ? .5f : 0),
+                    "The take did not line up the live note with the backing that was heard.");
+            }
+        }
+
+        // A changed round trip crossfades the backing instead of jumping.
+        var moving = new RecordAligner();
+        moving.SetDelay(400);
+        float previous = 0, worst = 0;
+        long frameIndex = 0;
+        for (int round = 0; round < 40; round++)
+        {
+            for (int frame = 0; frame < block; frame++, frameIndex++)
+                bed[frame * 2] = bed[frame * 2 + 1] = .5f * MathF.Sin(2 * MathF.PI * 220 * frameIndex / AudioMixer.Rate);
+            Array.Clear(live);
+            if (round == 20) moving.SetDelay(700);
+            moving.Mix(bed, live, output);
+            for (int frame = 0; frame < block; frame++)
+            {
+                if (round > 4) worst = Math.Max(worst, Math.Abs(output[frame * 2] - previous));
+                previous = output[frame * 2];
+            }
+        }
+        Check(moving.Delay == 700 && worst < .04f, $"Changing the take delay jumped by {worst}.");
+    }
+
+    // Device requests of any size become whole mixer blocks with their stream positions.
+    private static void CheckBlockPump()
+    {
+        const int block = AudioMixer.FramesPerBlock;
+        long rendered = 0;
+        var starts = new List<long>();
+        var pump = new BlockPump(2, (samples, recording, streamFrame) =>
+        {
+            starts.Add(streamFrame);
+            for (int frame = 0; frame < block; frame++)
+            {
+                int i = frame * 2;
+                samples[i] = samples[i + 1] = rendered++;
+                recording[i] = samples[i];
+                recording[i + 1] = -samples[i + 1];
+            }
+        });
+        long position = 5000;
+        long expected = 0;
+        foreach (int frames in new[] { 480, 100, 7, 1000, 256, 300, 1 })
+        {
+            var output = new float[frames * 2];
+            var recording = new float[frames * 2];
+            pump.Fill(output, recording, frames, position);
+            for (int frame = 0; frame < frames; frame++, expected++)
+            {
+                Check(output[frame * 2] == expected && output[frame * 2 + 1] == expected, "The output skipped or repeated mixer frames.");
+                Check(recording[frame * 2] == expected && recording[frame * 2 + 1] == -expected,
+                    "The recording skipped or repeated a portion of the device request.");
+            }
+            position += frames;
+        }
+        Check(starts.Select((start, index) => start == 5000 + index * block).All(match => match),
+            "A mixer block was told the wrong stream position.");
+
+        var mono = new BlockPump(1, (samples, recording, _) =>
+        {
+            for (int frame = 0; frame < block; frame++) { samples[frame * 2] = .5f; samples[frame * 2 + 1] = .25f; }
+            Array.Fill(recording, .375f);
+            recording[7 * 2] = .75f;
+        });
+        var single = new float[10];
+        var takeSamples = new float[20];
+        mono.Fill(single, takeSamples, 10, 0);
+        Check(single.All(value => value == .375f), "A mono output must average both channels.");
+        var recorder = new OutputRecording();
+        Check(recorder.Append(takeSamples, false), "Could not write the device packet to the WAV.");
+        var take = recorder.Finish().GetAwaiter().GetResult() ?? throw new InvalidOperationException("A submitted packet produced no take.");
+        try
+        {
+            using var wave = new WaveFileReader(take.Path);
+            Check(wave.SampleCount == 10, "The WAV included frames from a block that had not been submitted.");
+            for (int frame = 0; frame < wave.SampleCount; frame++)
+            {
+                var recorded = wave.ReadNextSampleFrame();
+                Check(recorded[0] == (frame == 7 ? .75f : .375f) && recorded[1] == .375f,
+                    "The instrument must appear once in the take while the output remains backing only in direct-monitor mode.");
+            }
+        }
+        finally { take.Discard(); }
+    }
+
+    private static void CheckCaptureTimestamps()
+    {
+        var queue = new CaptureQueue(WaveFormat.CreateIeeeFloatWaveFormat(48000, 2), -1, 4, 40);
+        var packet = new byte[480 * 8];
+        for (int i = 0; i < 3; i++) queue.Write(packet, 480, false, i * 100_000L);
+        var read = new float[256 * 2];
+        queue.Read(read, 0, read.Length);
+        // Only a read, the 4 ms margin and one packet stay queued: frames 512–767 of 1440.
+        long expected = 100_000 + (767 - 480) * AudioClock.Second / 48000;
+        Check(Math.Abs(queue.LastFrameTime - expected) <= 1 && queue.QueuedFrames == 1440 - 768,
+            $"Capture time {queue.LastFrameTime} does not match the frame read ({expected}).");
+
+        // Current packets must not shift older queued frames onto a new clock anchor.
+        queue.Write(packet, 480, false, 340_000);
+        queue.Read(read, 0, read.Length);
+        expected = 200_000 + (1023 - 960) * AudioClock.Second / 48000;
+        Check(queue.LastFrameTime == expected, "A later packet changed the timestamps of earlier audio.");
+
+        queue.Write(packet, 480, false, 800_000, discontinuity: true);
+        queue.Read(read, 0, read.Length);
+        Check(queue.LastFrameTime == long.MinValue, "A device discontinuity replayed audio from before the gap.");
+        queue.Write(packet, 480, false, 900_000);
+        queue.Read(read, 0, read.Length);
+        Check(queue.LastFrameTime >= 800_000, "The first audio after a device discontinuity kept an old timestamp.");
+    }
+
+    private static void CheckCaptureFormats()
+    {
+        // Four 16-bit channels; the third carries the instrument.
+        var format = new WaveFormat(48000, 16, 4);
+        var packet = new byte[480 * 8];
+        for (int frame = 0; frame < 480; frame++)
+        {
+            BitConverter.TryWriteBytes(packet.AsSpan(frame * 8 + 4), (short)8192);
+            BitConverter.TryWriteBytes(packet.AsSpan(frame * 8), (short)-16384);
+        }
+        var queue = new CaptureQueue(format, 2, 4, 40);
+        for (int i = 0; i < 4; i++) queue.Write(packet, 480, false, long.MinValue);
+        var read = new float[256 * 2];
+        queue.Read(read, 0, read.Length);
+        Check(read[^1] == .25f && read[^2] == .25f, "The selected input channel was not used on both sides.");
+
+        // A stalled reader keeps the newest input.
+        var stereo = WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+        var latest = new CaptureQueue(stereo, -1, 4, 40);
+        var samples = new float[480 * 2];
+        Array.Fill(samples, .5f);
+        byte[] older = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
+        Array.Fill(samples, -.25f);
+        byte[] newer = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
+        for (int i = 0; i < 100; i++) latest.Write(older, 480, false, long.MinValue);
+        for (int i = 0; i < 50; i++) latest.Write(newer, 480, false, long.MinValue);
+        latest.Read(read, 0, read.Length);
+        Check(read[^1] == -.25f && read[^2] == -.25f, "Overflow must discard older input rather than replay it.");
+    }
+
+    private sealed record CaptureRun(string Name, float WorstStep, int Underruns, int LateUnderruns, int RateCorrections, double MaxDelayMs, bool Recovered);
+
+    // Packets arrive every 10 ms with optional jitter and clock drift; the mixer reads 256-frame blocks.
+    private static CaptureRun SimulateCapture(int rate, double clockRatio, double jitterMs, bool gap = false)
+    {
+        string name = $"{rate} Hz, clock ×{clockRatio}, jitter {jitterMs} ms{(gap ? ", gap" : "")}";
+        var queue = new CaptureQueue(WaveFormat.CreateIeeeFloatWaveFormat(rate, 2), -1, 4, 40);
+        ISampleProvider source = rate == AudioMixer.Rate ? queue : new WdlResamplingSampleProvider(queue, AudioMixer.Rate);
+        var random = new Random(7);
+        int packetFrames = rate / 100;
+        var samples = new float[packetFrames * 2];
+        var bytes = new byte[packetFrames * 8];
+        long captured = 0;
+        double nextPacket = .002;
         var read = new float[AudioMixer.FramesPerBlock * 2];
-        double nextPacket = 0;
-        float last = 0, worstStep = 0;
+        float previous = 0, worst = 0;
+        int lateUnderruns = 0, settledUnderruns = 0;
+        double maxDelay = 0;
         bool recovered = false;
-        for (int block = 0; block < 600; block++)
+        const double seconds = 12;
+        var pending = new PriorityQueue<double, double>();
+        for (int block = 0; block * AudioMixer.FramesPerBlock < AudioMixer.Rate * seconds; block++)
         {
             double now = block * AudioMixer.FramesPerBlock / (double)AudioMixer.Rate;
-            while (nextPacket <= now)
+            while (nextPacket <= now + .05)
             {
-                // A device underrun, followed by a packet burst after capture resumes.
-                if (nextPacket is < 1 or > 1.04) buffer.Write(packet, packet.Length);
-                nextPacket += .010002;
+                double arrival = nextPacket + .01 + random.NextDouble() * jitterMs / 1000;
+                pending.Enqueue(nextPacket, arrival);
+                nextPacket += .01 / clockRatio;
             }
-            if (block == 300)
-                for (int i = 0; i < 12; i++) buffer.Write(packet, packet.Length);
-            capture.Read(read, 0, read.Length);
+            while (pending.TryPeek(out double start, out double arrival) && arrival <= now)
+            {
+                pending.Dequeue();
+                bool dropped = gap && start > 6 && start < 6.05;
+                for (int frame = 0; frame < packetFrames; frame++, captured++)
+                    samples[frame * 2] = samples[frame * 2 + 1] = .5f * MathF.Sin(2 * MathF.PI * 440 * captured / rate);
+                if (dropped) continue;
+                MemoryMarshal.AsBytes(samples.AsSpan()).CopyTo(bytes);
+                queue.Write(bytes, packetFrames, false, (long)(start * AudioClock.Second));
+            }
+            int before = queue.Underruns;
+            source.Read(read, 0, read.Length);
+            if (now > 2 && queue.Underruns > before) lateUnderruns++;
+            if (now > 7 && queue.Underruns > before) settledUnderruns++;
             for (int i = 0; i < read.Length; i += 2)
             {
-                worstStep = Math.Max(worstStep, Math.Abs(read[i] - last));
-                last = read[i];
+                if (now > .5) worst = Math.Max(worst, Math.Abs(read[i] - previous));
+                previous = read[i];
             }
-            recovered |= block > 300 && read[^2] > .49f;
+            if (now > 1 && queue.LastFrameTime != long.MinValue)
+                maxDelay = Math.Max(maxDelay, (now + (double)AudioMixer.FramesPerBlock / AudioMixer.Rate
+                    - queue.LastFrameTime / (double)AudioClock.Second) * 1000);
+            recovered |= now > 6.2 && Math.Abs(read[^2]) > .1f;
         }
-        Check(recovered && buffer.ReadVersion > 0 && worstStep < .015f,
-            $"The {rate} Hz capture path failed to recover smoothly after gaps/overflow (step {worstStep}).");
-
-        var latest = new CaptureBuffer(format, 60, 12);
-        for (int i = 0; i < 8; i++) latest.Write(packet, packet.Length);
-        Array.Fill(samples, -.25f);
-        byte[] newest = MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
-        for (int i = 0; i < 6; i++) latest.Write(newest, newest.Length);
-        var first = new byte[newest.Length];
-        Check(latest.Read(first, 0, first.Length) == first.Length && first.SequenceEqual(newest),
-            "Overflow must discard older input rather than replay it before recent input.");
-        return worstStep;
+        return new CaptureRun(name, worst, queue.Underruns, gap ? settledUnderruns : lateUnderruns, queue.RateCorrections, maxDelay, recovered);
     }
 }

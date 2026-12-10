@@ -1,128 +1,330 @@
-using System.Runtime.InteropServices;
-using NAudio.Utils;
+using System.Diagnostics;
 using NAudio.Wave;
 
 namespace Separatit;
 
-// Both mixes share one FIFO. The WAV follows the frames pulled for playback,
-// including any gaps, even when a hardware-monitored input is only in the WAV.
-internal sealed class RenderBuffer(bool recordOnlyInput, Action<float[], int, int> record) : ISampleProvider
+// WASAPI device timestamps use QueryPerformanceCounter in 100 ns units. So does this clock.
+internal static class AudioClock
 {
-    private const int StereoFrameBytes = 2 * sizeof(float);
-    private const int QueueFrames = AudioMixer.Rate * 150 / 1000;
-    private readonly CircularBuffer queue = new(QueueFrames * StereoFrameBytes * (recordOnlyInput ? 2 : 1));
-    private readonly byte[] writeBuffer = new byte[AudioMixer.FramesPerBlock * StereoFrameBytes * (recordOnlyInput ? 2 : 1)];
-    private byte[] readBuffer = [];
-    private float[] recordBuffer = [];
-    private readonly StereoContinuity monitorContinuity = new();
-    private readonly StereoContinuity recordContinuity = new();
+    internal const long Second = 10_000_000;
 
-    public WaveFormat WaveFormat => AudioMixer.MixFormat;
-    internal int QueuedFrames => queue.Count / StereoFrameBytes / (recordOnlyInput ? 2 : 1);
-
-    internal void Write(float[] monitor, float[]? recording)
+    internal static long Now
     {
-        var packet = MemoryMarshal.Cast<byte, float>(writeBuffer);
-        if (recording is null) monitor.CopyTo(packet);
-        else
+        get
         {
-            for (int i = 0; i < monitor.Length; i += 2)
+            long ticks = Stopwatch.GetTimestamp(), frequency = Stopwatch.Frequency;
+            return ticks / frequency * Second + ticks % frequency * Second / frequency;
+        }
+    }
+}
+
+// One capture endpoint reduced to stereo float at its own rate. The capture thread
+// writes packets and the render thread reads them. The reader keeps a small cushion
+// for late packets. A small continuous rate adjustment limits clock drift without
+// inserting another copy of an instrument attack.
+internal sealed class CaptureQueue : ISampleProvider
+{
+    private enum SampleType { Float32, Pcm8, Pcm16, Pcm24, Pcm32 }
+
+    private readonly object gate = new();
+    private readonly SampleType type;
+    private readonly int frameBytes, leftOffset, rightOffset, rate;
+    private readonly int capacity, windowFrames, marginStep, marginLimit;
+    private readonly float[] ring;
+    private readonly long[] frameTimes;
+    private readonly StereoContinuity continuity;
+    private int margin, packetFrames;
+    private long written, read, requested;
+    private long lowest = long.MaxValue;
+    private int windowRead, target = -1;
+    private double phase, ratio = 1;
+    private long underrunAt = -1;
+    private bool primed, jumped;
+
+    public WaveFormat WaveFormat { get; }
+    internal int Underruns { get; private set; }
+    internal int RateCorrections { get; private set; }
+    internal int QueuedFrames { get { lock (gate) return (int)(written - read); } }
+    // Capture time of the newest frame the last Read returned, or long.MinValue during silence.
+    internal long LastFrameTime { get; private set; } = long.MinValue;
+
+    // channel < 0 takes the first two channels, otherwise one channel on both sides.
+    internal CaptureQueue(WaveFormat format, int channel, int marginMs, int marginLimitMs)
+    {
+        var standard = format is WaveFormatExtensible extensible ? extensible.ToStandardWaveFormat() : format;
+        type = (standard.Encoding, standard.BitsPerSample) switch
+        {
+            (WaveFormatEncoding.IeeeFloat, 32) => SampleType.Float32,
+            (WaveFormatEncoding.Pcm, 8) => SampleType.Pcm8,
+            (WaveFormatEncoding.Pcm, 16) => SampleType.Pcm16,
+            (WaveFormatEncoding.Pcm, 24) => SampleType.Pcm24,
+            (WaveFormatEncoding.Pcm, 32) => SampleType.Pcm32,
+            _ => throw new NotSupportedException($"Unsupported capture format: {format}.")
+        };
+        int channels = Math.Max(1, format.Channels);
+        frameBytes = format.BlockAlign;
+        int sampleBytes = frameBytes / channels;
+        int left = Math.Clamp(channel, 0, channels - 1);
+        int right = channel < 0 && channels > 1 ? 1 : left;
+        leftOffset = left * sampleBytes;
+        rightOffset = right * sampleBytes;
+        rate = format.SampleRate;
+        WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(rate, 2);
+        capacity = rate;
+        ring = new float[capacity * 2];
+        frameTimes = new long[capacity];
+        continuity = new StereoContinuity(rate);
+        windowFrames = rate / 2;
+        marginStep = rate * 3 / 1000;
+        margin = rate * marginMs / 1000;
+        marginLimit = rate * marginLimitMs / 1000;
+    }
+
+    // `time` is the capture time of the packet's first frame, or long.MinValue.
+    internal void Write(byte[] data, int frames, bool silent, long time, bool discontinuity = false)
+    {
+        if (frames <= 0) return;
+        lock (gate)
+        {
+            if (discontinuity)
             {
-                packet[2 * i] = monitor[i];
-                packet[2 * i + 1] = monitor[i + 1];
-                packet[2 * i + 2] = recording[i];
-                packet[2 * i + 3] = recording[i + 1];
+                read = written;
+                primed = false;
+                jumped = true;
+            }
+            packetFrames = Math.Max(packetFrames - rate / 1000, frames);
+            for (int frame = 0; frame < frames; frame++)
+            {
+                int slot = Slot(written + frame);
+                frameTimes[slot / 2] = time == long.MinValue ? time : time + frame * AudioClock.Second / rate;
+                if (silent)
+                {
+                    ring[slot] = ring[slot + 1] = 0;
+                    continue;
+                }
+                int at = frame * frameBytes;
+                ring[slot] = Sample(data, at + leftOffset);
+                ring[slot + 1] = Sample(data, at + rightOffset);
+            }
+            written += frames;
+            if (written - read > capacity)
+            {
+                // The reader stalled. Keep the newest input and ramp into it.
+                read = written - capacity;
+                primed = false;
+                jumped = true;
             }
         }
-        // The producer only writes below its queue target (four blocks).
-        if (queue.Write(writeBuffer, 0, writeBuffer.Length) != writeBuffer.Length)
-            throw new InvalidOperationException("The playback buffer is full.");
     }
 
     public int Read(float[] buffer, int offset, int count)
     {
-        int bytes = count * sizeof(float) * (recordOnlyInput ? 2 : 1);
-        if (readBuffer.Length < bytes) readBuffer = new byte[bytes];
-        int samples = queue.Read(readBuffer, 0, bytes) / sizeof(float);
-        var packet = MemoryMarshal.Cast<byte, float>(readBuffer.AsSpan(0, samples * sizeof(float)));
-        var monitor = buffer.AsSpan(offset, count);
-        if (recordOnlyInput)
+        int frames = count / 2;
+        if (frames == 0) return 0;
+        var output = buffer.AsSpan(offset, frames * 2);
+        lock (gate)
         {
-            if (recordBuffer.Length < count) recordBuffer = new float[count];
-            samples /= 2;
-            for (int i = 0; i < samples; i += 2)
+            requested += frames;
+            long level = written - read;
+            if (primed && level > frames + margin + 3L * packetFrames)
             {
-                monitor[i] = packet[2 * i];
-                monitor[i + 1] = packet[2 * i + 1];
-                recordBuffer[i] = packet[2 * i + 2];
-                recordBuffer[i + 1] = packet[2 * i + 3];
+                primed = false;
+                jumped = true;
             }
-            recordContinuity.Fill(recordBuffer.AsSpan(0, count), samples);
-            record(recordBuffer, 0, count);
+            if (!primed)
+            {
+                // Wait for a whole packet beyond the cushion, so the next packet is not already late.
+                long keep = frames + margin + packetFrames;
+                if (packetFrames == 0 || level < keep)
+                {
+                    continuity.Fill(output, 0);
+                    LastFrameTime = long.MinValue;
+                    return count;
+                }
+                // Input that kept arriving right after a gap means the cushion was too small.
+                if (underrunAt >= 0 && requested - underrunAt < rate / 10)
+                    margin = Math.Min(marginLimit, margin + marginStep);
+                underrunAt = -1;
+                // Older input would only add delay.
+                level = Math.Min(level, frames + margin + packetFrames);
+                read = written - level;
+                primed = true;
+                lowest = long.MaxValue;
+                windowRead = 0;
+                target = -1;
+                phase = 0;
+                ratio = 1;
+            }
+
+            lowest = Math.Min(lowest, level - frames);
+            if ((windowRead += frames) >= windowFrames)
+            {
+                if (target < 0) target = (int)Math.Clamp(lowest, margin, (long)margin + packetFrames);
+                long error = lowest - target;
+                // Account for normal variation in how capture packets and render reads overlap.
+                ratio = Math.Abs(error) <= rate / 1000 ? 1 : 1 + Math.Clamp(error / (double)rate, -.005, .005);
+                if (ratio != 1) RateCorrections++;
+                lowest = long.MaxValue;
+                windowRead = 0;
+            }
+
+            int valid = level == 0 ? 0 : (int)Math.Clamp(Math.Floor((level - 1 - phase) / ratio) + 1, 0, frames);
+            for (int frame = 0; frame < valid; frame++)
+            {
+                double position = phase + frame * ratio;
+                int whole = (int)position;
+                float fraction = (float)(position - whole);
+                int slot = Slot(read + whole);
+                float left = ring[slot], right = ring[slot + 1];
+                if (fraction > 0)
+                {
+                    int next = Slot(read + whole + 1);
+                    left += (ring[next] - left) * fraction;
+                    right += (ring[next + 1] - right) * fraction;
+                }
+                output[2 * frame] = left;
+                output[2 * frame + 1] = right;
+            }
+            continuity.Fill(output, valid * 2, jumped);
+            jumped = false;
+            if (valid < frames)
+            {
+                read = written;
+                primed = false;
+                underrunAt = requested;
+                Underruns++;
+                LastFrameTime = long.MinValue;
+            }
+            else
+            {
+                double last = phase + (frames - 1) * ratio;
+                int whole = (int)last;
+                long time = frameTimes[Slot(read + whole) / 2];
+                LastFrameTime = time == long.MinValue ? time : time + (long)((last - whole) * AudioClock.Second / rate);
+                double advance = phase + frames * ratio;
+                int consumed = (int)advance;
+                read += consumed;
+                phase = advance - consumed;
+            }
+            return count;
         }
-        else packet.CopyTo(monitor);
-        monitorContinuity.Fill(monitor, samples);
-        if (!recordOnlyInput) record(buffer, offset, count);
-        return count;
+    }
+
+    private int Slot(long frame) => (int)(frame % capacity) * 2;
+
+    private float Sample(byte[] data, int at)
+    {
+        float value = type switch
+        {
+            SampleType.Float32 => BitConverter.ToSingle(data, at),
+            SampleType.Pcm8 => (data[at] - 128) / 128f,
+            SampleType.Pcm16 => BitConverter.ToInt16(data, at) / 32768f,
+            SampleType.Pcm24 => (data[at] | data[at + 1] << 8 | (sbyte)data[at + 2] << 16) / 8388608f,
+            _ => BitConverter.ToInt32(data, at) / 2147483648f
+        };
+        return float.IsFinite(value) ? value : 0;
     }
 }
 
-internal sealed class CaptureBuffer(WaveFormat format, int capacityMs, int refillMs) : IWaveProvider
+// Splits each device request into fixed mixer blocks. The renderer gets the stream
+// frame where its block starts, so it can ask the device when that frame is heard.
+internal sealed class BlockPump(int channels, Action<float[], float[], long> render)
 {
-    private readonly int refillBytes = format.SampleRate * refillMs / 1000 * format.BlockAlign;
-    private readonly CircularBuffer queue = new(format.SampleRate * capacityMs / 1000 * format.BlockAlign);
-    private readonly object gate = new();
-    private bool primed;
-    private int skips;
+    private const int Block = AudioMixer.FramesPerBlock;
+    private readonly float[] block = new float[Block * 2];
+    private readonly float[] take = new float[Block * 2];
+    private int used = Block;
 
-    public WaveFormat WaveFormat => format;
-    internal int ReadVersion { get; private set; }
-
-    internal void Write(byte[] data, int count)
+    internal void Fill(float[] output, float[] recording, int frames, long streamFrame)
     {
-        lock (gate)
+        for (int frame = 0; frame < frames;)
         {
-            int bytes = Math.Min(count, queue.MaxLength);
-            int pending = queue.Count + bytes;
-            if (pending > queue.MaxLength || bytes < count)
+            if (used == Block)
             {
-                // Leave room for the next packet instead of riding the delay limit.
-                int keep = Math.Max(bytes, Math.Min(queue.MaxLength, refillBytes * 2));
-                queue.Advance(pending - keep);
-                skips++;
+                render(block, take, streamFrame + frame);
+                used = 0;
             }
-            queue.Write(data, count - bytes, bytes);
-        }
-    }
-
-    public int Read(byte[] buffer, int offset, int count)
-    {
-        lock (gate)
-        {
-            ReadVersion = skips;
-            if (!primed && queue.Count < Math.Max(count, refillBytes)) return 0;
-            int read = queue.Read(buffer, offset, count);
-            primed = read == count;
-            return read;
+            int count = Math.Min(Block - used, frames - frame);
+            if (channels == 2) Array.Copy(block, used * 2, output, frame * 2, count * 2);
+            else
+                for (int i = 0; i < count; i++)
+                    output[frame + i] = (block[(used + i) * 2] + block[(used + i) * 2 + 1]) * .5f;
+            Array.Copy(take, used * 2, recording, frame * 2, count * 2);
+            used += count;
+            frame += count;
         }
     }
 }
 
-internal sealed class ContinuousCapture(CaptureBuffer buffer, ISampleProvider source, bool feedResampler) : ISampleProvider
+// Mixes each live input frame with the backing the player heard when they played it.
+// The backing is delayed by the measured round trip; delay changes are crossfaded.
+internal sealed class RecordAligner
 {
-    private readonly StereoContinuity continuity = new(source.WaveFormat.SampleRate);
-    private int lastReadVersion;
-    public WaveFormat WaveFormat => source.WaveFormat;
+    private const int Capacity = AudioMixer.Rate;
+    private const int FadeFrames = AudioMixer.Rate / 100;
+    internal const int MaxDelay = AudioMixer.Rate / 2;
+    private readonly float[] history = new float[Capacity * 2];
+    private long written;
+    private int previous, fading;
+    private bool measured;
+    private double estimate = -1;
 
-    public int Read(float[] samples, int offset, int count)
+    internal int Delay { get; private set; }
+
+    internal void SetDelay(int frames)
     {
-        int read = source.Read(samples, offset, count);
-        bool dropped = lastReadVersion != buffer.ReadVersion;
-        lastReadVersion = buffer.ReadVersion;
-        int filled = continuity.Fill(samples.AsSpan(offset, count), read, dropped);
-        // Let the resampler see the continuous signal, including our gap fades.
-        return feedResampler ? count : filled;
+        frames = Math.Clamp(frames, 0, MaxDelay);
+        if (!measured)
+        {
+            Delay = frames;
+            measured = true;
+            return;
+        }
+        if (frames == Delay || fading > 0) return;
+        previous = Delay;
+        Delay = frames;
+        fading = FadeFrames;
     }
+
+    internal void MeasureDelay(long lastCaptured, long firstHeard)
+    {
+        if (lastCaptured == long.MinValue) return;
+        double frames = (firstHeard - lastCaptured) * (double)AudioMixer.Rate / AudioClock.Second + AudioMixer.FramesPerBlock - 1;
+        if (frames <= 0 || frames > MaxDelay) return;
+        estimate = estimate < 0 ? frames : estimate + (frames - estimate) * .05;
+        int delay = (int)Math.Round(estimate);
+        if (!measured || Math.Abs(delay - Delay) > AudioMixer.Rate / 500) SetDelay(delay);
+    }
+
+    // `bed` is everything the player heard except the live input; all post-master, before clipping.
+    internal void Mix(ReadOnlySpan<float> bed, ReadOnlySpan<float> live, Span<float> output)
+    {
+        int frames = bed.Length / 2;
+        long start = written;
+        for (int i = 0; i < frames; i++)
+        {
+            int slot = (int)((start + i) % Capacity) * 2;
+            history[slot] = bed[2 * i];
+            history[slot + 1] = bed[2 * i + 1];
+        }
+        written += frames;
+        for (int i = 0; i < frames; i++)
+        {
+            long frame = start + i;
+            float left = Bed(frame - Delay, 0), right = Bed(frame - Delay, 1);
+            if (fading > 0)
+            {
+                float weight = 1 - (float)fading-- / FadeFrames;
+                left = Bed(frame - previous, 0) + (left - Bed(frame - previous, 0)) * weight;
+                right = Bed(frame - previous, 1) + (right - Bed(frame - previous, 1)) * weight;
+            }
+            output[2 * i] = Math.Clamp(left + live[2 * i], -1, 1);
+            output[2 * i + 1] = Math.Clamp(right + live[2 * i + 1], -1, 1);
+        }
+    }
+
+    private float Bed(long frame, int channel) =>
+        frame < 0 || frame < written - Capacity ? 0 : history[(int)(frame % Capacity) * 2 + channel];
 }
 
 // A short ramp bridges driver gaps without repeating a whole audio block.
@@ -133,7 +335,7 @@ internal sealed class StereoContinuity(int rate = AudioMixer.Rate)
     private int remaining;
     private bool inGap;
 
-    internal int Fill(Span<float> samples, int valid, bool discontinuity = false)
+    internal void Fill(Span<float> samples, int valid, bool discontinuity = false)
     {
         if (valid > 0)
         {
@@ -143,16 +345,15 @@ internal sealed class StereoContinuity(int rate = AudioMixer.Rate)
             lastRight = samples[valid - 1];
             inGap = false;
         }
-        if (valid == samples.Length) return valid;
+        if (valid == samples.Length) return;
 
         if (!inGap) BeginRamp();
         inGap = true;
         var tail = samples[valid..];
         tail.Clear();
-        int fading = RenderRamp(tail);
+        RenderRamp(tail);
         lastLeft = tail[^2];
         lastRight = tail[^1];
-        return valid + fading;
     }
 
     private void BeginRamp()
@@ -162,7 +363,7 @@ internal sealed class StereoContinuity(int rate = AudioMixer.Rate)
         remaining = rampFrames;
     }
 
-    private int RenderRamp(Span<float> samples)
+    private void RenderRamp(Span<float> samples)
     {
         int count = Math.Min(samples.Length / 2, remaining) * 2;
         for (int i = 0; i < count; i += 2)
@@ -171,6 +372,5 @@ internal sealed class StereoContinuity(int rate = AudioMixer.Rate)
             samples[i] = startLeft * previous + samples[i] * (1 - previous);
             samples[i + 1] = startRight * previous + samples[i + 1] * (1 - previous);
         }
-        return count;
     }
 }

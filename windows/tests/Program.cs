@@ -264,7 +264,7 @@ internal static partial class Program
         var sample = new float[2048];
         double squared = 0;
         int reads = 0;
-        using var endpoint = new CapturedInput(enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia), true, -1);
+        using var endpoint = new CaptureStream(enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia), true, -1);
         using var source = ProcessAudio.IsSupported ? new ProcessAudio((uint)child.Id) : null;
         double endpointSquared = 0;
         while (!child.HasExited && reads < 120)
