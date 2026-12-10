@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using NAudio.CoreAudioApi;
+using NAudio.CoreAudioApi.Interfaces;
 
 namespace Separatit;
 
@@ -27,6 +28,24 @@ internal sealed class SystemPlayback(string journalPath)
             WithPolicy(Restore);
         }
         finally { ReleaseLease(); }
+    }
+
+    internal static void SetEndpointDescription(string id, string name)
+    {
+        var policy = (IPolicyConfig)new PolicyConfigClient();
+        IntPtr text = IntPtr.Zero;
+        try
+        {
+            text = Marshal.StringToCoTaskMemUni(name);
+            var value = new PropVariant { vt = (short)VarEnum.VT_LPWSTR, pointerValue = text };
+            var key = PropertyKeys.PKEY_Device_DeviceDesc;
+            Marshal.ThrowExceptionForHR(policy.SetPropertyValue(id, false, ref key, ref value));
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(text);
+            Marshal.ReleaseComObject(policy);
+        }
     }
 
     private FileStream AcquireLease()
@@ -137,7 +156,10 @@ internal sealed class SystemPlayback(string journalPath)
         void GetShareMode();
         void SetShareMode();
         void GetPropertyValue();
-        void SetPropertyValue();
+
+        [PreserveSig]
+        int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string device,
+            [MarshalAs(UnmanagedType.Bool)] bool effectsStore, ref PropertyKey key, ref PropVariant value);
 
         [PreserveSig]
         int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string device, Role role);

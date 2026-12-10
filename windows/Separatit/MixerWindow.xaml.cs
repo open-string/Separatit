@@ -761,8 +761,9 @@ public partial class MixerWindow : Window
     {
         if (changing) return;
         var endpoints = Endpoints(DataFlow.Render);
+        var cable = PrimaryCable(endpoints);
         var choice = new ComboBox { Margin = new Thickness(0, 12, 0, 10), ItemsSource = endpoints, DisplayMemberPath = "Name" };
-        choice.SelectedItem = endpoints.FirstOrDefault(item => item.Id == CaptureEndpoint) ?? PrimaryCable(endpoints);
+        choice.SelectedItem = endpoints.FirstOrDefault(item => item.Id == CaptureEndpoint) ?? cable;
         var dialog = new Window
         {
             Title = Text("audioRouting").TrimEnd('…'),
@@ -777,11 +778,11 @@ public partial class MixerWindow : Window
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock
         {
-            Text = Text("routeSystemToCable"),
+            Text = Text("routeSystemToCable", cable?.Name ?? VBCable.FactoryPlaybackName),
             TextWrapping = TextWrapping.Wrap
         });
         panel.Children.Add(choice);
-        if (PrimaryCable(endpoints) is null)
+        if (cable is null)
         {
             var install = new Button { Content = Text("installCable"), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
             install.Click += async (_, _) => { dialog.Close(); await InstallCable(); };
@@ -862,8 +863,10 @@ public partial class MixerWindow : Window
             {
                 try
                 {
-                    result.Add(new Endpoint(device.ID, device.FriendlyName, device.AudioClient.MixFormat.Channels,
-                        VBCable.IsBasicAdapter(device), direction == DataFlow.Render && IsHeadphoneDevice(device)));
+                    bool isCable = VBCable.IsBasicAdapter(device);
+                    string name = isCable && direction == DataFlow.Render ? VBCable.PlaybackDisplayName(device) : device.FriendlyName;
+                    result.Add(new Endpoint(device.ID, name, device.AudioClient.MixFormat.Channels,
+                        isCable, direction == DataFlow.Render && IsHeadphoneDevice(device)));
                 }
                 catch (System.Runtime.InteropServices.COMException) { }
             }

@@ -13,6 +13,8 @@ internal static class VBCable
 {
     internal const string ArchiveName = "VB-CABLE.zip";
     internal const string Website = "https://vb-audio.com/Cable/";
+    internal const string FactoryPlaybackName = "CABLE Input";
+    private const string PlaybackName = "Separatit Audio";
     private const uint HardwareIds = 2;
     private const uint Service = 5;
 
@@ -52,6 +54,7 @@ internal static class VBCable
                 Verb = "runas"
             }) ?? throw new InvalidOperationException("The VB-Audio installer did not start.");
             await installer.WaitForExitAsync();
+            TryApplyPlaybackName();
         }
         finally
         {
@@ -63,6 +66,41 @@ internal static class VBCable
 
     internal static bool VerifyArchive(byte[] bytes, Package package) =>
         Convert.ToHexString(SHA256.HashData(bytes)).Equals(package.Sha256, StringComparison.OrdinalIgnoreCase);
+
+    internal static void TryApplyPlaybackName()
+    {
+        try
+        {
+            using var devices = new MMDeviceEnumerator();
+            foreach (var endpoint in devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                using (endpoint)
+                {
+                    if (!HasFactoryPlaybackName(PlaybackDescription(endpoint), endpoint.FriendlyName,
+                            endpoint.DeviceFriendlyName) || !IsBasicAdapter(endpoint)) continue;
+
+                    SystemPlayback.SetEndpointDescription(endpoint.ID, PlaybackName);
+                    using var updated = devices.GetDevice(endpoint.ID);
+                    if (PlaybackDescription(updated) != PlaybackName)
+                        Debug.WriteLine("Windows did not apply the Separatit Audio playback name.");
+                    return;
+                }
+            }
+        }
+        catch (Exception error) when (error is COMException or UnauthorizedAccessException or InvalidCastException)
+        {
+            Debug.WriteLine(error);
+        }
+    }
+
+    internal static string PlaybackDisplayName(MMDevice endpoint) =>
+        PlaybackDescription(endpoint) == PlaybackName ? PlaybackName : endpoint.FriendlyName;
+
+    private static string? PlaybackDescription(MMDevice endpoint) =>
+        endpoint.Properties[PropertyKeys.PKEY_Device_DeviceDesc]?.Value as string;
+
+    internal static bool HasFactoryPlaybackName(string? description, string name, string adapterName) =>
+        description == FactoryPlaybackName && (name == FactoryPlaybackName || name == $"{FactoryPlaybackName} ({adapterName})");
 
     internal static bool IsBasicAdapter(MMDevice device)
     {

@@ -12,6 +12,7 @@ public partial class MixerWindow
 
     private async Task ConnectSystemPlayback()
     {
+        VBCable.TryApplyPlaybackName();
         if (!RestoreSystemPlayback())
         {
             ShowNotice(Text("systemPlaybackRestoreFailed"));

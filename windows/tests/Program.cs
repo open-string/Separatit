@@ -155,6 +155,14 @@ internal static partial class Program
         Check(VBCable.MatchesBasicAdapter("VBAudioVACMME", "ROOT\\VBAudioVACWDM\0Other ID\0\0") &&
             !VBCable.MatchesBasicAdapter("OtherDriver", "VBAudioVACWDM") &&
             !VBCable.MatchesBasicAdapter("VBAudioVACMME", "CABLE Input"), "VB-CABLE identity matching failed.");
+        const string adapter = "VB-Audio Virtual Cable";
+        Check(VBCable.HasFactoryPlaybackName("CABLE Input", "CABLE Input", adapter) &&
+            VBCable.HasFactoryPlaybackName("CABLE Input", $"CABLE Input ({adapter})", adapter) &&
+            !VBCable.HasFactoryPlaybackName("CABLE In 16 Ch", $"CABLE In 16 Ch ({adapter})", adapter) &&
+            !VBCable.HasFactoryPlaybackName("CABLE Input", "Studio audio", adapter) &&
+            !VBCable.HasFactoryPlaybackName("Studio audio", $"CABLE Input ({adapter})", adapter) &&
+            !VBCable.HasFactoryPlaybackName("Separatit Audio", $"Separatit Audio ({adapter})", adapter),
+            "Only the standard playback endpoint with its factory name should be renamed.");
         var output = new Route(0, null, "cable", false, false, null, 0, -1, false, null, true);
         Check(output.HasMonitor, "Explicit cable output must send dry audio before separation.");
         return new { status = "passed", archiveSha256 = manifest.Sha256, verifiesAdapterIdentity = true, dryOutputEnabled = true };
