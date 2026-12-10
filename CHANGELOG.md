@@ -4,6 +4,16 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
+### Added
+- Windows offers optional WASAPI exclusive monitoring for the microphone and output. If the device declines exclusive mode, monitoring switches to shared mode.
+- Both platforms record Sing/Jam monitoring timings in the diagnostic log.
+
+### Changed
+- On macOS, separate system capture from live monitoring when Sing/Jam is active so live inputs avoid the system capture tap’s safety buffers.
+- On Windows, use shorter shared-mode playback periods and smaller mixing blocks for live MIDI and computer-keyboard instruments.
+
 ## [0.4.0] - 2026-12-10
 
 ### Changed
@@ -108,7 +118,8 @@ All notable changes to Separatit are documented here. The format follows [Keep a
 ### Added
 - First macOS release: real-time separation of system audio or a single app into vocals, bass, drums and other, with per-stem volume and mute.
 
-[Unreleased]: https://github.com/open-string/Seperatit/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/open-string/Separatit/compare/c30bed0...HEAD
+[0.5.0]: https://github.com/open-string/Separatit/compare/v0.4.0...c30bed0
 [0.4.0]: https://github.com/open-string/Seperatit/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/open-string/Seperatit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/open-string/Seperatit/compare/v0.1.5...v0.2.0
