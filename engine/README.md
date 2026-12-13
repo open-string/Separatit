@@ -50,6 +50,12 @@ Without fused kernels, `src/net.cpp` composes each op from standard `ggml` primi
 
 Set `SRF_NET_STD_OPS=1` to force standard ops on CPU or Metal for accuracy checks.
 
+`src/srf_stream.cpp` gates silent input: after ~2.6 s of silence the worker skips the network and publishes
+silence in step with the input, running one real step every ~2.4 s so the GPU stays powered and the first step
+after a pause keeps its playback deadline (without it, the first step after a long idle pays seconds of wake-up
+and its output is dropped). `SRF_STREAM_SILENCE_GATE=0` disables the gate; `SRF_STREAM_SILENCE_KEEPWARM`
+overrides the keep-warm seconds (0 = never run while idle).
+
 ## Build integration
 
 - **macOS:** `scripts/build.sh` compiles `srf_stream` with `SRF_USE_METAL=ON` (embedded Metal shaders) and Accelerate, then bundles both models into `Separatit.app`.
