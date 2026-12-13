@@ -1,17 +1,17 @@
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
   <a href="https://discord.gg/mX5Mqqme9"><img src="https://img.shields.io/badge/Community-Discord-5865f2?labelColor=24342b&amp;logo=discord&amp;logoColor=white" alt="Openstring Discord"></a>
 </p>
 
 <h1 align="center">
-  <picture><img src="docs/media/icon.png" width="72" height="72" alt=""></picture><br>
+  <picture><img src="../media/icon.png" width="72" height="72" alt=""></picture><br>
   Separatit
 </h1>
 
 <p align="center"><strong>Trenne Gesang, Bass, Schlagzeug und andere Instrumente in Echtzeit, 100 % lokal.</strong></p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-Hans.md">简体中文</a> ·
   <a href="README.zh-Hant.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -31,8 +31,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
-    <img src="docs/media/readme-hero-light.webp" alt="Separatit Vierspur-Echtzeitmixer und integrierte Drum-Pads" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/readme-hero-dark.webp">
+    <img src="../media/readme-hero-light.webp" alt="Separatit Vierspur-Echtzeitmixer und integrierte Drum-Pads" width="100%">
   </picture>
 </p>
 
@@ -93,8 +93,8 @@ Der Benchmark misst, wie lange jede Konfiguration für die Verarbeitung von 30 S
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="Separatit-Mixerfenster">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/mixer-dark.png">
+    <img src="../media/mixer-light.png" width="420" alt="Separatit-Mixerfenster">
   </picture>
 </p>
 
@@ -116,8 +116,8 @@ Der Benchmark misst, wie lange jede Konfiguration für die Verarbeitung von 30 S
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
-    <img src="docs/media/drum-pads-light.png" width="372" alt="Integrierte Synth-Drum-Pads">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/drum-pads-dark.png">
+    <img src="../media/drum-pads-light.png" width="372" alt="Integrierte Synth-Drum-Pads">
   </picture>
 </p>
 
@@ -142,7 +142,7 @@ Tasten werden nach physischer Position zugeordnet; nutze bei anderen Tastaturlay
 3. Mische die Spuren oder aktiviere **Sing/Jam** und nimm per `Strg+Umschalt+R` als WAV auf.
 
 - **Trennmodell:** **Automatisch** misst SubRoformer S′ v2 auf dedizierten Vulkan-GPUs (80, 160 oder 240 ms Schrittbudget) und fällt ohne dedizierte GPU auf **SCNet (CPU)** zurück (AVX2 und FMA erforderlich). Manuell umstellbar unter **Einstellungen → Trennmodell** (`GPU (Vulkan)` oder `SCNet (CPU)`); das aktive Gerät steht unter der Quelle.
-- **Beta-Status:** Der Vulkan-Pfad liefert dieselben Spuren wie macOS (geprüft über MoltenVK auf Apple Silicon) und besteht CPU-Smoke-Tests in der CI, braucht aber noch Tests auf echten NVIDIA-, AMD-Radeon- und Intel-Arc-Karten. VB-CABLE-Routing, GPU-Benchmarks und Build-Anleitung findest du in [windows/README.md](windows/README.md); GPU-Berichte sind über [CONTRIBUTING.md](CONTRIBUTING.md) willkommen.
+- **Beta-Status:** Der Vulkan-Pfad liefert dieselben Spuren wie macOS (geprüft über MoltenVK auf Apple Silicon) und besteht CPU-Smoke-Tests in der CI, braucht aber noch Tests auf echten NVIDIA-, AMD-Radeon- und Intel-Arc-Karten. VB-CABLE-Routing, GPU-Benchmarks und Build-Anleitung findest du in [windows/README.md](../../windows/README.md); GPU-Berichte sind über [CONTRIBUTING.md](../../CONTRIBUTING.md) willkommen.
 
 ## Aus dem Quellcode bauen
 
@@ -155,26 +155,26 @@ scripts/build.sh
 open dist/Separatit.app
 ```
 
-Bettet S′ v2 in `dist/Separatit.app` ein und signiert lokal (`STEM_MIXER_SIGN_IDENTITY` wählt eine andere Identität; Notarisierung siehe [docs/releasing.md](docs/releasing.md)).
+Bettet S′ v2 in `dist/Separatit.app` ein und signiert lokal (`STEM_MIXER_SIGN_IDENTITY` wählt eine andere Identität; Notarisierung siehe [docs/releasing.md](../releasing.md)).
 
-**Windows:** siehe [windows/README.md](windows/README.md#building).
+**Windows:** siehe [windows/README.md](../../windows/README.md#building).
 
 ## Aufbau des Repositorys
 
 | Pfad | Inhalt |
 | --- | --- |
 | `app/` | macOS-App (SwiftUI, Core Audio) |
-| `windows/` | Windows-App (WPF, WASAPI), native C++-Brücke und Smoke-Tests ([Anleitung](windows/README.md)) |
-| `engine/` | Streaming-Trennungsengine (C/C++ auf mitgeliefertem `ggml`), Plug-in-Host und virtueller macOS-Audiotreiber ([Überblick](engine/README.md)) |
+| `windows/` | Windows-App (WPF, WASAPI), native C++-Brücke und Smoke-Tests ([Anleitung](../../windows/README.md)) |
+| `engine/` | Streaming-Trennungsengine (C/C++ auf mitgeliefertem `ggml`), Plug-in-Host und virtueller macOS-Audiotreiber ([Überblick](../../engine/README.md)) |
 | `models/` | SubRoformer-S′-v2- und SCNet-Gewichte (GGUF, Git LFS) |
 | `scripts/` | macOS-Skripte für Build, Signierung und Notarisierung |
 
 ## Modell und Quellen
 
-- **SubRoformer S′ Balanced:** Streaming-Finetuning von SubRoformer aus dem [Sonicanvas](https://github.com/open-string/sonicanvas)-Projekt; macOS und Windows nutzen dieselben 48-kHz-FP16-GGUF-Gewichte ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
-- **SCNet (Windows-CPU / Leichtgewichtig):** Plain [SCNet](https://github.com/starrytong/SCNet) (80-Frame-Fenster, 32-Frame-Schritt, 4 Frames Lookahead), zwischen 44,1 und 48 kHz resampelt ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
+- **SubRoformer S′ Balanced:** Streaming-Finetuning von SubRoformer aus dem [Sonicanvas](https://github.com/open-string/sonicanvas)-Projekt; macOS und Windows nutzen dieselben 48-kHz-FP16-GGUF-Gewichte ([sprime_v2_f16.gguf](../../models/sprime_v2_f16.gguf)).
+- **SCNet (Windows-CPU / Leichtgewichtig):** Plain [SCNet](https://github.com/starrytong/SCNet) (80-Frame-Fenster, 32-Frame-Schritt, 4 Frames Lookahead), zwischen 44,1 und 48 kHz resampelt ([scnet_plain_t80_f32.gguf](../../models/scnet_plain_t80_f32.gguf)).
 
-[Herkunft und Lizenzen der Modelle](docs/model-provenance.md)
+[Herkunft und Lizenzen der Modelle](../model-provenance.md)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
@@ -197,14 +197,14 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 </details>
 
-Besonderer Dank gilt [@ArchiMickey](https://github.com/ArchiMickey) für die ursprüngliche Forschung zu SubRoformer und den in Separatit verwendeten [Code zur SDR-Auswertung](engine/tools/subroformer_eval/scoring.py).
+Besonderer Dank gilt [@ArchiMickey](https://github.com/ArchiMickey) für die ursprüngliche Forschung zu SubRoformer und den in Separatit verwendeten [Code zur SDR-Auswertung](../../engine/tools/subroformer_eval/scoring.py).
 
 ## Mitwirken
 
-Fehlerberichte, GPU-Testergebnisse, Übersetzungen und Pull Requests sind willkommen. Lies zuerst [CONTRIBUTING.md](CONTRIBUTING.md) und beachte den [Verhaltenskodex](CODE_OF_CONDUCT.md). Sicherheitslücken bitte vertraulich über [SECURITY.md](SECURITY.md) melden.
+Fehlerberichte, GPU-Testergebnisse, Übersetzungen und Pull Requests sind willkommen. Lies zuerst [CONTRIBUTING.md](../../CONTRIBUTING.md) und beachte den [Verhaltenskodex](../../CODE_OF_CONDUCT.md). Sicherheitslücken bitte vertraulich über [SECURITY.md](../../SECURITY.md) melden.
 
 [macOS CI](https://github.com/open-string/Separatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
 
 ## Lizenz
 
-Der Quellcode der App steht unter der [MIT-Lizenz](LICENSE). Drittanbieter-Komponenten und deren Lizenzen stehen in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Der Quellcode der App steht unter der [MIT-Lizenz](../../LICENSE). Drittanbieter-Komponenten und deren Lizenzen stehen in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).

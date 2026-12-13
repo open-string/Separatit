@@ -1,17 +1,17 @@
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
   <a href="https://discord.gg/mX5Mqqme9"><img src="https://img.shields.io/badge/Community-Discord-5865f2?labelColor=24342b&amp;logo=discord&amp;logoColor=white" alt="Openstring Discord"></a>
 </p>
 
 <h1 align="center">
-  <picture><img src="docs/media/icon.png" width="72" height="72" alt=""></picture><br>
+  <picture><img src="../media/icon.png" width="72" height="72" alt=""></picture><br>
   Separatit
 </h1>
 
 <p align="center"><strong>Separa voces, bajo, batería y otros instrumentos en tiempo real, 100 % en local.</strong></p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-Hans.md">简体中文</a> ·
   <a href="README.zh-Hant.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -31,8 +31,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
-    <img src="docs/media/readme-hero-light.webp" alt="Mezclador en directo de cuatro pistas y pads de batería de Separatit" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/readme-hero-dark.webp">
+    <img src="../media/readme-hero-light.webp" alt="Mezclador en directo de cuatro pistas y pads de batería de Separatit" width="100%">
   </picture>
 </p>
 
@@ -93,8 +93,8 @@ La prueba mide cuánto tarda cada configuración en procesar 30 segundos de audi
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="Ventana del mezclador de Separatit">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/mixer-dark.png">
+    <img src="../media/mixer-light.png" width="420" alt="Ventana del mezclador de Separatit">
   </picture>
 </p>
 
@@ -116,8 +116,8 @@ La prueba mide cuánto tarda cada configuración en procesar 30 segundos de audi
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
-    <img src="docs/media/drum-pads-light.png" width="372" alt="Pads de la batería sintetizada integrada">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/drum-pads-dark.png">
+    <img src="../media/drum-pads-light.png" width="372" alt="Pads de la batería sintetizada integrada">
   </picture>
 </p>
 
@@ -142,7 +142,7 @@ Las teclas responden por posición física; en otras distribuciones, usa las tec
 3. Ajusta las pistas, o activa **Sing/Jam** y graba un WAV con `Ctrl+Shift+R`.
 
 - **Motor:** **Automático** mide SubRoformer S′ v2 en GPU Vulkan dedicadas (presupuestos de 80, 160 o 240 ms) y usa **SCNet (CPU)** (requiere AVX2 y FMA) si no hay GPU dedicada. Puedes cambiarlo en **Ajustes → Motor de separación** (`GPU (Vulkan)` o `SCNet (CPU)`); el dispositivo activo aparece bajo la fuente.
-- **Estado beta:** la ruta Vulkan iguala la salida de macOS (verificada en Apple Silicon con MoltenVK) y supera las pruebas de humo en CPU en CI, pero necesita pruebas en tarjetas físicas NVIDIA, AMD Radeon e Intel Arc. Consulta [windows/README.md](windows/README.md) para VB-CABLE, pruebas de GPU y compilación, o [CONTRIBUTING.md](CONTRIBUTING.md) para enviar un informe de GPU.
+- **Estado beta:** la ruta Vulkan iguala la salida de macOS (verificada en Apple Silicon con MoltenVK) y supera las pruebas de humo en CPU en CI, pero necesita pruebas en tarjetas físicas NVIDIA, AMD Radeon e Intel Arc. Consulta [windows/README.md](../../windows/README.md) para VB-CABLE, pruebas de GPU y compilación, o [CONTRIBUTING.md](../../CONTRIBUTING.md) para enviar un informe de GPU.
 
 ## Compilar desde el código fuente
 
@@ -155,26 +155,26 @@ scripts/build.sh
 open dist/Separatit.app
 ```
 
-Incluye S′ v2 en `dist/Separatit.app` y la firma localmente (`STEM_MIXER_SIGN_IDENTITY` cambia la identidad; notarización en [docs/releasing.md](docs/releasing.md)).
+Incluye S′ v2 en `dist/Separatit.app` y la firma localmente (`STEM_MIXER_SIGN_IDENTITY` cambia la identidad; notarización en [docs/releasing.md](../releasing.md)).
 
-**Windows:** consulta [windows/README.md](windows/README.md#building).
+**Windows:** consulta [windows/README.md](../../windows/README.md#building).
 
 ## Estructura del repositorio
 
 | Ruta | Contenido |
 | --- | --- |
 | `app/` | App de macOS (SwiftUI, Core Audio) |
-| `windows/` | App de Windows (WPF, WASAPI), puente nativo C++ y pruebas de humo ([guía](windows/README.md)) |
-| `engine/` | Motor de separación en tiempo real (C/C++ sobre `ggml` incluido), host de módulos y controlador virtual de macOS ([resumen](engine/README.md)) |
+| `windows/` | App de Windows (WPF, WASAPI), puente nativo C++ y pruebas de humo ([guía](../../windows/README.md)) |
+| `engine/` | Motor de separación en tiempo real (C/C++ sobre `ggml` incluido), host de módulos y controlador virtual de macOS ([resumen](../../engine/README.md)) |
 | `models/` | Pesos SubRoformer S′ v2 y SCNet (GGUF, Git LFS) |
 | `scripts/` | Scripts de compilación, firma y notarización para macOS |
 
 ## Modelo y cita
 
-- **SubRoformer S′ Balanced:** ajuste fino en streaming de SubRoformer desarrollado por [Sonicanvas](https://github.com/open-string/sonicanvas); macOS y Windows comparten los mismos pesos FP16 GGUF a 48 kHz ([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
-- **SCNet (CPU de Windows / Ligero):** [SCNet](https://github.com/starrytong/SCNet) estándar (ventana de 80 tramas, paso de 32 y 4 de anticipación), remuestreado entre 44,1 y 48 kHz ([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
+- **SubRoformer S′ Balanced:** ajuste fino en streaming de SubRoformer desarrollado por [Sonicanvas](https://github.com/open-string/sonicanvas); macOS y Windows comparten los mismos pesos FP16 GGUF a 48 kHz ([sprime_v2_f16.gguf](../../models/sprime_v2_f16.gguf)).
+- **SCNet (CPU de Windows / Ligero):** [SCNet](https://github.com/starrytong/SCNet) estándar (ventana de 80 tramas, paso de 32 y 4 de anticipación), remuestreado entre 44,1 y 48 kHz ([scnet_plain_t80_f32.gguf](../../models/scnet_plain_t80_f32.gguf)).
 
-[Procedencia y licencias de los modelos](docs/model-provenance.md)
+[Procedencia y licencias de los modelos](../model-provenance.md)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
@@ -197,14 +197,14 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 </details>
 
-Agradecemos especialmente a [@ArchiMickey](https://github.com/ArchiMickey) la investigación original sobre SubRoformer y el [código de evaluación de SDR](engine/tools/subroformer_eval/scoring.py) que usamos en Separatit.
+Agradecemos especialmente a [@ArchiMickey](https://github.com/ArchiMickey) la investigación original sobre SubRoformer y el [código de evaluación de SDR](../../engine/tools/subroformer_eval/scoring.py) que usamos en Separatit.
 
 ## Contribuir
 
-Son bienvenidos los informes de errores, pruebas de GPU, traducciones y pull requests. Lee primero [CONTRIBUTING.md](CONTRIBUTING.md) y sigue el [código de conducta](CODE_OF_CONDUCT.md). Informa de fallos de seguridad en privado según [SECURITY.md](SECURITY.md).
+Son bienvenidos los informes de errores, pruebas de GPU, traducciones y pull requests. Lee primero [CONTRIBUTING.md](../../CONTRIBUTING.md) y sigue el [código de conducta](../../CODE_OF_CONDUCT.md). Informa de fallos de seguridad en privado según [SECURITY.md](../../SECURITY.md).
 
 [macOS CI](https://github.com/open-string/Separatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
 
 ## Licencia
 
-El código fuente de la aplicación se publica bajo la [licencia MIT](LICENSE). Los componentes de terceros y sus licencias figuran en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+El código fuente de la aplicación se publica bajo la [licencia MIT](../../LICENSE). Los componentes de terceros y sus licencias figuran en [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).

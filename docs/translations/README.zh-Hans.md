@@ -1,17 +1,17 @@
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
   <a href="https://discord.gg/mX5Mqqme9"><img src="https://img.shields.io/badge/Community-Discord-5865f2?labelColor=24342b&amp;logo=discord&amp;logoColor=white" alt="Openstring Discord"></a>
 </p>
 
 <h1 align="center">
-  <picture><img src="docs/media/icon.png" width="72" height="72" alt=""></picture><br>
+  <picture><img src="../media/icon.png" width="72" height="72" alt=""></picture><br>
   Separatit
 </h1>
 
 <p align="center"><strong>实时分离人声、贝斯、鼓和其他乐器，全程本地运行。</strong></p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <strong>简体中文</strong> ·
   <a href="README.zh-Hant.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -31,8 +31,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
-    <img src="docs/media/readme-hero-light.webp" alt="Separatit 实时四轨混音器与内置鼓垫" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/readme-hero-dark.webp">
+    <img src="../media/readme-hero-light.webp" alt="Separatit 实时四轨混音器与内置鼓垫" width="100%">
   </picture>
 </p>
 
@@ -97,8 +97,8 @@ Separatit 可以实时捕获电脑上正在播放的任何声音，将其分离�
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="Separatit 混音器窗口">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/mixer-dark.png">
+    <img src="../media/mixer-light.png" width="420" alt="Separatit 混音器窗口">
   </picture>
 </p>
 
@@ -120,8 +120,8 @@ Separatit 可以实时捕获电脑上正在播放的任何声音，将其分离�
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
-    <img src="docs/media/drum-pads-light.png" width="372" alt="内置合成架子鼓鼓垫">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/drum-pads-dark.png">
+    <img src="../media/drum-pads-light.png" width="372" alt="内置合成架子鼓鼓垫">
   </picture>
 </p>
 
@@ -146,7 +146,7 @@ Separatit 可以实时捕获电脑上正在播放的任何声音，将其分离�
 3. 调节四条音轨，或开启 **Sing/Jam** 伴奏并按 `Ctrl+Shift+R` 录制 WAV。
 
 - **分离引擎**：**自动**模式会在独立 Vulkan 显卡上实测 SubRoformer S′ v2（从 80 / 160 / 240 ms 步长预算中择优），无独显时自动切到 **SCNet (CPU)**（需支持 AVX2 和 FMA）。可在**设置 → 分离引擎**手动切换 `GPU (Vulkan)` 或 `SCNet (CPU)`，当前设备会显示在音源下方。
-- **Beta 说明**：Vulkan 路径已在 Apple Silicon 上通过 MoltenVK 验证，输出与 macOS 一致，CI 也通过了 CPU 冒烟测试，但仍需在更多实体 NVIDIA、AMD Radeon 和 Intel Arc 显卡上验证。VB-CABLE 路由、GPU 测速与构建说明见 [windows/README.md](windows/README.md)；欢迎按 [CONTRIBUTING.md](CONTRIBUTING.md) 提交显卡测试报告。
+- **Beta 说明**：Vulkan 路径已在 Apple Silicon 上通过 MoltenVK 验证，输出与 macOS 一致，CI 也通过了 CPU 冒烟测试，但仍需在更多实体 NVIDIA、AMD Radeon 和 Intel Arc 显卡上验证。VB-CABLE 路由、GPU 测速与构建说明见 [windows/README.md](../../windows/README.md)；欢迎按 [CONTRIBUTING.md](../../CONTRIBUTING.md) 提交显卡测试报告。
 
 ## 从源码构建
 
@@ -159,26 +159,26 @@ scripts/build.sh
 open dist/Separatit.app
 ```
 
-脚本会将 S′ v2 模型打包进 `dist/Separatit.app` 并执行本地签名（可通过 `STEM_MIXER_SIGN_IDENTITY` 指定签名身份，发布公证流程见 [docs/releasing.md](docs/releasing.md)）。
+脚本会将 S′ v2 模型打包进 `dist/Separatit.app` 并执行本地签名（可通过 `STEM_MIXER_SIGN_IDENTITY` 指定签名身份，发布公证流程见 [docs/releasing.md](../releasing.md)）。
 
-**Windows**：见 [windows/README.md](windows/README.md#building)。
+**Windows**：见 [windows/README.md](../../windows/README.md#building)。
 
 ## 仓库结构
 
 | 路径 | 内容 |
 | --- | --- |
 | `app/` | macOS 应用（SwiftUI、Core Audio） |
-| `windows/` | Windows 应用（WPF、WASAPI）、原生 C++ 桥接层与冒烟测试（[说明](windows/README.md)） |
-| `engine/` | 流式分离引擎（基于内置 `ggml` 的 C/C++）、插件宿主与 macOS 虚拟声卡驱动（[说明](engine/README.md)） |
+| `windows/` | Windows 应用（WPF、WASAPI）、原生 C++ 桥接层与冒烟测试（[说明](../../windows/README.md)） |
+| `engine/` | 流式分离引擎（基于内置 `ggml` 的 C/C++）、插件宿主与 macOS 虚拟声卡驱动（[说明](../../engine/README.md)） |
 | `models/` | SubRoformer S′ v2 与 SCNet 权重（GGUF，Git LFS） |
 | `scripts/` | macOS 构建、签名与公证脚本 |
 
 ## 模型与引用
 
-- **SubRoformer S′ Balanced**：[Sonicanvas](https://github.com/open-string/sonicanvas) 基于 SubRoformer 微调的流式模型，macOS 与 Windows 共用同一份 48 kHz FP16 GGUF 权重（[sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)）。
-- **SCNet（Windows CPU / 轻量）**：原生 [SCNet](https://github.com/starrytong/SCNet)（80 帧窗口、32 帧输出步长、4 帧前瞻），在 44.1 kHz 与 48 kHz 边界重采样（[scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)）。
+- **SubRoformer S′ Balanced**：[Sonicanvas](https://github.com/open-string/sonicanvas) 基于 SubRoformer 微调的流式模型，macOS 与 Windows 共用同一份 48 kHz FP16 GGUF 权重（[sprime_v2_f16.gguf](../../models/sprime_v2_f16.gguf)）。
+- **SCNet（Windows CPU / 轻量）**：原生 [SCNet](https://github.com/starrytong/SCNet)（80 帧窗口、32 帧输出步长、4 帧前瞻），在 44.1 kHz 与 48 kHz 边界重采样（[scnet_plain_t80_f32.gguf](../../models/scnet_plain_t80_f32.gguf)）。
 
-[模型来源与许可](docs/model-provenance.md)
+[模型来源与许可](../model-provenance.md)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
@@ -201,14 +201,14 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 </details>
 
-特别感谢 [@ArchiMickey](https://github.com/ArchiMickey) 开展 SubRoformer 原创研究并公开了 Separatit 所使用的 [SDR 评估代码](engine/tools/subroformer_eval/scoring.py)。
+特别感谢 [@ArchiMickey](https://github.com/ArchiMickey) 开展 SubRoformer 原创研究并公开了 Separatit 所使用的 [SDR 评估代码](../../engine/tools/subroformer_eval/scoring.py)。
 
 ## 参与贡献
 
-欢迎提交问题反馈、显卡测试报告、翻译改进与 Pull Request。请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 并遵守[行为准则](CODE_OF_CONDUCT.md)。安全漏洞请按 [SECURITY.md](SECURITY.md) 私下报告。
+欢迎提交问题反馈、显卡测试报告、翻译改进与 Pull Request。请先阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md) 并遵守[行为准则](../../CODE_OF_CONDUCT.md)。安全漏洞请按 [SECURITY.md](../../SECURITY.md) 私下报告。
 
 [macOS CI](https://github.com/open-string/Separatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
 
 ## 许可
 
-应用程序源代码以 [MIT 许可证](LICENSE)发布。随附第三方组件及其许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+应用程序源代码以 [MIT 许可证](../../LICENSE)发布。随附第三方组件及其许可见 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)。

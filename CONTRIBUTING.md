@@ -121,7 +121,11 @@ The interface is available in eight languages. A new or changed string goes in e
 
 If you can only write some of the languages, add English and say which ones are missing in the pull request.
 
-The README is also in all eight languages (`README.md` and `README.<language>.md`). The English `README.md` is the reference. When you change it, update the translations too, or list the ones that still need updating in the pull request. Use the app's own wording for menu items and buttons, so the READMEs match what people see on screen. Corrections to any translation are welcome.
+The English [README](README.md) is the reference for the seven [translations](docs/translations/).
+Each translation lives in `docs/translations/README.<language>.md`.
+When you change the English README, update the translations too, or list the ones that still need updating in the pull request.
+Use the app's own wording for menu items and buttons, so the READMEs match what people see on screen.
+Corrections to any translation are welcome.
 
 ## Pull requests
 

@@ -1,17 +1,17 @@
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f7d50?labelColor=24342b" alt="MIT License"></a>
   <a href="https://discord.gg/mX5Mqqme9"><img src="https://img.shields.io/badge/Community-Discord-5865f2?labelColor=24342b&amp;logo=discord&amp;logoColor=white" alt="Openstring Discord"></a>
 </p>
 
 <h1 align="center">
-  <picture><img src="docs/media/icon.png" width="72" height="72" alt=""></picture><br>
+  <picture><img src="../media/icon.png" width="72" height="72" alt=""></picture><br>
   Separatit
 </h1>
 
 <p align="center"><strong>보컬, 베이스, 드럼, 그 외 악기를 실시간으로 분리합니다. 100% 로컬 실행.</strong></p>
 
 <p align="center">
-  <a href="README.md">English</a> ·
+  <a href="../../README.md">English</a> ·
   <a href="README.zh-Hans.md">简体中文</a> ·
   <a href="README.zh-Hant.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -31,8 +31,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme-hero-dark.webp">
-    <img src="docs/media/readme-hero-light.webp" alt="Separatit 실시간 4트랙 믹서와 내장 드럼 패드" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/readme-hero-dark.webp">
+    <img src="../media/readme-hero-light.webp" alt="Separatit 실시간 4트랙 믹서와 내장 드럼 패드" width="100%">
   </picture>
 </p>
 
@@ -93,8 +93,8 @@ Separatit은 컴퓨터에서 재생 중인 모든 오디오를 보컬, 베이스
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/mixer-dark.png">
-    <img src="docs/media/mixer-light.png" width="420" alt="Separatit 믹서 창">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/mixer-dark.png">
+    <img src="../media/mixer-light.png" width="420" alt="Separatit 믹서 창">
   </picture>
 </p>
 
@@ -116,8 +116,8 @@ Separatit은 컴퓨터에서 재생 중인 모든 오디오를 보컬, 베이스
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/drum-pads-dark.png">
-    <img src="docs/media/drum-pads-light.png" width="372" alt="내장 신스 드럼 키트 패드">
+    <source media="(prefers-color-scheme: dark)" srcset="../media/drum-pads-dark.png">
+    <img src="../media/drum-pads-light.png" width="372" alt="내장 신스 드럼 키트 패드">
   </picture>
 </p>
 
@@ -142,7 +142,7 @@ Separatit은 컴퓨터에서 재생 중인 모든 오디오를 보컬, 베이스
 3. 트랙을 조절하거나 **Sing/Jam**을 켜고 `Ctrl+Shift+R`로 WAV 녹음을 저장하세요.
 
 - **분리 엔진**: **자동** 모드에서는 외장 Vulkan GPU로 SubRoformer S′ v2를 측정(80 / 160 / 240 ms 예산 중 선택)하고, 외장 GPU가 없으면 **SCNet (CPU)**(AVX2·FMA 지원 x64 CPU 필요)로 전환합니다. **설정 → 분리 엔진**에서 `GPU (Vulkan)` 또는 `SCNet (CPU)`를 직접 고를 수 있으며, 활성 장치는 음원 아래에 표시됩니다.
-- **베타 현황**: Vulkan 경로는 Apple Silicon의 MoltenVK 환경에서 macOS와 동일한 출력을 검증했고 CI에서 CPU 스모크 테스트도 통과했으나, 실제 NVIDIA, AMD Radeon, Intel Arc 카드에서의 검증이 더 필요합니다. VB-CABLE 라우팅, GPU 벤치마크, 빌드 방법은 [windows/README.md](windows/README.md)를, 테스트 보고는 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
+- **베타 현황**: Vulkan 경로는 Apple Silicon의 MoltenVK 환경에서 macOS와 동일한 출력을 검증했고 CI에서 CPU 스모크 테스트도 통과했으나, 실제 NVIDIA, AMD Radeon, Intel Arc 카드에서의 검증이 더 필요합니다. VB-CABLE 라우팅, GPU 벤치마크, 빌드 방법은 [windows/README.md](../../windows/README.md)를, 테스트 보고는 [CONTRIBUTING.md](../../CONTRIBUTING.md)를 참고하세요.
 
 ## 소스에서 빌드하기
 
@@ -155,26 +155,26 @@ scripts/build.sh
 open dist/Separatit.app
 ```
 
-S′ v2를 `dist/Separatit.app`에 포함해 로컬 서명합니다(`STEM_MIXER_SIGN_IDENTITY`로 서명 변경 가능, 배포 공증 절차는 [docs/releasing.md](docs/releasing.md) 참고).
+S′ v2를 `dist/Separatit.app`에 포함해 로컬 서명합니다(`STEM_MIXER_SIGN_IDENTITY`로 서명 변경 가능, 배포 공증 절차는 [docs/releasing.md](../releasing.md) 참고).
 
-**Windows**: [windows/README.md](windows/README.md#building)를 참고하세요.
+**Windows**: [windows/README.md](../../windows/README.md#building)를 참고하세요.
 
 ## 저장소 구조
 
 | 경로 | 내용 |
 | --- | --- |
 | `app/` | macOS 앱(SwiftUI, Core Audio) |
-| `windows/` | Windows 앱(WPF, WASAPI), 네이티브 C++ 브리지, 스모크 테스트([안내](windows/README.md)) |
-| `engine/` | 스트리밍 분리 엔진(내장 `ggml` 기반 C/C++), 플러그인 호스트, macOS 가상 오디오 드라이버([개요](engine/README.md)) |
+| `windows/` | Windows 앱(WPF, WASAPI), 네이티브 C++ 브리지, 스모크 테스트([안내](../../windows/README.md)) |
+| `engine/` | 스트리밍 분리 엔진(내장 `ggml` 기반 C/C++), 플러그인 호스트, macOS 가상 오디오 드라이버([개요](../../engine/README.md)) |
 | `models/` | SubRoformer S′ v2 및 SCNet 가중치(GGUF, Git LFS) |
 | `scripts/` | macOS 빌드, 서명, 공증 스크립트 |
 
 ## 모델 및 인용
 
-- **SubRoformer S′ Balanced**: [Sonicanvas](https://github.com/open-string/sonicanvas)가 스트리밍에 맞게 파인튜닝한 SubRoformer 모델. macOS와 Windows 모두 동일한 48 kHz FP16 GGUF 가중치를 사용합니다([sprime_v2_f16.gguf](models/sprime_v2_f16.gguf)).
-- **SCNet(Windows CPU / 가벼운 분리)**: 순정 [SCNet](https://github.com/starrytong/SCNet)(80프레임 창, 32프레임 출력 스텝, 4프레임 룩어헤드)을 44.1 kHz와 48 kHz 경계에서 리샘플링합니다([scnet_plain_t80_f32.gguf](models/scnet_plain_t80_f32.gguf)).
+- **SubRoformer S′ Balanced**: [Sonicanvas](https://github.com/open-string/sonicanvas)가 스트리밍에 맞게 파인튜닝한 SubRoformer 모델. macOS와 Windows 모두 동일한 48 kHz FP16 GGUF 가중치를 사용합니다([sprime_v2_f16.gguf](../../models/sprime_v2_f16.gguf)).
+- **SCNet(Windows CPU / 가벼운 분리)**: 순정 [SCNet](https://github.com/starrytong/SCNet)(80프레임 창, 32프레임 출력 스텝, 4프레임 룩어헤드)을 44.1 kHz와 48 kHz 경계에서 리샘플링합니다([scnet_plain_t80_f32.gguf](../../models/scnet_plain_t80_f32.gguf)).
 
-[모델 출처 및 라이선스](docs/model-provenance.md)
+[모델 출처 및 라이선스](../model-provenance.md)
 
 Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: Subband Time-Domain Representation for Music Source Separation*](https://arxiv.org/abs/2611.08130).
 
@@ -197,14 +197,14 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 </details>
 
-SubRoformer를 연구하고 Separatit에서 사용하는 [SDR 평가 코드](engine/tools/subroformer_eval/scoring.py)를 공개해 주신 [@ArchiMickey](https://github.com/ArchiMickey) 님께 특별히 감사드립니다.
+SubRoformer를 연구하고 Separatit에서 사용하는 [SDR 평가 코드](../../engine/tools/subroformer_eval/scoring.py)를 공개해 주신 [@ArchiMickey](https://github.com/ArchiMickey) 님께 특별히 감사드립니다.
 
 ## 기여하기
 
-버그 제보, GPU 테스트 결과, 번역, 풀 리퀘스트를 환영합니다. 먼저 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽고 [행동 강령](CODE_OF_CONDUCT.md)을 지켜 주세요. 보안 이슈는 [SECURITY.md](SECURITY.md)에 따라 비공개로 제보해 주세요.
+버그 제보, GPU 테스트 결과, 번역, 풀 리퀘스트를 환영합니다. 먼저 [CONTRIBUTING.md](../../CONTRIBUTING.md)를 읽고 [행동 강령](../../CODE_OF_CONDUCT.md)을 지켜 주세요. 보안 이슈는 [SECURITY.md](../../SECURITY.md)에 따라 비공개로 제보해 주세요.
 
 [macOS CI](https://github.com/open-string/Separatit/actions/workflows/macos.yml) · [Windows CI](https://github.com/open-string/Separatit/actions/workflows/windows.yml)
 
 ## 라이선스
 
-앱 소스 코드는 [MIT 라이선스](LICENSE)로 배포됩니다. 포함된 서드파티 구성 요소와 라이선스는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.
+앱 소스 코드는 [MIT 라이선스](../../LICENSE)로 배포됩니다. 포함된 서드파티 구성 요소와 라이선스는 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.
