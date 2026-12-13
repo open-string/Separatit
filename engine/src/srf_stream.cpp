@@ -313,7 +313,7 @@ static srf_stream* open_stream(const char* gguf_path, const StreamConfig& cfg,
         // Auto delay covers the analysis/lookahead window and 150 ms of scheduling margin.
         if (delay_ms <= 0) {
             const int d = e->an->latency_tokens;
-            delay_ms = int((d + cfg.A) * 40 + 26.75 + cfg.S * 40 + 150.0 + extra_margin_ms + 0.999);
+            delay_ms = int((d + cfg.A) * 40 + 26.75 + cfg.S * 40 + 250.0 + extra_margin_ms + 0.999);   // 100 ms over the historical margin: absorbs scheduling spikes measured on Intel Macs
         }
         e->delay = int(int64_t(delay_ms) * kSampleRate / 1000);
         e->input.allocate(size_t(e->chunk) * 6 + 16384);

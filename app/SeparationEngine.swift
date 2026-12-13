@@ -44,14 +44,42 @@ final class SeparationEngine {
         }
         let start = ProcessInfo.processInfo.systemUptime
         var error = [CChar](repeating: 0, count: 256)
-        let opened = srf_stream_open_sprime_tier(weights.path, Int32(tier.rawValue), nil, &error, error.count)
-        guard let handle = opened else {
+        // Probe Metal and the discrete Vulkan device with the engine's calibration
+        // run (it rejects invalid audio) and keep the faster one. Metal wins on
+        // Apple Silicon; the Vulkan path wins on GPUs whose Metal kernels answer
+        // with invalid or slow audio.
+        var handle: OpaquePointer?
+        var bestMs = Double.infinity
+        var bestName = "metal"
+        for name in [nil, "dev:Vulkan0"] as [String?] {
+            let label = name ?? "metal"
+            var measured = 0.0
+            let probe: OpaquePointer?
+            if let name {
+                probe = name.withCString {
+                    srf_stream_open_sprime_profiled(weights.path, Int32(tier.rawValue), $0, &measured, &error, error.count)
+                }
+            } else {
+                probe = srf_stream_open_sprime_profiled(weights.path, Int32(tier.rawValue), nil, &measured, &error, error.count)
+            }
+            guard let probe else { continue }
+            if measured < bestMs {
+                if let handle { srf_stream_close(handle) }
+                handle = probe
+                bestMs = measured
+                bestName = label
+            } else {
+                srf_stream_close(probe)
+            }
+        }
+        guard let handle else {
             NSLog("Separatit model: %@", String(cString: error))
             throw RouteError.modelFailed
         }
         self.handle = handle
         self.tier = tier
-        NSLog("Separatit model: tier %d ready in %.0f ms", tier.rawValue, (ProcessInfo.processInfo.systemUptime - start) * 1000)
+        NSLog("Separatit model: tier %d on %@ ready in %.0f ms (step p95 %.0f ms)",
+              tier.rawValue, bestName, (ProcessInfo.processInfo.systemUptime - start) * 1000, bestMs)
     }
 
     deinit { srf_stream_close(handle) }
