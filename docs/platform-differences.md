@@ -48,7 +48,7 @@ Both are Metal-capable, but neither runs the Apple-validated fast paths correctl
 
 Measured on a Radeon Pro 5300M (2019 16-inch MacBook Pro, 2 s clip, cold cache):
 graph time 102 ms/step for the S′ tier-2 window, `worst` stem SNR 62.8 dB against
-the CPU reference. The Power Saving tier (240 ms steps, ~517 ms end-to-end delay
+the CPU reference. The Power Saving tier (240 ms steps, ~680 ms end-to-end delay
 with the scheduling reserve) sustains real time; the Standard and Low Latency
 tiers are 1.0x and 1.5x real time and are not usable for live separation on this
 hardware.
@@ -92,6 +92,8 @@ first run ("Automatic" engine mode).
   add `-DSRF_USE_VULKAN=ON -DCMAKE_PREFIX_PATH=/usr/local` plus the
   `libggml-vulkan` archive and `-lvulkan` at link time if the Vulkan alternative
   is wanted.
-- The delay line carries a 100 ms scheduling reserve on top of the algorithmic
-  latency (measured load spikes on the Intel laptop exceed the bare budget at
-  tight tiers).
+- Intel Mac builds carry a 100 ms scheduling reserve on top of the algorithmic
+  latency; a step longer than (margin + 26.75) ms misses its playback deadline,
+  and the measured load spikes on the Intel laptop exceed the bare margin. A step
+  on Apple Silicon runs several times under the budget, so other builds keep the
+  historical 150 ms margin.
