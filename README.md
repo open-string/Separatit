@@ -201,6 +201,8 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 
 </details>
 
+Special thanks to [@ArchiMickey](https://github.com/ArchiMickey) for the original SubRoformer research and the [SDR evaluation code](engine/tools/subroformer_eval/scoring.py) used in Separatit.
+
 ## Contributing
 
 Bug reports, GPU test results, translations, and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately via [SECURITY.md](SECURITY.md).
