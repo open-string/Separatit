@@ -87,6 +87,10 @@ Separatit 可以即時擷取電腦上正在播放的任何聲音，分離為人�
 | Separatit Original Base | Original Base · Metal GPU | 7.82 s | 0.261 | 3.84× |
 | 官方 PyTorch | Original Base · MPS GPU | 47.58 s | 1.586 | 0.63× |
 
+### 在 macOS 上試用 Original Base
+
+如果你的 Mac 配備 Apple M 系列 Pro、Max 或 Ultra 晶片，歡迎從 [Original Base 分支](https://github.com/open-string/Separatit/tree/codex/original-base)自行建置，在 Separatit 的 Metal 串流引擎中試用原版 SubRoFormer 模型。建置完成後，請至**設定 → 效能**選擇 **SubRoFormer Original Base**。[建置說明](https://github.com/open-string/Separatit/tree/codex/original-base#build-original-base-on-macos)
+
 ## 快速上手
 
 ### macOS
@@ -208,3 +212,7 @@ Chunyat Wu, Chuang Ding, Paris Smaragdis, Qiuqiang Kong (2026). [*SubRoformer: S
 ## 授權
 
 應用程式原始碼採用 [MIT 授權條款](../../LICENSE)發佈。隨附第三方元件與授權條款列於 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)。
+
+## 社群
+
+[加入 OpenString 社群](https://openstring.fyi/community)
